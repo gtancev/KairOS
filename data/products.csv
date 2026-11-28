@@ -1,11 +1,11 @@
 product_id,name,thaw_h,compounding_h,lyo_cycle_h
-P01,Alpha mAb,36,6,72
-P02,Beta peptide,42,8,84
-P03,Gamma enzyme,48,6,96
-P04,Delta mAb,54,7,108
-P05,Epsilon fusion protein,60,8,90
-P06,Zeta peptide,36,6,78
-P07,Eta mAb,48,7,100
-P08,Theta enzyme,60,6,86
-P09,Iota bispecific,42,8,92
-P10,Kappa mAb,54,7,80
+P01,Alpha mAb,36,3,72
+P02,Beta peptide,42,3,84
+P03,Gamma enzyme,48,3,96
+P04,Delta mAb,54,4,108
+P05,Epsilon fusion protein,60,3,90
+P06,Zeta peptide,36,2,78
+P07,Eta mAb,48,3,100
+P08,Theta enzyme,60,3,86
+P09,Iota bispecific,42,4,92
+P10,Kappa mAb,54,3,80

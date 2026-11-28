@@ -25,7 +25,8 @@ Then open **http://localhost:8000**. On first start the app creates a *Baseline*
 synthetic dataset and plans 24 months automatically (about a minute).
 
 - **Tactical plan:** capacity heatmap per resource and month. Click a month for its batches by line, then schedule it.
-- **Schedule:** the month's batches become **process orders** (numbered like ERP orders, kept across re-solves).
+- **Schedule:** bars are labelled with the **process order number** and coloured by **product**; zoom to a week
+  (View buttons or Ctrl + scroll) to read the numbers on short steps. The month's batches become **process orders** (numbered like ERP orders, kept across re-solves).
   A Gantt chart shows every step on every unit, cleanings, downtime, and an orange marker where a step waited for a
   material release.
   - **Drag** a filling bar to another time or compatible line: the order is pinned there (📌).
@@ -109,18 +110,41 @@ pro-rated (1/5 per batch), and an efficiency factor per pool keeps headroom (90 
 
 - 10 products in liquid vials (2/5/10 mL), lyophilised vials (2/5/10 mL) and prefilled syringes (1/2 mL):
   **35 ERP material numbers**
-- About **32 batches per month**, with seasonality (autumn peak), 3 %/yr growth and noise
-- **4 filling lines:** VFL-1 legacy vial (1,800 vials/h), VFL-2 high-speed vial (4,000/h),
-  SFL-1 legacy syringe (2,400/h), SFL-2 high-speed syringe (6,000/h)
+- About **25 batches per month, ~600 in 24 months**, with seasonality (autumn peak), 3 %/yr growth and noise
+- **4 filling lines:** VFL-1 legacy vial, VFL-2 high-speed vial, SFL-1 legacy syringe, SFL-2 high-speed syringe
 - 3 thaw units (36–60 h thaw), 1 dispensing booth, 3 compounding vessels, 2 freeze dryers,
   1 vial and 1 syringe inspection machine, 1 syringe assembly line, 1 vial and 1 syringe packaging line
+
+### Step times
+
+Each step takes a set-up time plus batch size divided by an *effective* rate. Effective rates are far below nominal
+machine speeds: vial fillers are sold for 50–600 units/min ([Groninger](https://groninger.de/en/pharma/vial-filling-machines-bulk/),
+[Syntegon](https://www.syntegon.com/solutions/pharma/bulk-vial-filling)), for example 400/min for 2 mL and 240/min for 10 mL vials on one
+line ([Packaging Digest](https://www.packagingdigest.com/packaging-design/vial-filling-line-boosts-capacity)), and fully automatic
+inspection machines run 300–600 containers/min ([Körber](https://www.koerber.com/en/solutions/parenteral-and-solids-processing/inspection/automation-level/fully-automatic),
+[Stevanato](https://engineering.stevanatogroup.com/en/offering/visual-inspection/automatic-inspection-equipment/cvt-syringes-cvt-nest/)).
+A batch still takes hours because of set-up and line clearance, ramp-up, in-process weight checks, interventions,
+AQL sampling and reconciliation. The data is calibrated to typical batch durations:
+
+| Step | Model | Typical batch |
+|---|---|---|
+| Dispensing | fixed | 3 h |
+| Compounding | per product | 2–4 h |
+| Filling, high-speed lines | 2 h + units / 6,000 per h (lyo 4,800, syringes 7,500); × container speed factor | 5–7 h |
+| Filling, legacy lines | 2 h + units / 3,000 per h (lyo 2,400, syringes 3,600) | 7–11 h |
+| Visual inspection | 1.5 h + units / 3,000 per h (lyo cake 2,400, syringes 3,500) | 5–12 h, ~8 h typical |
+| Assembly (syringes) | 1 h + units / 4,000 per h | 6–8 h |
+| Packaging | 1 h + units / 4,000 per h (lyo 3,500) | 4–9 h |
+| Freeze drying | per product × fill volume | 62–130 h |
+
+All of these are plain columns in the CSV files, so measured values from the site replace them directly.
 - 78 components (drug substances, excipients, vials/stoppers/caps per size, syringes/plungers/rods/safety devices
   per size, cartons, leaflets, labels), a bill of materials per material, and about 1,100 lots with release dates.
   Three lots are deliberately released mid-December (drug substance of P04, plunger rods, a new carton artwork), so
   the first month shows orders waiting for materials.
 - Downtime: year-end and 2-week summer site shutdowns, annual maintenance per line and freeze dryer
 
-**Thawing and lyophilisation are the bottlenecks** (about 80–95 % loaded); the filling lines have slack.
+**Thawing and lyophilisation are the bottlenecks** (about 60 % average, peaks near 90 %); the filling lines have slack.
 
 All master data is plain CSV, so an ERP extract can replace it:
 

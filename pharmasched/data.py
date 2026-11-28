@@ -23,7 +23,7 @@ BOM_STEPS = ("THAW", "DISPENSING", "FILLING", "ASSEMBLY", "PACKAGING")
 SITE = "SITE"  # a downtime row on SITE blocks every resource
 
 DEFAULT_PARAMS: dict = {
-    "dispensing_h": 4,
+    "dispensing_h": 3,
     "vessel_clean_h": 4,  # CIP/SIP of the compounding vessel after the fill
     "lyo_turnaround_h": 8,  # unload, defrost, CIP/SIP of the freeze dryer
     "max_thaw_to_dispense_h": 24,  # thawed drug substance hold

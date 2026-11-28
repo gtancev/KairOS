@@ -19,16 +19,16 @@ from .data import DEFAULT_PARAMS, FORMATS, add_months, month_start
 
 PRODUCTS = [
     # id, name, thaw_h, compounding_h, lyo_cycle_h
-    ("P01", "Alpha mAb", 36, 6, 72),
-    ("P02", "Beta peptide", 42, 8, 84),
-    ("P03", "Gamma enzyme", 48, 6, 96),
-    ("P04", "Delta mAb", 54, 7, 108),
-    ("P05", "Epsilon fusion protein", 60, 8, 90),
-    ("P06", "Zeta peptide", 36, 6, 78),
-    ("P07", "Eta mAb", 48, 7, 100),
-    ("P08", "Theta enzyme", 60, 6, 86),
-    ("P09", "Iota bispecific", 42, 8, 92),
-    ("P10", "Kappa mAb", 54, 7, 80),
+    ("P01", "Alpha mAb", 36, 3, 72),
+    ("P02", "Beta peptide", 42, 3, 84),
+    ("P03", "Gamma enzyme", 48, 3, 96),
+    ("P04", "Delta mAb", 54, 4, 108),
+    ("P05", "Epsilon fusion protein", 60, 3, 90),
+    ("P06", "Zeta peptide", 36, 2, 78),
+    ("P07", "Eta mAb", 48, 3, 100),
+    ("P08", "Theta enzyme", 60, 3, 86),
+    ("P09", "Iota bispecific", 42, 4, 92),
+    ("P10", "Kappa mAb", 54, 3, 80),
 ]
 CONTAINERS = [
     # container, kind, volume mL, fill speed factor, vial size / stopper size
@@ -56,17 +56,21 @@ BATCH_UNITS = {("VIAL", 2): 30000, ("VIAL", 5): 20000, ("VIAL", 10): 12000,
                ("LYO", 2): 18000, ("LYO", 5): 12000, ("LYO", 10): 8000,
                ("PFS", 1): 25000, ("PFS", 2): 18000}
 LYO_FACTOR = {2: 0.8, 5: 1.0, 10: 1.3}  # drying time vs. a 5 mL fill
-# hours per 1000 units
-INSPECTION_H = {"VIAL": 0.5, "LYO": 0.67, "PFS": 0.48}
-ASSEMBLY_H = {"PFS": 0.4}
-PACKAGING_H = {"VIAL": 0.4, "LYO": 0.5, "PFS": 0.4}
+# Step times = set-up + batch units / effective rate (units per hour). Effective rates are
+# well below the nominal machine speeds (vial fillers 50-600/min, automatic inspection
+# 300-600/min) because they include set-up checks, ramp-up, interventions, AQL sampling
+# and reconciliation; calibrated to ~6 h filling and ~8 h visual inspection per batch.
+INSPECTION = {"VIAL": (1.5, 3000), "LYO": (1.5, 2400), "PFS": (1.5, 3500)}  # cake inspection is slower
+ASSEMBLY = {"PFS": (1.0, 4000)}
+PACKAGING = {"VIAL": (1.0, 4000), "LYO": (1.0, 3500), "PFS": (1.0, 4000)}
 DS_G_PER_ML = {"VIAL": 0.03, "LYO": 0.02, "PFS": 0.03}  # drug substance concentration
 LINES = [
     # id, name, type, setup_h, clean_h, ext_clean_h, preference_cost, rates
-    ("L1", "VFL-1 legacy vial line", "VIAL", 3, 8, 24, 1.0, {"VIAL": 1800, "LYO": 1500}),
-    ("L2", "VFL-2 high-speed vial line", "VIAL", 3, 6, 24, 0.0, {"VIAL": 4000, "LYO": 3200}),
-    ("L3", "SFL-1 legacy syringe line", "SYRINGE", 3, 8, 24, 1.0, {"PFS": 2400}),
-    ("L4", "SFL-2 high-speed syringe line", "SYRINGE", 3, 6, 24, 0.0, {"PFS": 6000}),
+    # effective fill rates in units/hour (lyo: slower, partial stoppering and dryer loading)
+    ("L1", "VFL-1 legacy vial line", "VIAL", 2, 8, 24, 1.0, {"VIAL": 3000, "LYO": 2400}),
+    ("L2", "VFL-2 high-speed vial line", "VIAL", 2, 6, 24, 0.0, {"VIAL": 6000, "LYO": 4800}),
+    ("L3", "SFL-1 legacy syringe line", "SYRINGE", 2, 8, 24, 1.0, {"PFS": 3600}),
+    ("L4", "SFL-2 high-speed syringe line", "SYRINGE", 2, 6, 24, 0.0, {"PFS": 7500}),
 ]
 UNITS = [
     ("TH1", "THAW"), ("TH2", "THAW"), ("TH3", "THAW"),
@@ -86,7 +90,7 @@ EXCIPIENTS = [
 # deliberately tight supply in the first month, so the schedule shows material waits:
 # component -> day of the first month on which its next lot is released
 LATE_LOTS = {"DS-P04": 15, "ROD-1ML": 10, "CTN-51000732": 18}
-TARGET_BATCHES_PER_MONTH = {"VIAL": 10.0, "LYO": 10.0, "PFS": 10.0}
+TARGET_BATCHES_PER_MONTH = {"VIAL": 7.8, "LYO": 7.8, "PFS": 7.8}  # about 600 batches in 24 months
 
 
 def container_of(fmt: str, vol: float) -> str:
@@ -158,10 +162,10 @@ def generate(out_dir: str | Path, start: str = "2026-12", months: int = 24, seed
     for pi, (pid, pname, _thaw, _comp, lyo_base) in enumerate(PRODUCTS, start=1):
         for fmt, vol in PRESENTATIONS[pid]:
             units = BATCH_UNITS[fmt, vol]
-            k = units / 1000
-            mats.append((material_number(pi, fmt, vol), pid, fmt, units, math.ceil(INSPECTION_H[fmt] * k),
-                         f"{pname}, {FORMAT_LABEL[fmt]} {vol:g} mL", math.ceil(ASSEMBLY_H.get(fmt, 0) * k),
-                         math.ceil(PACKAGING_H[fmt] * k), container_of(fmt, vol),
+            step_h = lambda spec: math.ceil(spec[0] + units / spec[1]) if spec else 0
+            mats.append((material_number(pi, fmt, vol), pid, fmt, units, step_h(INSPECTION[fmt]),
+                         f"{pname}, {FORMAT_LABEL[fmt]} {vol:g} mL", step_h(ASSEMBLY.get(fmt)),
+                         step_h(PACKAGING[fmt]), container_of(fmt, vol),
                          round(lyo_base * LYO_FACTOR[vol]) if fmt == "LYO" else "", vol))
     write("materials.csv", ["material", "product_id", "format", "container", "batch_units", "inspection_h",
                             "assembly_h", "packaging_h", "lyo_cycle_h", "description"],
@@ -242,9 +246,10 @@ def _write_materials(write, rng, mats, demand_rows, start, months):
     units_of = {m[0]: m[3] for m in mats}
     for mat, _mon, d in demand_rows:
         avg_batches[mat] = avg_batches.get(mat, 0) + d / units_of[mat] / months
-    need = {}
+    need, per_batch = {}, {}
     for mat, comp, qty, _step in bom:
         need[comp] = need.get(comp, 0) + qty * avg_batches[mat]
+        per_batch[comp] = max(per_batch.get(comp, 0), qty)  # a lot must cover at least one batch
     t0 = month_start(start)
     lots, seq = [], 1
     for comp, *_ in comps:
@@ -253,7 +258,9 @@ def _write_materials(write, rng, mats, demand_rows, start, months):
             continue
         every = 1 if comp.startswith("DS-") else 2  # DS monthly, everything else every 2 months
         late_day = LATE_LOTS.get(comp)
-        init = monthly * (0.15 if late_day else every + 0.6)
+        ds = comp.startswith("DS-")  # drug substance: frozen stock usually covers more than a month
+        floor = 1.5 * per_batch[comp]
+        init = monthly * 0.15 if late_day else max(monthly * (2.0 if ds else every + 0.6), floor)
         lots.append((comp, f"{seq:07d}", _round(init), (t0 - timedelta(days=rng.randint(5, 60))).isoformat()))
         seq += 1
         for k in range(0, months + 1, every):
@@ -262,7 +269,7 @@ def _write_materials(write, rng, mats, demand_rows, start, months):
                 rel = t0 + timedelta(days=late_day - 1, hours=8)
             elif k == 0:
                 continue  # already covered by the initial released stock
-            lots.append((comp, f"{seq:07d}", _round(monthly * every * 1.15), rel.isoformat()))
+            lots.append((comp, f"{seq:07d}", _round(max(monthly * every * (1.25 if ds else 1.15), floor)), rel.isoformat()))
             seq += 1
     write("lots.csv", ["component", "lot", "qty", "release_date"], lots)
 

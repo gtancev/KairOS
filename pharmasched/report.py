@@ -113,16 +113,16 @@ def _gantt(ds: Dataset, res: OperationalResult) -> str:
     for b in res.batches:
         c = PRODUCT_COLORS[prod_idx[b["product_id"]] % 10]
         mat = ds.materials[b["material"]]
-        base = f'{b["batch_id"]} | {b["material"]} {mat.description}'
-        add(b["thaw_unit"], b["thaw_s"], b["thaw_e"], c, f"{base} | thaw", b["product_id"])
+        base = f'{b["order_no"]} | {b["material"]} {mat.description}'
+        add(b["thaw_unit"], b["thaw_s"], b["thaw_e"], c, f"{base} | thaw", b["order_no"])
         add(b["disp_unit"], b["disp_s"], b["disp_e"], c, f"{base} | dispensing")
-        add(b["vessel_unit"], b["comp_s"], b["comp_e"], c, f"{base} | compounding", b["product_id"])
+        add(b["vessel_unit"], b["comp_s"], b["comp_e"], c, f"{base} | compounding", b["order_no"])
         add(b["vessel_unit"], b["comp_e"], b["vessel_e"], c + "66", f"{base} | vessel held for fill + CIP/SIP")
         if "lyo_s" in b:
             e = b["lyo_e"]
-            add(b["lyo_unit"], b["lyo_s"], e, c, f"{base} | lyophilisation", b["product_id"])
+            add(b["lyo_unit"], b["lyo_s"], e, c, f"{base} | lyophilisation", b["order_no"])
             add(b["lyo_unit"], e, e + P["lyo_turnaround_h"], "#9a9aa0", f"{b['lyo_unit']} turnaround")
-        add(b["insp_unit"], b["insp_s"], b["insp_e"], c, f"{base} | visual inspection", b["product_id"])
+        add(b["insp_unit"], b["insp_s"], b["insp_e"], c, f"{base} | visual inspection", b["order_no"])
         if "asm_s" in b:
             add(b["asm_unit"], b["asm_s"], b["asm_e"], c, f"{base} | assembly")
         if "pack_s" in b:
@@ -131,7 +131,7 @@ def _gantt(ds: Dataset, res: OperationalResult) -> str:
         if e["kind"] == "fill":
             b = next(x for x in res.batches if x["batch_id"] == e["batch_id"])
             add(e["line_id"], e["start"], e["end"], PRODUCT_COLORS[prod_idx[b["product_id"]] % 10],
-                f'{b["batch_id"]} | {b["material"]} {ds.materials[b["material"]].description} | filling', b["product_id"])
+                f'{b["batch_id"]} | {b["material"]} {ds.materials[b["material"]].description} | filling', b["order_no"])
         elif e["kind"] == "clean":
             add(e["line_id"], e["start"], e["end"], "#b5b5b8", "Cleaning + sterilisation")
         elif e["kind"] == "changeover":
@@ -168,7 +168,7 @@ def _gantt(ds: Dataset, res: OperationalResult) -> str:
         for s, e, c, tip, text in items[r]:
             tip = f"{tip} | {res.to_datetime(s):%d.%m %H:%M} - {res.to_datetime(e):%d.%m %H:%M}"
             out.append(f'<rect x="{X(s):.1f}" y="{y + 3}" width="{max((e - s) * sc, 1):.1f}" height="{rowh - 6}" rx="2" fill="{c}"><title>{html.escape(tip)}</title></rect>')
-            if text and (e - s) * sc > 26:
+            if text and (e - s) * sc > len(text) * 5.6 + 4:
                 out.append(f'<text x="{X(s) + 3:.1f}" y="{y + 15}" style="fill:#fff;font-size:10px">{text}</text>')
     for h, name, col in [(res.month_start_h, "month start", "var(--muted)"), (res.month_end_h, "month end", "#e15759")]:
         if t0 <= h <= t1:

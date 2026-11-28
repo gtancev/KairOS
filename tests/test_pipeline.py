@@ -19,7 +19,9 @@ def test_end_to_end(tmp_path):
     batches = tr.batches_in(month)
     assert 20 <= len(batches) <= 45
     res = solve_operational(ds, month, batches, time_limit_s=30, workers=4)
-    assert len(res.batches) == len(batches)
+    # every order is either scheduled or reported as not schedulable (material shortage)
+    assert len(res.batches) + len(res.unscheduled) == len(batches)
+    assert len(res.batches) >= len(batches) - 3
     assert validate(ds, res) == []
 
 

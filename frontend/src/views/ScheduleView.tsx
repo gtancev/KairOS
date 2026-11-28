@@ -231,10 +231,11 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
           )}
           <div className="panel">
             <div className="legend">
+              <span style={{ color: "var(--fg)" }}>Product (colour):</span>
               {products.map((p) => (
                 <span key={p}>
                   <i style={{ background: productColor(p, products) }} />
-                  {p} {res.products[p]}
+                  {res.products[p]}
                 </span>
               ))}
               <span>

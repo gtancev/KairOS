@@ -134,7 +134,7 @@ ul.violations { margin: 0; padding-left: 18px; color: var(--danger); font-size: 
 .gantt .vis-time-axis .vis-text { color: var(--muted); }
 .gantt .vis-time-axis .vis-grid.vis-minor { border-color: var(--grid); }
 .gantt .vis-time-axis .vis-grid.vis-major { border-color: var(--line); }
-.gantt .vis-item { border-radius: 3px; border-width: 1px; color: #fff; font-size: 10px; line-height: 1.2; }
+.gantt .vis-item { border-radius: 3px; border-width: 1px; color: #fff; font-size: 10px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .gantt .vis-item .vis-item-content { padding: 1px 3px; overflow: hidden; }
 .gantt .vis-item.vis-selected { box-shadow: 0 0 0 2px var(--fg); z-index: 2; }
 .gantt .vis-item.vis-background.downtime { background: repeating-linear-gradient(45deg, rgba(225,87,89,.10) 0 6px, rgba(225,87,89,.28) 6px 9px); border: 0; }

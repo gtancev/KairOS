@@ -1,10 +1,16 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DataSet, Timeline } from "vis-timeline/standalone";
 import { Batch, OperationalResult, ProcessOrder } from "../api";
 import { fmtTime, productColor, toLocalIso } from "../util";
 
-// only long steps get a text label; short bars stay clean and show details on hover
-const LABELLED = new Set(["thaw", "lyophilisation"]);
+// bars carry the process order number (when it fits at the current zoom); colour = product
+const UNLABELLED = new Set(["vessel hold", "dryer turnaround"]);
+const CHAR_PX = 6.1;
+const textOn = (hex: string) => {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return lum > 165 ? "#1d1d1f" : "#ffffff";
+};
 const BOM_STEP: Record<string, string> = {
   THAW: "thaw", DISPENSING: "dispensing", FILLING: "filling", ASSEMBLY: "assembly", PACKAGING: "packaging",
 };
@@ -26,8 +32,33 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
   const ref = useRef<HTMLDivElement>(null);
   const tl = useRef<Timeline | null>(null);
   const itemsRef = useRef<DataSet<Record<string, unknown>> | null>(null);
+  const labelsRef = useRef<Map<string, { order: string; ms: number; fill: boolean; cls: string }>>(new Map());
+  const ordersRef = useRef(orders);
+  ordersRef.current = orders;
+  const [view, setView] = useState<"month" | "2w" | "1w">("month");
   const cb = useRef({ onSelect, onContextMenu, onDrop });
   cb.current = { onSelect, onContextMenu, onDrop };
+
+  /** Order numbers on bars wide enough at the current zoom; pinned / constrained outlines on fills. */
+  const relabel = () => {
+    const t = tl.current as unknown as { getWindow: () => { start: Date; end: Date }; body: { domProps: { center: { width: number } } } } | null;
+    const ds = itemsRef.current;
+    if (!t || !ds) return;
+    const w = t.getWindow();
+    const pxPerMs = t.body.domProps.center.width / (w.end.getTime() - w.start.getTime());
+    const updates: Record<string, unknown>[] = [];
+    labelsRef.current.forEach((it, id) => {
+      const o = ordersRef.current[it.order];
+      const pin = it.fill && o?.pin_fill_start ? "📌" : "";
+      const px = it.ms * pxPerMs - 6;
+      const full = pin + it.order;
+      const short = pin + it.order.slice(-4);
+      const content = px >= full.length * CHAR_PX ? full : px >= short.length * CHAR_PX ? short : pin;
+      const extra = it.fill ? (o?.pin_fill_start ? " pinned" : isConstrained(o) ? " constrained" : "") : "";
+      updates.push({ id, content, className: it.cls + extra });
+    });
+    ds.update(updates as never);
+  };
 
   useEffect(() => {
     if (!ref.current) return;
@@ -35,22 +66,28 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
     const byNo = Object.fromEntries(res.batches.map((b) => [b.order_no, b]));
     const lineType = Object.fromEntries(res.resources.filter((r) => r.line_type).map((r) => [r.id, r.line_type!]));
     const items: Record<string, unknown>[] = [];
+    labelsRef.current = new Map();
     for (const b of res.batches) {
       const color = productColor(b.product_id, products);
+      const fg = textOn(color);
       const waited = new Set(b.materials.filter((m) => m.binding).map((m) => BOM_STEP[m.step]));
       b.steps.forEach((s, i) => {
         const light = s.step === "vessel hold" || s.step === "dryer turnaround";
         const bg = s.step === "dryer turnaround" ? "#9a9aa0" : light ? `${color}55` : color;
         const fill = s.step === "filling";
         const classes = [waited.has(s.step) ? "matbound" : "", fill ? "fill" : ""].filter(Boolean).join(" ");
+        const id = `${b.order_no}|${i}`;
+        if (!UNLABELLED.has(s.step)) {
+          labelsRef.current.set(id, { order: b.order_no, ms: new Date(s.end).getTime() - new Date(s.start).getTime(), fill, cls: classes });
+        }
         items.push({
-          id: `${b.order_no}|${i}`,
+          id,
           group: s.resource,
           start: s.start,
           end: s.end,
-          content: LABELLED.has(s.step) ? esc(b.product_id) : "",
+          content: "",
           className: classes,
-          style: `background-color:${bg};border-color:${light ? "transparent" : color}`,
+          style: `background-color:${bg};border-color:${light ? "transparent" : color};color:${fg}`,
           editable: fill ? { updateTime: true, updateGroup: true, remove: false } : false,
           title: esc(
             `Process order ${b.order_no} · ${b.material}\n${b.description} · ${b.container}\n${s.step} on ${s.resource}\n${fmtTime(s.start)} – ${fmtTime(s.end)}` +
@@ -143,6 +180,8 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
       cb.current.onContextMenu(b, p.event.clientX, p.event.clientY);
     });
     tl.current = timeline;
+    timeline.on("rangechanged", relabel);
+    setTimeout(relabel, 0);
     return () => {
       timeline.destroy();
       tl.current = null;
@@ -150,24 +189,25 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
     };
   }, [res]);
 
-  // pinned / constrained orders: outline their filling bar
+  // planner constraints changed: refresh pins and outlines
   useEffect(() => {
-    const ds = itemsRef.current;
-    if (!ds) return;
-    const updates: Record<string, unknown>[] = [];
-    for (const b of res.batches) {
-      const i = b.steps.findIndex((s) => s.step === "filling");
-      if (i < 0) continue;
-      const id = `${b.order_no}|${i}`;
-      const cur = ds.get(id) as unknown as { className?: string } | null;
-      if (!cur) continue;
-      const base = (cur.className ?? "").replace(/\b(pinned|constrained)\b/g, "").trim();
-      const o = orders[b.order_no];
-      const extra = o?.pin_fill_start ? "pinned" : isConstrained(o) ? "constrained" : "";
-      updates.push({ id, className: `${base} ${extra}`.trim(), content: o?.pin_fill_start ? "📌" : "" });
-    }
-    ds.update(updates as never);
+    relabel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders, res]);
+
+  const zoom = (v: "month" | "2w" | "1w") => {
+    setView(v);
+    const t = tl.current;
+    if (!t) return;
+    if (v === "month") {
+      const end = Math.max(new Date(res.makespan).getTime(), new Date(res.month_end).getTime()) + 12 * 3600e3;
+      t.setWindow(res.window_start, new Date(end));
+      return;
+    }
+    const days = v === "2w" ? 14 : 7;
+    const cur = (t as unknown as { getWindow: () => { start: Date } }).getWindow().start;
+    t.setWindow(cur, new Date(cur.getTime() + days * 86400e3));
+  };
 
   useEffect(() => {
     const t = tl.current;
@@ -176,5 +216,24 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
     t.setSelection(b ? b.steps.map((_, i) => `${b.order_no}|${i}`) : []);
   }, [selected, res]);
 
-  return <div className="gantt" ref={ref} />;
+  return (
+    <>
+      <div className="toolbar" style={{ marginBottom: 6 }}>
+        <span className="note">View</span>
+        {(
+          [
+            ["month", "Month"],
+            ["2w", "2 weeks"],
+            ["1w", "Week"],
+          ] as const
+        ).map(([k, label]) => (
+          <button key={k} className={`chip ${view === k ? "active" : ""}`} onClick={() => zoom(k)}>
+            {label}
+          </button>
+        ))}
+        <span className="note">Bars show the process order number when it fits; zoom in to read all of them.</span>
+      </div>
+      <div className="gantt" ref={ref} />
+    </>
+  );
 }

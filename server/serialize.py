@@ -56,7 +56,10 @@ def tactical_json(ds: Dataset, tr: TacticalResult, data_version: float) -> dict:
     }
 
 
-def operational_json(ds: Dataset, res: OperationalResult, violations: list, data_version: float) -> dict:
+def operational_json(ds: Dataset, res: OperationalResult, violations: list, data_version: float,
+                     extra: dict | None = None) -> dict:
+    """extra (rolling planning): now, frozen_h, frozen/affected/cancelled order sets, incidents, published_at."""
+    extra = extra or {}
     iso = lambda h: res.to_datetime(h).isoformat(timespec="minutes")
     as_of = month_start(ds.months()[0])  # planning date: lots released before it are "released"
     qa_days = ds.params.get("qa_release_days", 10)
@@ -113,6 +116,10 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         r["pin_fill_start"] = iso(b["pin_fill_start_h"]) if b.get("pin_fill_start_h") is not None else None
         r["not_before"] = iso(b["not_before_h"]) if b.get("not_before_h") is not None else None
         r["h"] = {k: b[k] for k in HINT_KEYS if k in b}
+        r["frozen"] = b["order_no"] in extra.get("frozen", ())
+        r["affected"] = b["order_no"] in extra.get("affected", ())
+        r["executed"] = len(b.get("executed", []))  # steps that had started before "now"
+        r["hold_until"] = iso(b["hold_until_h"]) if b.get("hold_until_h") is not None else None
         batches.append(r)
     resources = []
     for pool in ("THAW", "DISP", "VESSEL"):
@@ -158,6 +165,13 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         "unscheduled": res.unscheduled,
         "pins_missed": [{**p, "wanted": iso(p["wanted_h"]), "got": iso(p["got_h"])} for p in res.pins_missed],
         "products": {p.product_id: p.name for p in ds.products.values()},
+        "now": extra["now"].isoformat(timespec="minutes") if extra.get("now") else None,
+        "frozen_until": (extra["now"] + timedelta(hours=extra.get("frozen_h", 0))).isoformat(timespec="minutes")
+        if extra.get("now") else None,
+        "cancelled": sorted(extra.get("cancelled", [])),
+        "incidents": extra.get("incidents", []),
+        "published_at": extra.get("published_at"),
+        "line_start": res.line_start,
         "lines": {l.line_id: {"name": l.name, "line_type": l.line_type} for l in ds.lines.values()},
         "changeovers": sum(1 for e in res.line_events if e["kind"] == "changeover"),
         "changeover_h": {"filling": ds.params.get("fill_changeover_h", 0),

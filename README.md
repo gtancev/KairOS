@@ -68,6 +68,32 @@ uvicorn server.main:app --reload --port 8000     # API on :8000
 cd frontend && npm install && npm run dev       # UI on :5173, proxies /api to :8000
 ```
 
+## Rolling planning and disruptions
+
+- **Planning time ("now"):** steps that started before it count as executed and never move; everything else
+  starts at or after it. Set it in the bar above the schedule (or "+1 day").
+- **Publish:** makes the current schedule the version the shop floor works with. Later solves report how many
+  orders moved against it.
+- **Frozen zone (default 72 h, `frozen_h`):** published orders that fill within 72 h of now stay where they are,
+  marked 🔒. The freeze is not absolute:
+  - **Incident:** "L2 down from … until (expected) …". A step already running finishes, then the resource is
+    blocked. Orders hit by an incident leave the freeze and can move. Update the expected end, or mark it
+    "resolved now".
+  - **Hold:** a deviation or QA hold on an order (right-click): its remaining steps wait until the hold ends.
+  - **Reject:** the batch is cancelled and a replacement order (new number) is created.
+  - **Unfreeze:** release a single order from the freeze by hand.
+  - If a batch already in process cannot respect its hold times any more (for example a hold between
+    compounding and filling), the plan is still built and the batch is reported (warning + rule violation) so it can
+    be rejected, instead of the whole solve failing.
+- **Stability:** beyond the frozen zone, moving a published order costs `stability_weight` per hour, so a repair
+  moves only what it has to.
+- **Advance to next month** (Tactical plan): the first month is closed. Its batches go into stock, the components
+  they used are taken off the lots, its demand leaves the horizon, and a new last month is added (same month a year
+  earlier +3 %). The plan is recomputed with **time fences**: the next month follows its process orders (frozen) and
+  changes in the two months after (`slushy_months`) cost `cost_plan_change_per_batch` per batch.
+- **Carry-over:** a month is scheduled from the real end of the previous one. Steps still running block their
+  equipment, and every line starts with the container and campaign count it ended with.
+
 ## Process model
 
 Every batch is an ERP **process order** and runs through:
@@ -235,7 +261,7 @@ which then improves it. 15–30 s is usually enough.
 
 1. **Scenario comparison:** KPIs of two scenarios side by side.
 2. **Material planning:** propose lot call-offs for the components that limit the plan.
-3. **Rolling execution:** carry the operational state over between months (WIP, line counter, freeze dryer occupancy).
+3. **Actuals:** take actual start/end times from MES instead of treating the last schedule before "now" as executed.
 4. **Feedback loop:** feed operational infeasibility or overflow back as tactical capacity cuts.
 5. **Personnel:** shift calendars and a cumulative constraint on gowned operators in grade A/B.
 6. **Sequence rules:** product-family changeover matrix, potency ordering, campaign windows (media-fill validated durations).

@@ -4,7 +4,18 @@ export interface Scenario {
   created: number;
   parent: string | null;
   data_version: number;
-  results: { tactical: boolean; operational: string[] };
+  results: { tactical: boolean; operational: string[]; published?: string[] };
+  now?: string; // planning time
+  first_month?: string;
+  history?: { month: string; batches: number; rolled_at: string }[];
+}
+
+export interface Incident {
+  id: string;
+  resource: string;
+  start: string;
+  end: string;
+  reason: string;
 }
 
 export interface Job {
@@ -94,6 +105,10 @@ export interface Batch {
   pin_line: string | null;
   pin_fill_start: string | null;
   not_before: string | null;
+  frozen?: boolean;
+  affected?: boolean;
+  executed?: number;
+  hold_until?: string | null;
 }
 
 export interface ProcessOrder {
@@ -104,6 +119,12 @@ export interface ProcessOrder {
   pin_line: string | null;
   pin_fill_start: string | null;
   not_before: string | null;
+  hold_until?: string | null;
+  hold_reason?: string | null;
+  unfrozen?: boolean;
+  status?: string;
+  replaces?: string;
+  reject_reason?: string;
 }
 
 export interface OrdersDoc {
@@ -113,7 +134,9 @@ export interface OrdersDoc {
   changed: boolean;
 }
 
-export type OrderChange = Partial<Pick<ProcessOrder, "pin_line" | "pin_fill_start" | "not_before">>;
+export type OrderChange = Partial<
+  Pick<ProcessOrder, "pin_line" | "pin_fill_start" | "not_before" | "hold_until" | "hold_reason" | "unfrozen">
+>;
 
 export interface OperationalResult {
   status: string;
@@ -142,6 +165,11 @@ export interface OperationalResult {
     detail?: string;
   }[];
   changeovers: number;
+  now?: string | null;
+  frozen_until?: string | null;
+  cancelled?: string[];
+  incidents?: Incident[];
+  published_at?: number | null;
   changeover_h: { filling: number; inspection: number };
   downtime: Record<string, [string, string][]>;
   downtime_events?: Record<string, { start: string; end: string; kind: string; reason: string }[]>;
@@ -197,6 +225,18 @@ export const api = {
     call<OrdersDoc>("POST", `${s(id)}/orders/${month}/create?replace=true`),
   changeOrder: (id: string, month: string, order: string, change: OrderChange) =>
     call<OrdersDoc>("PATCH", `${s(id)}/orders/${month}/${order}`, change),
+  rejectOrder: (id: string, month: string, order: string, reason: string) =>
+    call<OrdersDoc>("POST", `${s(id)}/orders/${month}/${order}/reject`, { reason }),
+  setNow: (id: string, now: string) => call<Scenario>("PATCH", `${s(id)}/settings`, { now }),
+  incidents: (id: string) => call<Incident[]>("GET", `${s(id)}/incidents`),
+  addIncident: (id: string, inc: Omit<Incident, "id">) => call<Incident[]>("POST", `${s(id)}/incidents`, inc),
+  changeIncident: (id: string, iid: string, change: Partial<Omit<Incident, "id">>) =>
+    call<Incident[]>("PATCH", `${s(id)}/incidents/${iid}`, change),
+  deleteIncident: (id: string, iid: string) => call<Incident[]>("DELETE", `${s(id)}/incidents/${iid}`),
+  publish: (id: string, month: string) => call<{ published_at: number }>("POST", `${s(id)}/publish/${month}`),
+  published: (id: string, month: string) => call<OperationalResult>("GET", `${s(id)}/published/${month}`),
+  roll: (id: string) =>
+    call<{ closed: string; first_month: string; new_month: string; batches_closed: number; job: Job }>("POST", `${s(id)}/roll`),
   jobs: (scenario?: string) => call<Job[]>("GET", `/api/jobs${scenario ? `?scenario=${scenario}` : ""}`),
   tactical: (id: string) => call<TacticalResult>("GET", `${s(id)}/results/tactical`),
   operational: (id: string, month: string) =>

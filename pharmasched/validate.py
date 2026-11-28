@@ -76,6 +76,14 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
                 need(b["pack_s"] >= lb.get("pack", 0), "packaging before packaging material release")
         if b.get("pin_line"):
             need(b["line_id"] == b["pin_line"], f"pinned to line {b['pin_line']}")
+        if b.get("hold_until_h") is not None:
+            for key in ("thaw_s", "disp_s", "fill_s", "insp_s", "asm_s", "pack_s"):
+                if key in b and key not in b.get("executed", []):
+                    need(b[key] >= b["hold_until_h"], f"{key[:-2]} during hold")
+        if getattr(res, "now_h", None) is not None:
+            for key in ("thaw_s", "disp_s", "fill_s", "insp_s", "asm_s", "pack_s"):
+                if key in b and key not in b.get("executed", []):
+                    need(b[key] >= res.now_h, f"{key[:-2]} planned in the past (before now)")
         if b.get("not_before_h") is not None:
             need(b["fill_s"] >= b["not_before_h"], "filling before the planner's not-before date")
 
@@ -85,9 +93,11 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
         seq = sorted((b for b in res.batches if b["line_id"] == lid), key=lambda b: b["fill_s"])
         line = ds.lines[lid]
         co = P.get("fill_changeover_h", 0)
+        start = getattr(res, "line_start", {}).get(lid, {})
         for k, b in enumerate(seq):
-            after = line.clean_h + (line.ext_clean_h if (k + 1) % camp == 0 else 0)
-            change = k > 0 and ds.materials[seq[k - 1]["material"]].container != ds.materials[b["material"]].container
+            after = line.clean_h + (line.ext_clean_h if (k + 1 + int(start.get("count", 0))) % camp == 0 else 0)
+            prev_c = ds.materials[seq[k - 1]["material"]].container if k > 0 else start.get("container")
+            change = bool(prev_c) and prev_c != ds.materials[b["material"]].container
             occupy(lid, b["fill_s"] - (co if change else 0), b["fill_e"] + after, b["batch_id"])
 
     # visual inspection: a container change needs a changeover gap

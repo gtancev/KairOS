@@ -32,7 +32,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
   const ref = useRef<HTMLDivElement>(null);
   const tl = useRef<Timeline | null>(null);
   const itemsRef = useRef<DataSet<Record<string, unknown>> | null>(null);
-  const labelsRef = useRef<Map<string, { order: string; ms: number; fill: boolean; cls: string }>>(new Map());
+  const labelsRef = useRef<Map<string, { order: string; ms: number; fill: boolean; cls: string; frozen: boolean }>>(new Map());
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
   const [view, setView] = useState<"month" | "2w" | "1w">("month");
@@ -49,12 +49,12 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
     const updates: Record<string, unknown>[] = [];
     labelsRef.current.forEach((it, id) => {
       const o = ordersRef.current[it.order];
-      const pin = it.fill && o?.pin_fill_start ? "📌" : "";
+      const pin = it.fill && it.frozen ? "🔒" : it.fill && o?.pin_fill_start ? "📌" : "";
       const px = it.ms * pxPerMs - 6;
       const full = pin + it.order;
       const short = pin + it.order.slice(-4);
       const content = px >= full.length * CHAR_PX ? full : px >= short.length * CHAR_PX ? short : pin;
-      const extra = it.fill ? (o?.pin_fill_start ? " pinned" : isConstrained(o) ? " constrained" : "") : "";
+      const extra = it.fill && !it.frozen ? (o?.pin_fill_start ? " pinned" : isConstrained(o) ? " constrained" : "") : "";
       updates.push({ id, content, className: it.cls + extra });
     });
     ds.update(updates as never);
@@ -67,6 +67,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
     const lineType = Object.fromEntries(res.resources.filter((r) => r.line_type).map((r) => [r.id, r.line_type!]));
     const items: Record<string, unknown>[] = [];
     labelsRef.current = new Map();
+    const nowMs = res.now ? new Date(res.now).getTime() : null;
     for (const b of res.batches) {
       const color = productColor(b.product_id, products);
       const fg = textOn(color);
@@ -75,10 +76,20 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
         const light = s.step === "vessel hold" || s.step === "dryer turnaround";
         const bg = s.step === "dryer turnaround" ? "#9a9aa0" : light ? `${color}55` : color;
         const fill = s.step === "filling";
-        const classes = [waited.has(s.step) ? "matbound" : "", fill ? "fill" : ""].filter(Boolean).join(" ");
+        const done = nowMs !== null && new Date(s.start).getTime() < nowMs;
+        const classes = [
+          waited.has(s.step) ? "matbound" : "",
+          fill ? "fill" : "",
+          done ? "done" : "",
+          fill && b.frozen ? "frozen" : "",
+          b.affected ? "affected" : "",
+          b.hold_until && (!res.now || b.hold_until > res.now) ? "onhold" : "",
+        ].filter(Boolean).join(" ");
         const id = `${b.order_no}|${i}`;
         if (!UNLABELLED.has(s.step)) {
-          labelsRef.current.set(id, { order: b.order_no, ms: new Date(s.end).getTime() - new Date(s.start).getTime(), fill, cls: classes });
+          labelsRef.current.set(id, {
+            order: b.order_no, ms: new Date(s.end).getTime() - new Date(s.start).getTime(), fill, cls: classes, frozen: !!b.frozen,
+          });
         }
         items.push({
           id,
@@ -88,10 +99,14 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
           content: "",
           className: classes,
           style: `background-color:${bg};border-color:${light ? "transparent" : color};color:${fg}`,
-          editable: fill ? { updateTime: true, updateGroup: true, remove: false } : false,
+          editable: fill && !done ? { updateTime: true, updateGroup: true, remove: false } : false,
           title: esc(
             `Process order ${b.order_no} · ${b.material}\n${b.description} · ${b.container}\n${s.step} on ${s.resource}\n${fmtTime(s.start)} – ${fmtTime(s.end)}` +
               (waited.has(s.step) ? "\nwaited for material release" : "") +
+              (done ? "\nstarted before now (executed)" : "") +
+              (fill && b.frozen ? "\nfrozen (published, inside the frozen zone)" : "") +
+              (b.affected ? "\naffected by an incident or hold: free to move" : "") +
+              (b.hold_until ? `\non hold until ${fmtTime(b.hold_until)}` : "") +
               (fill ? "\n\nDrag to move · right-click for actions" : "\n\nRight-click for actions"),
           ),
         });
@@ -118,7 +133,10 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
     });
     let k = 0;
     if (res.downtime_events) {
-      const label: Record<string, string> = { MAINTENANCE: "Maintenance", MEDIA_FILL: "Media fill", SHUTDOWN: "", REQUALIFICATION: "Requalification" };
+      const label: Record<string, string> = {
+        MAINTENANCE: "Maintenance", MEDIA_FILL: "Media fill", SHUTDOWN: "", REQUALIFICATION: "Requalification",
+        INCIDENT: "Incident", CARRY_OVER: "",
+      };
       for (const [r, evs] of Object.entries(res.downtime_events)) {
         for (const d of evs) {
           items.push({
@@ -146,6 +164,10 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
       lastPool = r.pool;
       return { id: r.id, content: esc(r.label), order: i, className: first ? "pool-first" : "", title: r.title ?? r.label };
     });
+    if (res.now && res.frozen_until) {
+      items.push({ id: "frozenzone", start: res.now, end: res.frozen_until, type: "background", className: "frozenzone",
+        title: `Frozen zone until ${fmtTime(res.frozen_until)}: published orders stay unless an incident or hold hits them` });
+    }
     const end = new Date(Math.max(new Date(res.makespan).getTime(), new Date(res.month_end).getTime()) + 12 * 3600e3);
     const ds = new DataSet(items);
     itemsRef.current = ds;
@@ -185,6 +207,10 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
     t.setCustomTimeTitle(`Month start ${fmtTime(res.month_start)}`, "month-start");
     timeline.addCustomTime(res.month_end, "month-end");
     t.setCustomTimeTitle(`Month end ${fmtTime(res.month_end)}`, "month-end");
+    if (res.now) {
+      timeline.addCustomTime(res.now, "now-line");
+      t.setCustomTimeTitle(`Now (planning time) ${fmtTime(res.now)}`, "now-line");
+    }
     timeline.on("select", (p: { items: (string | number)[] }) => {
       const id = String(p.items[0] ?? "");
       cb.current.onSelect(id.includes("|") && !/^(clean|down)\|/.test(id) ? id.split("|")[0] : null);

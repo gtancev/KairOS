@@ -15,12 +15,16 @@ interface Props {
   onChange: (change: OrderChange) => void;
   onDetails: () => void;
   onReoptimise: () => void;
+  onReject: (reason: string) => void;
+  now?: string; // current planning time
 }
 
-export function ContextMenu({ batch, order, res, x, y, busy, onClose, onChange, onDetails, onReoptimise }: Props) {
+export function ContextMenu({ batch, order, res, x, y, busy, onClose, onChange, onDetails, onReoptimise, onReject, now }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   const [nb, setNb] = useState(order?.not_before ?? batch.fill_start);
+  const [hold, setHold] = useState(order?.hold_until ?? addHours(now ?? res.now ?? batch.fill_start, 48));
+  const [holdReason, setHoldReason] = useState(order?.hold_reason ?? "");
 
   useEffect(() => {
     const close = (e: MouseEvent | KeyboardEvent) => {
@@ -59,6 +63,8 @@ export function ContextMenu({ batch, order, res, x, y, busy, onClose, onChange, 
           {batch.material} · {batch.description}
           <br />
           {batch.line_id} · fill {fmtTime(batch.fill_start)}
+          {batch.frozen && " · 🔒 frozen"}
+          {batch.affected && " · affected by incident/hold"}
         </span>
       </div>
       <button className="mi" onClick={() => (onDetails(), onClose())}>
@@ -98,6 +104,47 @@ export function ContextMenu({ batch, order, res, x, y, busy, onClose, onChange, 
           Set
         </button>
       </div>
+      <div className="sep" />
+      <div className="sub">Disruption</div>
+      {order?.hold_until ? (
+        <button className="mi" onClick={() => act({ hold_until: null, hold_reason: null })}>
+          ▶ Release hold (on hold until {fmtTime(order.hold_until)})
+        </button>
+      ) : (
+        <>
+          <div className="row">
+            <input type="datetime-local" value={hold.slice(0, 16)} onChange={(e) => setHold(e.target.value)} title="On hold until" />
+          </div>
+          <div className="row">
+            <input type="text" placeholder="Reason, e.g. deviation DV-123" value={holdReason} onChange={(e) => setHoldReason(e.target.value)} />
+            <button className="btn small" disabled={!hold} onClick={() => act({ hold_until: hold, hold_reason: holdReason || "hold" })}>
+              ⏸ Hold
+            </button>
+          </div>
+        </>
+      )}
+      <button
+        className="mi"
+        onClick={() => {
+          const reason = window.prompt(`Reject batch ${batch.order_no}? It is cancelled and a replacement order is created.\nReason:`, "");
+          if (reason) {
+            onReject(reason);
+            onClose();
+          }
+        }}
+      >
+        ✕ Reject batch, create replacement order…
+      </button>
+      {batch.frozen && (
+        <button className="mi" onClick={() => act({ unfrozen: true })}>
+          🔓 Unfreeze: let the scheduler move it
+        </button>
+      )}
+      {order?.unfrozen && (
+        <button className="mi" onClick={() => act({ unfrozen: false })}>
+          🔒 Freeze again
+        </button>
+      )}
       {constrained && (
         <>
           <div className="sep" />

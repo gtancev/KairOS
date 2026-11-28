@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError, Batch, Job, OperationalResult, OrderChange, OrdersDoc, Scenario, TacticalResult } from "../api";
+import { api, ApiError, Batch, Incident, Job, OperationalResult, OrderChange, OrdersDoc, Scenario, TacticalResult } from "../api";
+import { RollBar } from "../components/RollBar";
 import { ContextMenu } from "../components/ContextMenu";
 import { Gantt } from "../components/Gantt";
 import { OrderPanel } from "../components/OrderPanel";
@@ -13,9 +14,10 @@ interface Props {
   setMonth: (m: string) => void;
   onJob: (j: Job) => void;
   onError: (msg: string) => void;
+  onScenario: () => void;
 }
 
-export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, onError }: Props) {
+export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, onError, onScenario }: Props) {
   const [tac, setTac] = useState<TacticalResult | null>(null);
   const [res, setRes] = useState<OperationalResult | null>(null);
   const [doc, setDoc] = useState<OrdersDoc | null>(null);
@@ -24,6 +26,9 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
   const [fixLines, setFixLines] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ b: Batch; x: number; y: number } | null>(null);
+  const [published, setPublished] = useState<OperationalResult | null>(null);
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [pubTick, setPubTick] = useState(0);
 
   useEffect(() => {
     api
@@ -43,17 +48,24 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
       if (!(e instanceof ApiError && e.status === 404)) onError(String(e));
       return null;
     };
-    Promise.all([api.operational(scenario.id, m).catch(quiet404), api.orders(scenario.id, m).catch(quiet404)])
-      .then(([r, d]) => {
+    Promise.all([
+      api.operational(scenario.id, m).catch(quiet404),
+      api.orders(scenario.id, m).catch(quiet404),
+      api.published(scenario.id, m).catch(quiet404),
+      api.incidents(scenario.id).catch(() => [] as Incident[]),
+    ])
+      .then(([r, d, p, inc]) => {
         if (!alive) return;
         setRes(r);
         setDoc(d);
+        setPublished(p);
+        setIncidents(inc);
       })
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
-  }, [scenario.id, m, refresh, onError]);
+  }, [scenario.id, m, refresh, onError, pubTick]);
 
   useEffect(() => setMenu(null), [res]);
 
@@ -151,12 +163,50 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
         </button>
       </div>
       {lastFailed && <div className="banner error">Last scheduling run failed: {lastFailed.error}</div>}
+      {m && (
+        <RollBar
+          scenario={scenario}
+          month={m}
+          res={res}
+          published={published}
+          incidents={incidents}
+          onScenario={onScenario}
+          onIncidents={setIncidents}
+          onPublished={() => setPubTick((t) => t + 1)}
+          onError={onError}
+        />
+      )}
+      {res && !running && !doc?.changed && (res.now ?? null) !== (scenario.now ?? null) && (
+        <div className="banner">
+          Planning time changed to {fmtTime(scenario.now ?? "")}: steps before it are executed.{" "}
+          <button className="btn small primary" onClick={() => solve(true)}>
+            Re-optimise now
+          </button>
+        </div>
+      )}
+      {res && !running && JSON.stringify((res.incidents ?? []).map((i) => [i.id, i.end])) !== JSON.stringify(incidents.map((i) => [i.id, i.end])) && (
+        <div className="banner">
+          Incidents changed since the last schedule.{" "}
+          <button className="btn small primary" onClick={() => solve(true)}>
+            Repair the plan now
+          </button>
+        </div>
+      )}
       {res && doc?.changed && !running && (
         <div className="banner">
           Planner changes not applied yet{constrainedCount ? ` · ${constrainedCount} order(s) with constraints` : ""}.{" "}
           <button className="btn small primary" onClick={() => solve(true)}>
             Re-optimise now
           </button>
+        </div>
+      )}
+      {res && res.notes.some((n) => n.startsWith("⚠")) && (
+        <div className="banner error">
+          {res.notes
+            .filter((n) => n.startsWith("⚠"))
+            .map((n) => (
+              <div key={n}>{n}</div>
+            ))}
         </div>
       )}
       {res && res.pins_missed.length > 0 && (
@@ -284,6 +334,18 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
           <div className="split">
             <div className="panel">
               <h3>Process orders</h3>
+              {(doc?.orders ?? []).some((o) => o.status === "cancelled") && (
+                <p className="note" style={{ marginTop: -4 }}>
+                  Cancelled:{" "}
+                  {(doc?.orders ?? [])
+                    .filter((o) => o.status === "cancelled")
+                    .map((o) => {
+                      const rep = doc?.orders.find((x) => x.replaces === o.order_no);
+                      return `${o.order_no} (${o.reject_reason ?? "rejected"})${rep ? ` → replaced by ${rep.order_no}` : ""}`;
+                    })
+                    .join(" · ")}
+                </p>
+              )}
               <div className="table-wrap">
                 <table className="grid" style={{ width: "100%" }}>
                   <thead>
@@ -331,6 +393,12 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
                             {o?.pin_line && !o.pin_fill_start && <span className="pill pin">{o.pin_line}</span>}
                             {o?.not_before && <span className="pill pin">≥ {fmtTime(o.not_before).slice(0, 6)}</span>}
                             {b.material_bound && <span className="pill warn">material</span>}
+                            {b.frozen && <span className="pill" title="frozen zone">🔒</span>}
+                            {b.affected && <span className="pill warn" title="hit by an incident or hold">affected</span>}
+                            {b.hold_until && b.hold_until > (res.now ?? "") && (
+                              <span className="pill warn">hold ≥ {fmtTime(b.hold_until).slice(0, 6)}</span>
+                            )}
+                            {b.executed ? <span className="pill" title="steps started before now">{b.executed} done</span> : null}
                           </td>
                         </tr>
                       );
@@ -392,6 +460,15 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
                 document.querySelector(".split")?.scrollIntoView({ behavior: "smooth" });
               }}
               onReoptimise={() => solve(true)}
+              now={scenario.now}
+              onReject={async (reason) => {
+                if (!m) return;
+                try {
+                  setDoc(await api.rejectOrder(scenario.id, m, menu.b.order_no, reason));
+                } catch (e) {
+                  onError(String(e));
+                }
+              }}
             />
           )}
         </>

@@ -92,7 +92,11 @@ def available(ds: Dataset, resource: str, month: str) -> float:
 
 
 def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 60,
-                   mip_gap: float = 0.002) -> TacticalResult:
+                   mip_gap: float = 0.002, fixed_counts: dict | None = None,
+                   previous_plan: list | None = None) -> TacticalResult:
+    """fixed_counts: {(month, material): batches} for frozen months (process orders exist).
+    previous_plan: [{month, material, batches}] of the last plan; changes in the slushy
+    months (`slushy_months` after the frozen ones) cost `cost_plan_change_per_batch`."""
     P = ds.params
     months = months or ds.months()
     solver = pywraplp.Solver.CreateSolver("SCIP")
@@ -128,6 +132,31 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
             prev_i, prev_b = I, B
     for (mat, lid, t), var in x.items():
         obj.SetCoefficient(var, ds.lines[lid].preference_cost)
+    # ---- time fences: frozen months follow their process orders, slushy months change reluctantly
+    fixed_counts = fixed_counts or {}
+    frozen_months = sorted({m for m, _ in fixed_counts})
+    for (t, mat), n in fixed_counts.items():
+        if t in months and mat in ds.materials:
+            terms = [x[mat, l.line_id, t] for l in lines if (mat, l.line_id, t) in x]
+            if terms:
+                solver.Add(sum(terms) == int(n))
+    if previous_plan:
+        first_free = [t for t in months if t not in frozen_months]
+        slushy = first_free[: int(P.get("slushy_months", 2))]
+        prev = {}
+        for r in previous_plan:
+            if r["month"] in slushy:
+                prev[r["month"], r["material"]] = prev.get((r["month"], r["material"]), 0) + int(r["batches"])
+        for t in slushy:
+            for m in mats:
+                terms = [x[m.material, l.line_id, t] for l in lines if (m.material, l.line_id, t) in x]
+                if not terms:
+                    continue
+                d = solver.NumVar(0, inf, "")
+                p0 = prev.get((t, m.material), 0)
+                solver.Add(d >= sum(terms) - p0)
+                solver.Add(d >= p0 - sum(terms))
+                obj.SetCoefficient(d, P.get("cost_plan_change_per_batch", 20))
     obj.SetMinimization()
 
     load_expr = {}

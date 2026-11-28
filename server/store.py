@@ -132,8 +132,58 @@ class Store:
         meta["results"] = {
             "tactical": (res / "tactical.json").exists(),
             "operational": sorted(p.stem.split("_", 1)[1] for p in res.glob("operational_*.json")),
+            "published": sorted(p.stem.split("_", 1)[1] for p in res.glob("published_*.json")),
         }
+        meta["first_month"] = self._first_month(sid)
+        if not meta.get("now") and meta["first_month"]:
+            meta["now"] = f"{meta['first_month']}-01T00:00"
         return meta
+
+    def _first_month(self, sid: str) -> str | None:
+        f = self.data_dir(sid) / "demand.csv"
+        if not f.exists():
+            return None
+        with open(f, newline="") as fh:
+            return min((r["month"] for r in csv.DictReader(fh)), default=None)
+
+    def set_now(self, sid: str, now: str) -> dict:
+        meta = self.get(sid)
+        meta["now"] = now
+        self._save_meta(sid, meta)
+        return self.get(sid)
+
+    # ------------------------------------------------------------------ incidents (disruptions)
+    def incidents(self, sid: str) -> list:
+        return self.read_result(sid, "incidents") or []
+
+    def _save_incidents(self, sid: str, items: list) -> list:
+        self.write_result(sid, "incidents", items)
+        return items
+
+    def add_incident(self, sid: str, inc: dict) -> list:
+        items = self.incidents(sid)
+        items.append({"id": uuid.uuid4().hex[:8], "created": time.time(), **inc})
+        return self._save_incidents(sid, items)
+
+    def update_incident(self, sid: str, iid: str, changes: dict) -> list:
+        items = self.incidents(sid)
+        for it in items:
+            if it["id"] == iid:
+                it.update({k: v for k, v in changes.items() if k in ("start", "end", "reason", "resource")})
+                return self._save_incidents(sid, items)
+        raise KeyError(iid)
+
+    def delete_incident(self, sid: str, iid: str) -> list:
+        items = [it for it in self.incidents(sid) if it["id"] != iid]
+        return self._save_incidents(sid, items)
+
+    def publish(self, sid: str, month: str) -> dict:
+        res = self.read_result(sid, f"operational_{month}")
+        if res is None:
+            raise KeyError(month)
+        res["published_at"] = time.time()
+        self.write_result(sid, f"published_{month}", res)
+        return {"month": month, "published_at": res["published_at"]}
 
     def _save_meta(self, sid: str, meta: dict) -> None:
         meta = {k: v for k, v in meta.items() if k != "results"}
@@ -258,7 +308,7 @@ class Store:
             raise KeyError(month)
         for o in doc["orders"]:
             if o["order_no"] == order_no:
-                for k in ("pin_line", "pin_fill_start", "not_before"):
+                for k in ("pin_line", "pin_fill_start", "not_before", "hold_until", "hold_reason", "unfrozen"):
                     if k in changes:
                         o[k] = changes[k]
                 doc["changed"] = True
@@ -266,6 +316,26 @@ class Store:
                 self.write_orders(sid, month, doc)
                 return doc
         raise KeyError(order_no)
+
+    def reject_order(self, sid: str, month: str, order_no: str, reason: str) -> dict:
+        """Batch rejected (or cannot be completed): cancel it and create a replacement order."""
+        doc = self.read_orders(sid, month)
+        if doc is None:
+            raise KeyError(month)
+        o = next((o for o in doc["orders"] if o["order_no"] == order_no), None)
+        if o is None:
+            raise KeyError(order_no)
+        o["status"], o["reject_reason"] = "cancelled", reason
+        meta = self.get(sid)
+        nxt = int(meta.get("next_order_no", FIRST_ORDER_NO))
+        doc["orders"].append({"order_no": str(nxt), "material": o["material"], "description": o.get("description", ""),
+                              "planned_line": o.get("planned_line"), "pin_line": None, "pin_fill_start": None,
+                              "not_before": None, "replaces": order_no})
+        meta["next_order_no"] = nxt + 1
+        self._save_meta(sid, meta)
+        doc["changed"], doc["edited"] = True, time.time()
+        self.write_orders(sid, month, doc)
+        return doc
 
     # ------------------------------------------------------------------ jobs
     def add_job(self, sid: str, kind: str, params: dict) -> dict:

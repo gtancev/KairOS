@@ -9,9 +9,10 @@ interface Props {
   onJob: (j: Job) => void;
   onOpenMonth: (m: string) => void;
   onError: (msg: string) => void;
+  onScenario: () => void;
 }
 
-export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError }: Props) {
+export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError, onScenario }: Props) {
   const [res, setRes] = useState<TacticalResult | null>(null);
   const [missing, setMissing] = useState(false);
   const [timeLimit, setTimeLimit] = useState(60);
@@ -77,6 +78,12 @@ export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError 
     <>
       <div className="toolbar">
         <h2>Tactical plan</h2>
+        {res && (
+          <span className="note">
+            {res.months[0]} – {res.months[res.months.length - 1]}
+            {scenario.history?.length ? ` · ${scenario.history.length} month(s) closed` : ""}
+          </span>
+        )}
         {res && (stale ? <span className="badge">data changed since this plan – re-plan</span> : <span className="badge ok">solved {ago(res.solved_at)}</span>)}
         <div className="spacer" />
         <label className="inline">
@@ -89,6 +96,35 @@ export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError 
             ))}
           </select>
         </label>
+        {res && (
+          <button
+            className="btn"
+            disabled={running}
+            title="Close the first month and move the 24-month window forward"
+            onClick={async () => {
+              const first = res.months[0];
+              if (
+                !window.confirm(
+                  `Advance the planning window: close ${first}?\n\n` +
+                    `• its batches count as produced and go into stock\n` +
+                    `• the components they used are taken off the lots\n` +
+                    `• ${first} leaves the horizon and a new last month is added (demand: same month a year earlier +3 %)\n` +
+                    `• the plan is recomputed; the next month follows its process orders (frozen), the two after change reluctantly`,
+                )
+              )
+                return;
+              try {
+                const r = await api.roll(scenario.id);
+                onJob(r.job);
+                onScenario();
+              } catch (e) {
+                onError(String(e));
+              }
+            }}
+          >
+            Advance to next month ›
+          </button>
+        )}
         <button className="btn primary" onClick={solve} disabled={running}>
           {running ? "Planning…" : `Plan ${res?.months.length ?? 24} months`}
         </button>

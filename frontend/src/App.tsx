@@ -134,7 +134,15 @@ export default function App() {
         {!scenario ? (
           <div className="empty">Loading scenarios…</div>
         ) : tab === "plan" ? (
-          <PlanView scenario={scenario} jobs={scenarioJobs} refresh={refresh} onJob={onJob} onOpenMonth={openMonth} onError={setError} />
+          <PlanView
+            scenario={scenario}
+            jobs={scenarioJobs}
+            refresh={refresh}
+            onJob={onJob}
+            onOpenMonth={openMonth}
+            onError={setError}
+            onScenario={() => loadScenarios()}
+          />
         ) : tab === "schedule" ? (
           <ScheduleView
             scenario={scenario}
@@ -144,6 +152,7 @@ export default function App() {
             setMonth={setMonth}
             onJob={onJob}
             onError={setError}
+            onScenario={() => loadScenarios()}
           />
         ) : (
           <DataView scenario={scenario} onSaved={() => loadScenarios()} onError={setError} />

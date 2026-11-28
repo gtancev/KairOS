@@ -148,6 +148,13 @@ class OrderChange(BaseModel):
     pin_line: str | None = None
     pin_fill_start: datetime | None = None
     not_before: datetime | None = None
+    hold_until: datetime | None = None  # deviation / QA hold
+    hold_reason: str | None = Field(None, max_length=200)
+    unfrozen: bool | None = None  # release this order from the frozen zone
+
+
+def _iso(v: datetime) -> str:
+    return v.replace(tzinfo=None).isoformat(timespec="minutes")
 
 
 @app.get("/api/scenarios/{sid}/orders/{month}")
@@ -180,11 +187,122 @@ def change_order(sid: str, body: OrderChange, order_no: str, month: str = Path(p
     changes = {}
     for k in body.model_fields_set:
         v = getattr(body, k)
-        changes[k] = v.replace(tzinfo=None).isoformat(timespec="minutes") if isinstance(v, datetime) else v
+        changes[k] = _iso(v) if isinstance(v, datetime) else v
     try:
         return store.update_order(sid, month, order_no, changes)
     except KeyError:
         raise HTTPException(404, "order not found")
+
+
+class Reject(BaseModel):
+    reason: str = Field(min_length=1, max_length=200)
+
+
+@app.post("/api/scenarios/{sid}/orders/{month}/{order_no}/reject")
+def reject_order(sid: str, body: Reject, order_no: str, month: str = Path(pattern=MONTH)):
+    """Batch rejected or cannot be completed: cancel it and create a replacement order."""
+    _scenario(sid)
+    try:
+        return store.reject_order(sid, month, order_no, body.reason)
+    except KeyError:
+        raise HTTPException(404, "order not found")
+
+
+# ---------------------------------------------------------------------- rolling planning
+class Settings(BaseModel):
+    now: datetime
+
+
+@app.patch("/api/scenarios/{sid}/settings")
+def change_settings(sid: str, body: Settings):
+    """Planning time: steps that started before it count as executed and stay fixed."""
+    _scenario(sid)
+    return store.set_now(sid, _iso(body.now))
+
+
+class Incident(BaseModel):
+    resource: str = Field(min_length=1, max_length=20)
+    start: datetime
+    end: datetime
+    reason: str = Field(min_length=1, max_length=200)
+
+
+class IncidentChange(BaseModel):
+    start: datetime | None = None
+    end: datetime | None = None
+    reason: str | None = Field(None, max_length=200)
+
+
+@app.get("/api/scenarios/{sid}/incidents")
+def list_incidents(sid: str):
+    _scenario(sid)
+    return store.incidents(sid)
+
+
+@app.post("/api/scenarios/{sid}/incidents")
+def add_incident(sid: str, body: Incident):
+    """Equipment down (breakdown, deviation on the equipment...) from start until the expected end."""
+    _scenario(sid)
+    if body.end <= body.start:
+        raise HTTPException(400, "end must be after start")
+    from pharmasched.data import load_dataset
+    ds = load_dataset(store.data_dir(sid))
+    if body.resource not in ds.lines and body.resource not in ds.units:
+        raise HTTPException(400, f"unknown resource {body.resource}")
+    return store.add_incident(sid, {"resource": body.resource, "start": _iso(body.start), "end": _iso(body.end),
+                                    "reason": body.reason})
+
+
+@app.patch("/api/scenarios/{sid}/incidents/{iid}")
+def change_incident(sid: str, iid: str, body: IncidentChange):
+    """E.g. a new estimate for the end, or resolved now (end = now)."""
+    _scenario(sid)
+    changes = {k: (_iso(getattr(body, k)) if isinstance(getattr(body, k), datetime) else getattr(body, k))
+               for k in body.model_fields_set}
+    try:
+        return store.update_incident(sid, iid, changes)
+    except KeyError:
+        raise HTTPException(404, "incident not found")
+
+
+@app.delete("/api/scenarios/{sid}/incidents/{iid}")
+def delete_incident(sid: str, iid: str):
+    _scenario(sid)
+    return store.delete_incident(sid, iid)
+
+
+@app.post("/api/scenarios/{sid}/publish/{month}")
+def publish(sid: str, month: str = Path(pattern=MONTH)):
+    """The current schedule becomes the version the shop floor works with (frozen zone, stability)."""
+    _scenario(sid)
+    try:
+        return store.publish(sid, month)
+    except KeyError:
+        raise HTTPException(404, "no schedule for this month yet")
+
+
+@app.get("/api/scenarios/{sid}/published/{month}")
+def get_published(sid: str, month: str = Path(pattern=MONTH)):
+    _scenario(sid)
+    r = store.read_result(sid, f"published_{month}")
+    if r is None:
+        raise HTTPException(404, "nothing published for this month")
+    return r
+
+
+@app.post("/api/scenarios/{sid}/roll")
+def roll(sid: str):
+    """Close the first month (stock, lots, demand), add a new last month, and re-plan."""
+    _scenario(sid)
+    if any(j["status"] in ("queued", "running") for j in store.jobs(sid)):
+        raise HTTPException(409, "a solve is still running for this scenario")
+    from .rolling import roll_forward
+    try:
+        summary = roll_forward(store, sid)
+    except (ValueError, StoreError) as e:
+        raise HTTPException(400, str(e))
+    summary["job"] = submit(sid, "tactical", {"time_limit": 60})
+    return summary
 
 
 @app.get("/api/jobs")

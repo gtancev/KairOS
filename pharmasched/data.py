@@ -60,6 +60,11 @@ DEFAULT_PARAMS: dict = {
     "cost_backlog_per_batch": 1000,
     "cost_ss_shortfall_per_batch": 50,
     "cost_holding_per_batch_month": 2,
+    # rolling planning
+    "frozen_h": 72,  # published orders filling within this many hours of "now" stay fixed
+    "stability_weight": 30,  # cost per hour of moving a published order (beyond the frozen zone)
+    "slushy_months": 2,  # months after the frozen one where plan changes cost extra
+    "cost_plan_change_per_batch": 20,
 }
 
 

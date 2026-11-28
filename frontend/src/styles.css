@@ -177,3 +177,18 @@ tr.binding td { background: color-mix(in srgb, #e8862a 12%, transparent); }
 .pill { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--hover); color: var(--muted); white-space: nowrap; }
 .pill.warn { background: var(--warn-bg); color: var(--warn-fg); }
 .pill.pin { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+
+/* ---------- rolling planning ---------- */
+.gantt .vis-item.done { opacity: .55; }
+.gantt .vis-item.frozen { outline: 2px solid var(--fg); outline-offset: 1px; }
+.gantt .vis-item.affected { outline: 2px solid #d63b3b; outline-offset: 1px; }
+.gantt .vis-item.onhold { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.45) 0 4px, transparent 4px 8px) !important; }
+.gantt .vis-item.vis-background.frozenzone { background: rgba(47,109,181,.08); border-left: 1px dashed rgba(47,109,181,.6); }
+.gantt .vis-item.vis-background.downtime.incident { background: rgba(214,59,59,.55); }
+.gantt .vis-item.vis-background.downtime.incident .vis-item-content { color: #fff; font-weight: 600; }
+.gantt .vis-item.vis-background.downtime.carry_over { background: repeating-linear-gradient(90deg, rgba(120,120,128,.18) 0 3px, rgba(120,120,128,.30) 3px 6px); }
+.gantt .vis-custom-time.now-line { background-color: var(--accent); width: 2px; }
+.rollbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.rollbar .sep { width: 1px; align-self: stretch; background: var(--line); }
+.incident-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--grid); }

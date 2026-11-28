@@ -138,6 +138,12 @@ ul.violations { margin: 0; padding-left: 18px; color: var(--danger); font-size: 
 .gantt .vis-item .vis-item-content { padding: 1px 3px; overflow: hidden; }
 .gantt .vis-item.vis-selected { box-shadow: 0 0 0 2px var(--fg); z-index: 2; }
 .gantt .vis-item.vis-background.downtime { background: repeating-linear-gradient(45deg, rgba(225,87,89,.10) 0 6px, rgba(225,87,89,.28) 6px 9px); border: 0; }
+.gantt .vis-item.vis-background.downtime.maintenance,
+.gantt .vis-item.vis-background.downtime.requalification { background: repeating-linear-gradient(45deg, rgba(120,120,128,.12) 0 6px, rgba(120,120,128,.32) 6px 9px); }
+.gantt .vis-item.vis-background.downtime.media_fill { background: rgba(124,77,191,.45); }
+.gantt .vis-item.vis-background.downtime .vis-item-content { color: var(--muted); font-size: 10px; padding: 3px 4px; }
+.gantt .vis-item.vis-background.downtime.media_fill .vis-item-content { color: #fff; }
+table.heat td.has-event { background-image: linear-gradient(135deg, rgba(124,77,191,.95) 0 6px, transparent 6px) !important; }
 .gantt .vis-item.dim { opacity: .25; }
 .gantt .vis-custom-time.month-end { background-color: var(--danger); width: 2px; }
 .gantt .vis-custom-time.month-start { background-color: var(--muted); width: 1px; }

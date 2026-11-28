@@ -6,7 +6,7 @@ Planning and scheduling for **aseptic fill-finish manufacturing**, in two linked
 |---|---|---|
 | Horizon | rolling 24 months | one month (plus overflow) |
 | Grain | material x line x month | batch x operation x hour |
-| Decides | how many batches, on which line, in which month | exact start/end of every step on every resource unit |
+| Decides | how many batches, on which line, in which month, within capacity and component supply | exact start/end of every step on every resource unit |
 | Method | capacitated lot-sizing, MILP (SCIP via OR-Tools) | constraint programming (OR-Tools CP-SAT) |
 | Objective | no backlog > safety stock > low inventory > high-speed lines | **max. utilisation** = min. makespan of the fixed workload |
 
@@ -24,7 +24,9 @@ docker compose up -d --build
 Then open **http://localhost:8000**. On first start the app creates a *Baseline* scenario from the
 synthetic dataset and plans 24 months automatically (about a minute).
 
-- **Tactical plan:** capacity heatmap per resource and month. Click a month for its batches by line, then schedule it.
+- **Tactical plan:** capacity heatmap per resource and month, with a corner mark where maintenance or a media fill
+  cuts capacity and a warning when media fills are too far apart. Click a month for its batches by line, the
+  downtime that month and any component that limits it, then schedule it.
 - **Schedule:** bars are labelled with the **process order number** and coloured by **product**; zoom to a week
   (View buttons or Ctrl + scroll) to read the numbers on short steps. The month's batches become **process orders** (numbered like ERP orders, kept across re-solves).
   A Gantt chart shows every step on every unit, cleanings, downtime, and an orange marker where a step waited for a
@@ -92,6 +94,11 @@ Constraints in the operational model:
   inspection machines by a circuit constraint; a small objective weight avoids needless size switches.
   The 24-month plan reserves one changeover for every extra container size a line or inspection pool runs in a month,
   which pushes it to group sizes.
+- **Maintenance and media fills:** every filling line has planned maintenance twice a year, 4 weeks each,
+  staggered so the two lines of one type are never down together. A **media fill** (aseptic process simulation, APS;
+  default 36 h incl. set-up and cleaning) follows every maintenance automatically, moved past any shutdown, and
+  production on the line resumes only after it. The plan warns when a line goes longer than 190 days between media
+  fills (EU GMP Annex 1: at least twice a year). Extra media fills can be entered as `MEDIA_FILL` downtime rows.
 - **Freeze dryers:** one batch per cycle (62–130 h depending on product and fill volume) plus an 8 h turnaround.
 - **Assembly** (prefilled syringes: plunger rod, needle safety device) and **packaging** (all formats) follow inspection.
 - **Materials:** each process order explodes its bill of materials and **reserves component lots** first-in-first-out by
@@ -143,7 +150,9 @@ All of these are plain columns in the CSV files, so measured values from the sit
   per size, cartons, leaflets, labels), a bill of materials per material, and about 1,100 lots with release dates.
   Three lots are deliberately released mid-December (drug substance of P04, plunger rods, a new carton artwork), so
   the first month shows orders waiting for materials.
-- Downtime: year-end and 2-week summer site shutdowns, annual maintenance per line and freeze dryer
+- Downtime: year-end and 2-week summer site shutdowns, 2 × 4 weeks maintenance per filling line (each followed by a
+  media fill), freeze dryer and thaw unit requalification. L4's July maintenance runs into the summer shutdown, which
+  pushes its media fill past the 190-day limit: the plan shows that warning on purpose.
 
 **Thawing and lyophilisation are the bottlenecks** (about 60 % average, peaks near 90 %); the filling lines have slack.
 
@@ -161,7 +170,7 @@ All master data is plain CSV, so an ERP extract can replace it:
 | `units.csv` | thaw units, booth, vessels, freeze dryers, inspection machines |
 | `demand.csv` | demand in units per material and month |
 | `inventory.csv` | on hand and safety stock per material |
-| `downtime.csv` | maintenance and shutdowns (resource `SITE` blocks everything) |
+| `downtime.csv` | shutdowns, maintenance, requalification, media fills; `kind` column; resource `SITE` blocks everything |
 | `params.json` | hold times, campaign size, efficiency factors, cost weights |
 
 ## Command line
@@ -225,7 +234,7 @@ which then improves it. 15–30 s is usually enough.
 ## Roadmap
 
 1. **Scenario comparison:** KPIs of two scenarios side by side.
-2. **Material planning:** feed component shortages back into the tactical plan; propose lot call-offs.
+2. **Material planning:** propose lot call-offs for the components that limit the plan.
 3. **Rolling execution:** carry the operational state over between months (WIP, line counter, freeze dryer occupancy).
 4. **Feedback loop:** feed operational infeasibility or overflow back as tactical capacity cuts.
 5. **Personnel:** shift calendars and a cumulative constraint on gowned operators in grade A/B.

@@ -89,3 +89,26 @@ def test_container_changeovers(tmp_path):
     for a, b in zip(seq, seq[1:]):
         if a["container"] != b["container"]:
             assert b["fill_s"] >= a["fill_e"] + ds.lines["L2"].clean_h + ds.params["fill_changeover_h"]
+
+
+def test_maintenance_and_media_fills(tmp_path):
+    from datetime import timedelta
+
+    generate(tmp_path, "2026-12", 24)
+    ds = load_dataset(tmp_path)
+    for lid in ds.lines:
+        maint = [d for d in ds.downtime if d.resource == lid and d.kind == "MAINTENANCE"]
+        mfs = ds.media_fills(lid)
+        assert len(maint) == 4 and all(d.end - d.start == timedelta(days=28) for d in maint)  # twice a year
+        assert len(mfs) == len(maint)
+        for m in maint:  # each maintenance is followed by a media fill before production resumes
+            mf = next(f for f in mfs if f.start >= m.end)
+            assert mf.start - m.end < timedelta(days=15)
+            assert mf.end - mf.start == timedelta(hours=ds.params["media_fill_h"])
+    # the two vial lines (and the two syringe lines) are never in maintenance at the same time
+    for a, b in (("L1", "L2"), ("L3", "L4")):
+        ma = [d for d in ds.downtime if d.resource == a and d.kind == "MAINTENANCE"]
+        mb = [d for d in ds.downtime if d.resource == b and d.kind == "MAINTENANCE"]
+        assert not any(x.start < y.end and y.start < x.end for x in ma for y in mb)
+    # L4's July maintenance runs into the summer shutdown: its media fill slips past the 190-day limit
+    assert any(w.startswith("L4") for w in ds.media_fill_warnings())

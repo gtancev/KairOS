@@ -117,9 +117,27 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
       });
     });
     let k = 0;
-    for (const [r, ws] of Object.entries(res.downtime)) {
-      for (const [a, b] of ws) {
-        items.push({ id: `down|${k++}`, group: r, start: a, end: b, type: "background", className: "downtime", title: "Downtime" });
+    if (res.downtime_events) {
+      const label: Record<string, string> = { MAINTENANCE: "Maintenance", MEDIA_FILL: "Media fill", SHUTDOWN: "", REQUALIFICATION: "Requalification" };
+      for (const [r, evs] of Object.entries(res.downtime_events)) {
+        for (const d of evs) {
+          items.push({
+            id: `down|${k++}`,
+            group: r,
+            start: d.start,
+            end: d.end,
+            type: "background",
+            className: `downtime ${d.kind.toLowerCase()}`,
+            content: label[d.kind] ?? "",
+            title: esc(`${d.reason}\n${fmtTime(d.start)} – ${fmtTime(d.end)}`),
+          });
+        }
+      }
+    } else {
+      for (const [r, ws] of Object.entries(res.downtime)) {
+        for (const [a, b] of ws) {
+          items.push({ id: `down|${k++}`, group: r, start: a, end: b, type: "background", className: "downtime shutdown", title: "Downtime" });
+        }
       }
     }
     let lastPool = "";

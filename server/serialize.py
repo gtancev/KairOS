@@ -51,6 +51,8 @@ def tactical_json(ds: Dataset, tr: TacticalResult, data_version: float) -> dict:
         "plan": tr.plan.to_dict(orient="records"),
         "utilization": tr.utilization.to_dict(orient="records"),
         "per_month": per_month,
+        "warnings": ds.media_fill_warnings(),
+        "binding_materials": tr.binding_materials or [],
     }
 
 
@@ -143,6 +145,12 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         "batches": batches,
         "line_events": [{**e, "start": iso(e["start"]), "end": iso(e["end"])} for e in res.line_events],
         "downtime": {r: [[iso(a), iso(b)] for a, b in ws] for r, ws in res.downtime.items() if ws},
+        "downtime_events": {
+            r: [{"start": d.start.isoformat(timespec="minutes"), "end": d.end.isoformat(timespec="minutes"),
+                 "kind": d.kind, "reason": d.reason}
+                for d in ds.downtime_events(r, res.origin, res.to_datetime(res.month_end_h + 24 * 40))]
+            for r in list(ds.lines) + list(ds.units)
+        },
         "utilization": util,
         "pool_utilization": {p: v["busy_h"] / v["avail_h"] if v["avail_h"] else 0 for p, v in pools.items()},
         "violations": violations,

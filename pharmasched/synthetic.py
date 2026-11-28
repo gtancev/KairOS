@@ -134,19 +134,24 @@ def _downtime_rows(start: str, months: int):
     last = month_start(add_months(start, months - 1)).year
     rows = []
     for y in range(first - 1, last + 1):
-        rows.append(("SITE", datetime(y, 12, 24), datetime(y + 1, 1, 2), "Site shutdown (year end)"))
+        rows.append(("SITE", datetime(y, 12, 24), datetime(y + 1, 1, 2), "Site shutdown (year end)", "SHUTDOWN"))
         s = _first_monday(y, 8)
         rows.append(("SITE", datetime(s.year, s.month, s.day), datetime(s.year, s.month, s.day) + timedelta(days=14),
-                     "Site shutdown (summer)"))
+                     "Site shutdown (summer)", "SHUTDOWN"))
+        # filling lines: planned maintenance twice a year, 4 weeks each, staggered so the two
+        # lines of one type are never down together (a media fill follows automatically)
+        for res, months_ in [("L1", (3, 9)), ("L2", (5, 11)), ("L3", (4, 10)), ("L4", (1, 7))]:
+            for mon in months_:
+                s = _first_monday(y, mon)
+                s = datetime(s.year, s.month, s.day)
+                rows.append((res, s, s + timedelta(days=28), "Planned maintenance (4 weeks)", "MAINTENANCE"))
         for res, mon, reason in [
-            ("L1", 3, "Annual maintenance"), ("L2", 5, "Annual maintenance"),
-            ("L3", 9, "Annual maintenance"), ("L4", 10, "Annual maintenance"),
             ("LY1", 4, "Freeze dryer requalification"), ("LY2", 11, "Freeze dryer requalification"),
             ("TH2", 6, "Thaw unit requalification"),
         ]:
             s = _first_monday(y, mon)
             s = datetime(s.year, s.month, s.day)
-            rows.append((res, s, s + timedelta(days=7 if res[0] in "L" else 5), reason))
+            rows.append((res, s, s + timedelta(days=5), reason, "REQUALIFICATION"))
     lo, hi = month_start(start), month_start(add_months(start, months))
     return [r for r in rows if r[2] > lo and r[1] < hi]
 
@@ -210,8 +215,8 @@ def generate(out_dir: str | Path, start: str = "2026-12", months: int = 24, seed
 
     write(
         "downtime.csv",
-        ["resource", "start", "end", "reason"],
-        [(r, s.isoformat(), e.isoformat(), why) for r, s, e, why in _downtime_rows(start, months)],
+        ["resource", "start", "end", "reason", "kind"],
+        [(r, s.isoformat(), e.isoformat(), why, kind) for r, s, e, why, kind in _downtime_rows(start, months)],
     )
     (out / "params.json").write_text(json.dumps(DEFAULT_PARAMS, indent=2) + "\n")
     return out
@@ -267,7 +272,7 @@ def _write_materials(write, rng, mats, demand_rows, start, months):
         every = 1 if comp.startswith("DS-") else 2  # DS monthly, everything else every 2 months
         late_day = LATE_LOTS.get(comp)
         ds = comp.startswith("DS-")  # drug substance: frozen stock usually covers more than a month
-        floor = 1.5 * per_batch[comp]
+        floor = (3.0 if late_day else 1.5) * per_batch[comp]  # the deliberately late lot must not create a shortage
         init = monthly * 0.15 if late_day else max(monthly * (2.0 if ds else every + 0.6), floor)
         lots.append((comp, f"{seq:07d}", _round(init), (t0 - timedelta(days=rng.randint(5, 60))).isoformat()))
         seq += 1

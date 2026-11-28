@@ -252,7 +252,15 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
               </span>
               <span>
                 <i style={{ background: "rgba(225,87,89,.3)" }} />
-                downtime
+                shutdown
+              </span>
+              <span>
+                <i style={{ background: "rgba(120,120,128,.35)" }} />
+                maintenance
+              </span>
+              <span>
+                <i style={{ background: "rgba(124,77,191,.45)" }} />
+                media fill (APS)
               </span>
               <span>
                 <i style={{ background: "#e8862a", width: 3 }} />

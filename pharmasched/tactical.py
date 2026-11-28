@@ -1,7 +1,7 @@
 """Tactical plan: rolling 24-month capacitated lot-sizing (MILP).
 
 Decides how many whole batches of each material are produced on which line in
-which month. Each container size a line or inspection machine runs in a month
+which month, within the component lots released by then. Each container size a line or inspection machine runs in a month
 beyond the first costs a changeover, which nudges the plan to group sizes. Capacity is checked in hours per month for every resource pool:
 filling lines (incl. cleaning and a pro-rated extended cleaning), thaw units,
 dispensing, compounding vessels, freeze dryers and visual inspection.
@@ -28,6 +28,7 @@ class TacticalResult:
     plan: pd.DataFrame  # month, material, product_id, format, line_id, batches
     utilization: pd.DataFrame  # resource, month, load_h, avail_h, utilization
     service: pd.DataFrame  # material, month, demand, production, inventory, backlog, ss_shortfall
+    binding_materials: list = None  # [{month, component, used, supply}]
 
     def batches_in(self, month: str) -> list:
         """(material, planned_line) per batch of one month."""
@@ -61,6 +62,25 @@ def resource_loads(ds: Dataset, mat, line) -> dict:
     if mat.packaging_h:
         loads[mat.packaging_pool] = mat.packaging_h
     return loads
+
+
+KIND_LABEL = {"MAINTENANCE": "maintenance", "MEDIA_FILL": "media fill", "SHUTDOWN": "site shutdown",
+              "REQUALIFICATION": "requalification"}
+
+
+def downtime_note(ds: Dataset, resource: str, month: str) -> str:
+    """Short text of the downtime that reduces a resource's capacity in a month."""
+    s, e = month_start(month), month_end(month)
+    units = [resource] if resource in ds.lines else ds.units_in(resource)
+    notes = []
+    for u in units:
+        for d in ds.downtime_events(u, s, e):
+            h = (min(d.end, e) - max(d.start, s)).total_seconds() / 3600
+            label = KIND_LABEL.get(d.kind, d.kind.lower())
+            txt = f"{label} {h:.0f} h" if d.resource == "SITE" or len(units) == 1 else f"{d.resource} {label} {h:.0f} h"
+            if txt not in notes:
+                notes.append(txt)
+    return "; ".join(notes)
 
 
 def available(ds: Dataset, resource: str, month: str) -> float:
@@ -147,6 +167,23 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
                 if tt == t and ds.materials[mat].inspection_pool == pool:
                     by_c.setdefault(ds.materials[mat].container, []).append(var)
             changeover_rows(pool, t, by_c, P.get("inspection_changeover_h", 0))
+    # Material supply: cumulative component use up to month t must not exceed the stock and
+    # lots released by the end of month t (the operational schedule then rarely hits a shortage)
+    comp_use = {}  # component -> {month: [terms]}
+    for (mat, lid, t), var in x.items():
+        for it in ds.bom.get(mat, []):
+            comp_use.setdefault(it.component, {}).setdefault(t, []).append(it.qty * var)
+    supply = {}
+    for c in comp_use:
+        lots = [l for l in ds.lots if l.component == c]
+        if not lots:
+            continue
+        for t in months:
+            supply[c, t] = sum(l.qty for l in lots if l.release_date < month_end(t))
+            cum = [term for tt in months if tt <= t for term in comp_use[c].get(tt, [])]
+            if cum:
+                solver.Add(sum(cum) <= supply[c, t])
+
     avail = {}
     for (res, t), terms in load_expr.items():
         avail[res, t] = available(ds, res, t)
@@ -177,7 +214,17 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
         util.append({"resource": res, "month": t, "load_h": round(load, 1),
                      "avail_h": round(raw_avail, 1),
                      "utilization": load / raw_avail if raw_avail > 0 else 0.0})
+    for row in util:
+        row["events"] = downtime_note(ds, row["resource"], row["month"])
     util = pd.DataFrame(util).sort_values(["resource", "month"]).reset_index(drop=True)
+
+    # components that limit a month: cumulative use within 3 % of cumulative supply
+    binding = []
+    for (c, t), sup in supply.items():
+        used = sum(it.qty * round(var.solution_value())
+                   for (mat, lid, tt), var in x.items() if tt <= t for it in ds.bom.get(mat, []) if it.component == c)
+        if sup > 0 and used >= 0.97 * sup and comp_use[c].get(t):
+            binding.append({"month": t, "component": c, "used": round(used, 1), "supply": round(sup, 1)})
 
     service = []
     for m in mats:
@@ -191,4 +238,4 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
                 "backlog": back[m.material, t].solution_value(),
                 "ss_shortfall": short[m.material, t].solution_value(),
             })
-    return TacticalResult(name, solver.Objective().Value(), plan, util, pd.DataFrame(service))
+    return TacticalResult(name, solver.Objective().Value(), plan, util, pd.DataFrame(service), binding)

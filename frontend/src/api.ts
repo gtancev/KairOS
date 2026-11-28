@@ -32,7 +32,9 @@ export interface TacticalResult {
   months: string[];
   resources: { id: string; label: string; kind: string; limit: number }[];
   plan: { month: string; material: string; product_id: string; format: string; line_id: string; batches: number }[];
-  utilization: { resource: string; month: string; load_h: number; avail_h: number; utilization: number }[];
+  utilization: { resource: string; month: string; load_h: number; avail_h: number; utilization: number; events?: string }[];
+  warnings?: string[];
+  binding_materials?: { month: string; component: string; used: number; supply: number }[];
   per_month: {
     month: string;
     demand_batches: number;
@@ -142,6 +144,7 @@ export interface OperationalResult {
   changeovers: number;
   changeover_h: { filling: number; inspection: number };
   downtime: Record<string, [string, string][]>;
+  downtime_events?: Record<string, { start: string; end: string; kind: string; reason: string }[]>;
   utilization: { resource: string; pool: string; busy_h: number; avail_h: number; utilization: number }[];
   pool_utilization: Record<string, number>;
   violations: string[];

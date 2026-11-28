@@ -13,7 +13,7 @@ const TABS: [string, string, string][] = [
   ["products", "Products", "Per product (brand): thaw hours, compounding hours, base freeze-drying cycle hours for a 5 mL fill, substance."],
   ["lines", "Filling lines", "Line type (VIAL or SYRINGE), set-up, cleaning after each batch, extended cleaning per campaign, fill rate in units/hour per format. Preference cost > 0 makes the plan avoid a line."],
   ["units", "Equipment", "Equipment units and their pool: THAW, DISP, VESSEL, LYO, VI-VIAL, VI-SYRINGE, ASSEMBLY, PACK-VIAL, PACK-SYRINGE. Add a unit to add capacity."],
-  ["downtime", "Downtime", "Maintenance and shutdowns. Resource is a line, a unit, or SITE (blocks everything). Times as YYYY-MM-DDTHH:MM:SS."],
+  ["downtime", "Downtime", "Maintenance, requalification and shutdowns; kind = SHUTDOWN, MAINTENANCE, REQUALIFICATION or MEDIA_FILL. Resource is a line, a unit, or SITE (blocks everything). Times as YYYY-MM-DDTHH:MM:SS. A media fill (APS) is added automatically after every MAINTENANCE of a filling line (Rules: duration, on/off, max. interval); add MEDIA_FILL rows for extra ones."],
   ["params", "Rules", "Hold times, campaign size, material release policy, planning limits and cost weights."],
 ];
 
@@ -342,6 +342,8 @@ const PARAM_HELP: Record<string, string> = {
   max_compound_to_fill_end_h: "Max. bulk hold: compounding end → fill end (h)",
   max_fill_to_lyo_h: "Max. hold: fill end → freeze dryer (h)",
   fill_changeover_h: "Changeover on a filling line when the container changes (h)",
+  media_fill_h: "Media fill (APS) on a filling line incl. set-up and cleaning (h)",
+  media_fill_max_interval_days: "Max. days between media fills on a line (warning)",
   inspection_changeover_h: "Changeover on visual inspection when the container changes (h)",
   campaign_size: "Batches per campaign before extended cleaning",
   pre_thaw_h: "Thawing may start this many hours before the month",

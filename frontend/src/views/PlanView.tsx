@@ -54,6 +54,8 @@ export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError 
     if (!res) return null;
     const u: Record<string, Record<string, number>> = {};
     for (const r of res.utilization) (u[r.resource] ??= {})[r.month] = r.utilization;
+    const ev: Record<string, Record<string, string>> = {};
+    for (const r of res.utilization) if (r.events) (ev[r.resource] ??= {})[r.month] = r.events;
     const byFmt: Record<string, Record<string, number>> = {};
     const total: Record<string, number> = {};
     for (const p of res.plan) {
@@ -68,7 +70,7 @@ export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError 
     const sum = Object.values(total).reduce((a, b) => a + b, 0);
     const backlog = res.per_month.reduce((a, m) => a + m.backlog_batches, 0);
     const ss = res.per_month.reduce((a, m) => a + m.ss_shortfall_batches, 0);
-    return { u, byFmt, total, peak, avg, sum, backlog, ss };
+    return { u, ev, byFmt, total, peak, avg, sum, backlog, ss };
   }, [res]);
 
   return (
@@ -92,6 +94,16 @@ export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError 
         </button>
       </div>
       {lastFailed && <div className="banner error">Last planning run failed: {lastFailed.error}</div>}
+      {res?.warnings && res.warnings.length > 0 && (
+        <div className="banner">
+          <b>Media fill (APS) interval</b>
+          <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+            {res.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {missing && !running && <div className="empty">No tactical plan for this scenario yet. Start one with the button above.</div>}
       {missing && running && <div className="empty">Planning the next {24} months… this takes up to {timeLimit} seconds.</div>}
       {res && view && (
@@ -134,6 +146,7 @@ export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError 
               <div className="panel">
                 <h3>Capacity utilisation per resource and month</h3>
                 <p className="note">
+                  A corner mark ◤ means maintenance or a media fill reduces capacity that month (details on hover).
                   Load ÷ available hours after maintenance and shutdowns. Orange cells are near the planning limit of
                   the resource (shown on hover). Click a month to see its batches.
                 </p>
@@ -155,13 +168,14 @@ export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError 
                           <td className="label">{r.label}</td>
                           {res.months.map((m) => {
                             const v = view.u[r.id]?.[m] ?? 0;
+                            const ev = view.ev;
                             const c = heat(v, r.limit);
                             return (
                               <td
                                 key={m}
-                                className={sel === m ? "sel" : ""}
+                                className={`${sel === m ? "sel" : ""} ${/maintenance|media fill/.test(ev[r.id]?.[m] ?? "") ? "has-event" : ""}`}
                                 style={{ background: c.bg, color: c.fg, cursor: "pointer" }}
-                                title={`${r.label} ${m}: ${pct(v, 1)} (planning limit ${pct(r.limit)})`}
+                                title={`${r.label} ${m}: ${pct(v, 1)} (planning limit ${pct(r.limit)})${ev[r.id]?.[m] ? `\nCapacity reduced by: ${ev[r.id][m]}` : ""}`}
                                 onClick={() => setSel(m)}
                               >
                                 {Math.round(v * 100)}
@@ -303,6 +317,28 @@ function MonthDetail({
         <dt>Stock at month end</dt>
         <dd>{pm?.inventory_batches.toFixed(1)} batch-equivalents</dd>
       </dl>
+      {(() => {
+        const lim = (res.binding_materials ?? []).filter((x) => x.month === month);
+        const ev = res.utilization.filter((u) => u.month === month && u.events && /maintenance|media fill|requalification/.test(u.events));
+        return (
+          <>
+            {lim.length > 0 && (
+              <div className="banner" style={{ fontSize: 12 }}>
+                Limited by component supply: {lim.map((x) => x.component).join(", ")}
+              </div>
+            )}
+            {ev.length > 0 && (
+              <div className="note" style={{ marginBottom: 10 }}>
+                {ev.map((u) => (
+                  <div key={u.resource}>
+                    <b>{u.resource}</b>: {u.events}
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        );
+      })()}
       <button className="btn primary" style={{ width: "100%", marginBottom: 12 }} onClick={() => onOpen(month)}>
         {done.includes(month) ? "Open schedule" : "Schedule this month"} →
       </button>

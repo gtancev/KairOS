@@ -60,7 +60,11 @@ def test_freeze_disruptions_and_roll(tmp_path):
     _job(st, tmp_path, sid, "operational", month="2027-01", time_limit=15)
     rj = st.read_result(sid, "operational_2027-01")
     assert rj["violations"] == []
-    assert any(d["kind"] == "CARRY_OVER" for evs in rj["downtime_events"].values() for d in evs)
+    # December steps that run into January's window (from 29 Dec, thawing may start 72 h early) block equipment
+    dec = st.read_result(sid, "operational_2026-12")
+    spills = any(s["end"] > "2026-12-29T00:00" for b in dec["batches"] for s in b["steps"])
+    has_carry = any(d["kind"] == "CARRY_OVER" for evs in rj["downtime_events"].values() for d in evs)
+    assert has_carry == spills
     assert rj["line_start"]  # lines start with December's last container and campaign count
 
 

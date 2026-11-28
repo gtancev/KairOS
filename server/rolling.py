@@ -25,12 +25,20 @@ def when(x):
 def apply_incidents(ds: Dataset, incidents: list, now: datetime | None, prev: dict | None) -> None:
     """Incidents become downtime of their resource. A step that was already running on
     that resource when the incident started (it started before now) finishes first."""
+    # on a filling line, a fill that has started is followed by its cleaning: one block
+    clean_end = {}
+    for ev in (prev or {}).get("line_events", []):
+        if ev["kind"] in ("clean", "ext_clean"):
+            k = (ev["line_id"], ev["batch_id"])
+            clean_end[k] = max(clean_end.get(k, ev["end"]), ev["end"])
     for inc in incidents:
         s, e = when(inc["start"]), when(inc["end"])
         if prev and now:
             for b in prev.get("batches", []):
                 for st in b["steps"]:
                     a, z = when(st["start"]), when(st["end"])
+                    if st["step"] == "filling":
+                        z = max(z, when(clean_end.get((st["resource"], b["order_no"]), st["end"])))
                     if st["resource"] == inc["resource"] and a < now and a < s < z:
                         s = z
         if e > s:

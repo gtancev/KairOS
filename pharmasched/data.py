@@ -57,6 +57,10 @@ DEFAULT_PARAMS: dict = {
         "PACK-VIAL": 0.85,
         "PACK-SYRINGE": 0.85,
     },
+    # capacity lost before a site shutdown in the tactical plan: work started this close to it
+    # cannot finish (thaw -> fill, freeze-drying cycle, last fills)
+    "shutdown_tail_h": {"THAW": 72, "LYO": 96, "LINE": 24},
+    "material_cutoff_days": 7,  # lots released later than this before month end count for the next month
     "cost_backlog_per_batch": 1000,
     "cost_ss_shortfall_per_batch": 50,
     "cost_holding_per_batch_month": 2,

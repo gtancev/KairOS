@@ -97,7 +97,7 @@ EXCIPIENTS = [
 # deliberately tight supply in the first month, so the schedule shows material waits:
 # component -> day of the first month on which its next lot is released
 LATE_LOTS = {"DS-P04": 15, "ROD-1ML": 10, "CTN-51000732": 18}
-TARGET_BATCHES_PER_MONTH = {"VIAL": 7.8, "LYO": 7.8, "PFS": 7.8}  # about 600 batches in 24 months
+TARGET_BATCHES_PER_MONTH = {"VIAL": 6.5, "LYO": 6.5, "PFS": 6.5}  # about 500 batches in 24 months
 
 
 def container_of(fmt: str, vol: float) -> str:
@@ -208,7 +208,7 @@ def generate(out_dir: str | Path, start: str = "2026-12", months: int = 24, seed
             growth = 1 + 0.03 * t / 12
             noise = rng.lognormvariate(0, 0.15)
             demand_rows.append((mat, mon, round(base * season * growth * noise)))
-        inv_rows.append((mat, round(base * rng.uniform(0.8, 1.4)), round(base)))
+        inv_rows.append((mat, round(base * rng.uniform(1.3, 1.9)), round(base)))  # 1.3-1.9 months on hand
     write("demand.csv", ["material", "month", "demand_units"], demand_rows)
     write("inventory.csv", ["material", "on_hand_units", "safety_stock_units"], inv_rows)
     _write_materials(write, rng, mats, demand_rows, start, months)

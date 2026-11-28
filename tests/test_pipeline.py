@@ -17,7 +17,7 @@ def test_end_to_end(tmp_path):
         assert r.utilization <= ds.params["tactical_efficiency"][pool] + 1e-6
     month = ds.months()[0]
     batches = tr.batches_in(month)
-    assert 20 <= len(batches) <= 45
+    assert 12 <= len(batches) <= 40
     res = solve_operational(ds, month, batches, time_limit_s=30, workers=4)
     # every order is either scheduled or reported as not schedulable (material shortage)
     assert len(res.batches) + len(res.unscheduled) == len(batches)

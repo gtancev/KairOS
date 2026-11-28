@@ -14,6 +14,7 @@ is maximised.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 
 import pandas as pd
 from ortools.linear_solver import pywraplp
@@ -83,12 +84,29 @@ def downtime_note(ds: Dataset, resource: str, month: str) -> str:
     return "; ".join(notes)
 
 
+def shutdown_tail_hours(ds: Dataset, month: str, tail_h: float) -> float:
+    """Hours in the month that fall within `tail_h` before a site shutdown starts: work started
+    there (a freeze-drying cycle, thawed drug substance) cannot finish before the shutdown."""
+    if tail_h <= 0:
+        return 0.0
+    s, e = month_start(month), month_end(month)
+    lost = 0.0
+    for d in ds.downtime:
+        if d.resource == "SITE" and s < d.start <= e + timedelta(hours=tail_h):
+            a, z = max(s, d.start - timedelta(hours=tail_h)), min(e, d.start)
+            lost += max(0.0, (z - a).total_seconds() / 3600)
+    return lost
+
+
 def available(ds: Dataset, resource: str, month: str) -> float:
     s, e = month_start(month), month_end(month)
     eff = ds.params["tactical_efficiency"]
+    tail = ds.params.get("shutdown_tail_h", {})
     if resource in ds.lines:
-        return ds.available_hours(resource, s, e) * eff["LINE"]
-    return ds.pool_available_hours(resource, s, e) * eff[resource]
+        return (ds.available_hours(resource, s, e) - shutdown_tail_hours(ds, month, tail.get("LINE", 0))) * eff["LINE"]
+    units = len(ds.units_in(resource))
+    lost = shutdown_tail_hours(ds, month, tail.get(resource, 0)) * units
+    return max(0.0, ds.pool_available_hours(resource, s, e) - lost) * eff[resource]
 
 
 def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 60,
@@ -203,12 +221,14 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
         for it in ds.bom.get(mat, []):
             comp_use.setdefault(it.component, {}).setdefault(t, []).append(it.qty * var)
     supply = {}
+    # a lot released in the last days of a month can hardly be thawed, filled and packed in it
+    cutoff = {t: month_end(t) - timedelta(days=P.get("material_cutoff_days", 7)) for t in months}
     for c in comp_use:
         lots = [l for l in ds.lots if l.component == c]
         if not lots:
             continue
         for t in months:
-            supply[c, t] = sum(l.qty for l in lots if l.release_date < month_end(t))
+            supply[c, t] = sum(l.qty for l in lots if l.release_date < cutoff[t])
             cum = [term for tt in months if tt <= t for term in comp_use[c].get(tt, [])]
             if cum:
                 solver.Add(sum(cum) <= supply[c, t])

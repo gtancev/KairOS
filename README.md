@@ -136,7 +136,10 @@ Constraints in the operational model:
 - **Planner decisions** per order: pin to a line, pin the fill start, or "fill not before". Pins are hard constraints;
   if they cannot all be met, they become targets and the deviation is reported.
 
-The tactical model uses the same data as hours per month for each resource pool. Extended cleaning is
+The tactical model uses the same data as hours per month for each resource pool. Before a site shutdown it
+deducts the hours in which work could not finish any more (`shutdown_tail_h`: thaw 72 h, freeze dryers 96 h,
+lines 24 h), and a component lot counts for a month only if it is released at least `material_cutoff_days` (7)
+before month end. Extended cleaning is
 pro-rated (1/5 per batch), and an efficiency factor per pool keeps headroom (90 % for thaw and lyo, 85 % for lines).
 
 ## Synthetic dataset (`data/`)
@@ -144,7 +147,8 @@ pro-rated (1/5 per batch), and an efficiency factor per pool keeps headroom (90 
 - 10 products with fictional brand names (Nomirexa, Ovitreza, Enzalure, Durvanto, Fusarelle, Peptivo, Ketrinza,
   Thyvenza, Bivantra, Calvorin; any resemblance to real brands is unintended) in liquid vials (2/5/10 mL), lyophilised vials (2/5/10 mL) and prefilled syringes (1/2 mL):
   **35 ERP material numbers**
-- About **25 batches per month, ~600 in 24 months**, with seasonality (autumn peak), 3 %/yr growth and noise
+- About **21 batches per month, ~500 in 24 months**, with seasonality (autumn peak), 3 %/yr growth and noise;
+  finished-goods stock starts at 1.3–1.9 months of demand
 - **4 filling lines:** VFL-1 legacy vial, VFL-2 high-speed vial, SFL-1 legacy syringe, SFL-2 high-speed syringe
 - 3 thaw units (36–60 h thaw), 1 dispensing booth, 3 compounding vessels, 2 freeze dryers,
   1 vial and 1 syringe inspection machine, 1 syringe assembly line, 1 vial and 1 syringe packaging line
@@ -180,7 +184,7 @@ All of these are plain columns in the CSV files, so measured values from the sit
   media fill), freeze dryer and thaw unit requalification. L4's July maintenance runs into the summer shutdown, which
   pushes its media fill past the 190-day limit: the plan shows that warning on purpose.
 
-**Thawing and lyophilisation are the bottlenecks** (about 60 % average, peaks near 90 %); the filling lines have slack.
+**Thawing and lyophilisation are the bottlenecks** (about 55 % average, peaks near 85–90 %); the filling lines have slack.
 
 All master data is plain CSV, so an ERP extract can replace it:
 

@@ -29,5 +29,9 @@
   },
   "cost_backlog_per_batch": 1000,
   "cost_ss_shortfall_per_batch": 50,
-  "cost_holding_per_batch_month": 2
+  "cost_holding_per_batch_month": 2,
+  "frozen_h": 72,
+  "stability_weight": 30,
+  "slushy_months": 2,
+  "cost_plan_change_per_batch": 20
 }

@@ -96,3 +96,16 @@ def test_c223_md63_and_saved_profile(tmp_path, monkeypatch):
     assert c.post("/api/import-profiles", json={"name": "our MB52 layout", "table": "lots", "column_map": cmap}).status_code == 200
     p = _prev(c, sid, "lots", "odd.csv", b64, mode="merge")
     assert p["summary"]["added"] == 1 and any("our MB52 layout" in w for w in p["warnings"])
+
+
+def test_checked_short_labels_are_recognised():
+    """Short/heading texts confirmed in the data-dictionary check map to the right column."""
+    from pharmasched.sapmap import normalize
+
+    rows, _w, info = normalize("downtime", [{"Main WorkCtr": "FILV01", "Bas. start date": "01.03.2027",
+                                             "Basic fin.": "29.03.2027", "Description": "Maintenance"}],
+                               ["resource", "start", "end", "reason"])
+    assert rows and rows[0]["end"].startswith("2027-03-29"), (rows, info)
+    rows, _w, _i = normalize("demand", [{"Material": "51000001", "Reqmts dt.": "01.01.2027", "Planned quantity": "1.000"}],
+                             ["material", "month", "demand_units"])
+    assert rows and rows[0]["month"] == "2027-01", rows

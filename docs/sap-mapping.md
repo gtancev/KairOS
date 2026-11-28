@@ -24,6 +24,25 @@ the import preview and saved as a profile.
 
 Stock-type columns (batch stock lists): **UNRESTRICTED** ← `CLABS`, `LABST`, `Unrestricted`, `Unrestricted-Use Stock`, `Unrestricted Stock`, `Unrestr.-use stock`, `Frei verwendbar`, `Frei verwendbarer Bestand`, `Frei verw.`, `Frei verw. Bestand`; **QUALITY** ← `CINSM`, `INSME`, `In Quality Insp.`, `In quality insp.`, `Quality Inspection`, `Stock in Quality Insp.`, `Qualitätsprüfung`, `In Qualitätsprüfung`, `Qualitätsprüfbestand`, `Qual.prüfung`; **BLOCKED** ← `CSPEM`, `SPEME`, `Blocked`, `Blocked Stock`, `Blocked stock`, `Gesperrt`, `Gesperrter Bestand`, `Sperrbestand`
 
+## Checked labels
+
+English labels confirmed against public data-dictionary mirrors (not a live system; German not checked).
+Customers can change labels (SE11 text enhancements), so your own export headers remain the final test.
+
+| Data element | Label | Which texts |
+|---|---|---|
+| `MATNR` | Material | short, medium, long and heading |
+| `CHARG_D` | Batch | short, medium, long and heading |
+| `LABST` | Unrestricted | medium and long (short text not shown) |
+| `SPEME` | Blocked | short, medium and long |
+| `INSME` | Stock in Quality Inspection | description only (labels not found) |
+| `VERID` | Version / Prod. Version / Production Version | short / medium / long |
+| `IDNRK` | Component | short and medium |
+| `PLNMG` | Planned quantity | label in table PBED |
+| `EDATV` | Reqmts date / Reqmts dt. | medium / heading (requirements date) |
+| `CO_GLTRP` | Basic fin. / Basic fin. date / Basic finish date | short / medium / long and heading |
+| `CO_GSTRP` | Basic start date | description and heading (short and medium not found) |
+
 ## Materials (`materials`)
 
 - **S/4HANA:** Product master (MARA/MARC/MAKT) + master recipe
@@ -130,7 +149,7 @@ Accepted SAP field / API names: `MATNR` → `material`, `Material` → `material
 | Column | SAP source | Meaning | Accepted list headings |
 |---|---|---|---|
 | `material` | `PBIM-MATNR` | material number | Material, Material Number, Materialnummer |
-| `month` | `PBED-PDATU` | period (month) | Requirements date, Req. date, Reqmts date, Date, Period, Bedarfsdatum, Datum, Periode |
+| `month` | `PBED-PDATU` | period (month) | Requirements date, Req. date, Reqmts date, Reqmts dt., Date, Period, Bedarfsdatum, Datum, Periode |
 | `demand_units` | `PBED-PLNMG` | planned quantity | Planned quantity, Planned Quantity, Plnd qty, Planned qty, Quantity, Planmenge, Plan-Menge, Menge |
 
 Accepted SAP field / API names: `MATNR` → `material`, `Material` → `material`, `PDATU` → `month`, `PLNMG` → `demand_units`, `PlannedQuantity` → `demand_units`
@@ -178,7 +197,7 @@ Accepted SAP field / API names: `ARBPL` → `work_center`, `WorkCenter` → `wor
 |---|---|---|---|
 | `resource` | `work centre of the PM order (mapped)` | line, unit or SITE | Main work center, Main WorkCtr, Work center, Work Center, Arbeitsplatz, Verantw. Arbeitsplatz, Haupt-Arbeitsplatz |
 | `start` | `AFKO-GSTRP` | basic start | Basic start date, Bas. start date, Basic start, Eckstart, Eckstarttermin |
-| `end` | `AFKO-GLTRP` | basic finish | Basic finish date, Basic fin. date, Basic finish, Eckende, Eckendtermin |
+| `end` | `AFKO-GLTRP` | basic finish | Basic finish date, Basic fin. date, Basic fin., Basic finish, Eckende, Eckendtermin |
 | `reason` | `AUFK-KTEXT` | order text | Description, Short text, Kurztext, Bezeichnung |
 | `kind` | `AUFK-AUART (mapped)` | SHUTDOWN, MAINTENANCE, REQUALIFICATION, MEDIA_FILL |  |
 

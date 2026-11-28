@@ -289,7 +289,7 @@ LABELS: dict = {
     },
     "demand": {  # MD63 / MD73 (planned independent requirements)
         "material": ["Material", "Material Number", "Materialnummer"],
-        "month": ["Requirements date", "Req. date", "Reqmts date", "Date", "Period", "Bedarfsdatum", "Datum",
+        "month": ["Requirements date", "Req. date", "Reqmts date", "Reqmts dt.", "Date", "Period", "Bedarfsdatum", "Datum",
                   "Periode"],
         "demand_units": ["Planned quantity", "Planned Quantity", "Plnd qty", "Planned qty", "Quantity",
                          "Planmenge", "Plan-Menge", "Menge"],
@@ -298,7 +298,7 @@ LABELS: dict = {
         "resource": ["Main work center", "Main WorkCtr", "Work center", "Work Center", "Arbeitsplatz",
                      "Verantw. Arbeitsplatz", "Haupt-Arbeitsplatz"],
         "start": ["Basic start date", "Bas. start date", "Basic start", "Eckstart", "Eckstarttermin"],
-        "end": ["Basic finish date", "Basic fin. date", "Basic finish", "Eckende", "Eckendtermin"],
+        "end": ["Basic finish date", "Basic fin. date", "Basic fin.", "Basic finish", "Eckende", "Eckendtermin"],
         "reason": ["Description", "Short text", "Kurztext", "Bezeichnung"],
     },
 }
@@ -311,6 +311,22 @@ STOCK_TYPE_HEADERS = {
                 "Qualitätsprüfung", "In Qualitätsprüfung", "Qualitätsprüfbestand", "Qual.prüfung"],
     "BLOCKED": ["CSPEM", "SPEME", "Blocked", "Blocked Stock", "Blocked stock", "Gesperrt", "Gesperrter Bestand",
                 "Sperrbestand"],
+}
+# English labels checked against public data-dictionary mirrors (search snippets of se80.co.uk,
+# sapdatasheet.org, leanx.eu, November 2026), not against a live system: data element -> labels found.
+# Everything else in LABELS is from knowledge. German texts are not checked.
+VERIFIED = {
+    "MATNR": ("Material", "short, medium, long and heading"),
+    "CHARG_D": ("Batch", "short, medium, long and heading"),
+    "LABST": ("Unrestricted", "medium and long (short text not shown)"),
+    "SPEME": ("Blocked", "short, medium and long"),
+    "INSME": ("Stock in Quality Inspection", "description only (labels not found)"),
+    "VERID": ("Version / Prod. Version / Production Version", "short / medium / long"),
+    "IDNRK": ("Component", "short and medium"),
+    "PLNMG": ("Planned quantity", "label in table PBED"),
+    "EDATV": ("Reqmts date / Reqmts dt.", "medium / heading (requirements date)"),
+    "CO_GLTRP": ("Basic fin. / Basic fin. date / Basic finish date", "short / medium / long and heading"),
+    "CO_GSTRP": ("Basic start date", "description and heading (short and medium not found)"),
 }
 TRANSACTIONS = [  # recognised list exports: (code, what, table, columns that must be present)
     ("MB52", "warehouse stocks with batches", "lots", {"component", "lot"}),
@@ -477,6 +493,12 @@ def mapping_markdown() -> str:
     out += [f"| {code} | {what} | `{t}` |" for code, what, t, _ in TRANSACTIONS]
     out += ["", "Stock-type columns (batch stock lists): " + "; ".join(
         f"**{st}** ← " + ", ".join(f"`{x}`" for x in labels) for st, labels in STOCK_TYPE_HEADERS.items()), ""]
+    out += ["## Checked labels", "",
+            "English labels confirmed against public data-dictionary mirrors (not a live system; German not checked).",
+            "Customers can change labels (SE11 text enhancements), so your own export headers remain the final test.", "",
+            "| Data element | Label | Which texts |", "|---|---|---|"]
+    out += [f"| `{d}` | {lab} | {which} |" for d, (lab, which) in VERIFIED.items()]
+    out.append("")
     for t, spec in TABLES.items():
         out += [f"## {spec['title']} (`{t}`)", "", f"- **S/4HANA:** {spec['sap_object']}", f"- **API:** {spec['api']}",
                 f"- **Key:** {', '.join(spec['key'])}", "", "| Column | SAP source | Meaning | Accepted list headings |",

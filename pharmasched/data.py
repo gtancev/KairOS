@@ -16,7 +16,10 @@ FORMATS = ("VIAL", "LYO", "PFS")
 # Lyophilised vials are filled on vial lines, then go to a freeze dryer.
 LINE_TYPE_OF_FORMAT = {"VIAL": "VIAL", "LYO": "VIAL", "PFS": "SYRINGE"}
 INSPECTION_POOL_OF_LINE_TYPE = {"VIAL": "VI-VIAL", "SYRINGE": "VI-SYRINGE"}
-POOLS = ("THAW", "DISP", "VESSEL", "LYO", "VI-VIAL", "VI-SYRINGE")
+PACKAGING_POOL_OF_LINE_TYPE = {"VIAL": "PACK-VIAL", "SYRINGE": "PACK-SYRINGE"}
+POOLS = ("THAW", "DISP", "VESSEL", "LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE")
+# process steps that consume components (bill of materials)
+BOM_STEPS = ("THAW", "DISPENSING", "FILLING", "ASSEMBLY", "PACKAGING")
 SITE = "SITE"  # a downtime row on SITE blocks every resource
 
 DEFAULT_PARAMS: dict = {
@@ -29,6 +32,10 @@ DEFAULT_PARAMS: dict = {
     "max_fill_to_lyo_h": 2,
     "campaign_size": 5,  # extended cleaning after every N batches on a line
     "pre_thaw_h": 72,  # thawing for the first batches may start before the month
+    # "strict": a step may only start once its components are QC released;
+    # "conditional": quarantined lots may be used, the batch release then waits for them
+    "material_policy": "strict",
+    "qa_release_days": 10,  # QC testing + QA review after packaging
     "tactical_efficiency": {
         "LINE": 0.85,
         "THAW": 0.90,
@@ -37,6 +44,9 @@ DEFAULT_PARAMS: dict = {
         "LYO": 0.90,
         "VI-VIAL": 0.85,
         "VI-SYRINGE": 0.85,
+        "ASSEMBLY": 0.85,
+        "PACK-VIAL": 0.85,
+        "PACK-SYRINGE": 0.85,
     },
     "cost_backlog_per_batch": 1000,
     "cost_ss_shortfall_per_batch": 50,
@@ -61,6 +71,8 @@ class Material:
     batch_units: int
     inspection_h: int
     description: str
+    assembly_h: int = 0  # 0: no assembly step (only prefilled syringes are assembled)
+    packaging_h: int = 0
 
     @property
     def line_type(self) -> str:
@@ -73,6 +85,36 @@ class Material:
     @property
     def inspection_pool(self) -> str:
         return INSPECTION_POOL_OF_LINE_TYPE[self.line_type]
+
+    @property
+    def packaging_pool(self) -> str:
+        return PACKAGING_POOL_OF_LINE_TYPE[self.line_type]
+
+
+@dataclass(frozen=True)
+class Component:
+    """A raw material or packaging material that goes into a batch (BOM item)."""
+    component: str
+    description: str
+    kind: str  # DRUG_SUBSTANCE, EXCIPIENT, PRIMARY_PACKAGING, DEVICE, SECONDARY_PACKAGING
+    uom: str
+
+
+@dataclass(frozen=True)
+class BomItem:
+    material: str
+    component: str
+    qty: float  # per batch
+    step: str  # process step that consumes it (BOM_STEPS)
+
+
+@dataclass(frozen=True)
+class Lot:
+    """A component lot with its QC release date (past = released, future = expected)."""
+    component: str
+    lot: str
+    qty: float
+    release_date: datetime
 
 
 @dataclass(frozen=True)
@@ -143,6 +185,9 @@ class Dataset:
     inventory: dict  # material -> (on_hand_units, safety_stock_units)
     downtime: list
     params: dict
+    components: dict = field(default_factory=dict)  # component -> Component
+    bom: dict = field(default_factory=dict)  # material -> [BomItem]
+    lots: list = field(default_factory=list)  # [Lot]
 
     def units_in(self, pool: str) -> list:
         return sorted(u for u, p in self.units.items() if p == pool)
@@ -185,6 +230,7 @@ def load_dataset(data_dir: str | Path) -> Dataset:
         r["material"]: Material(
             r["material"], r["product_id"], r["format"], int(r["batch_units"]),
             int(r["inspection_h"]), r["description"],
+            int(r.get("assembly_h") or 0), int(r.get("packaging_h") or 0),
         )
         for r in _rows(d / "materials.csv")
     }
@@ -214,4 +260,14 @@ def load_dataset(data_dir: str | Path) -> Dataset:
                 params[k].update(v)
             else:
                 params[k] = v
-    return Dataset(products, materials, lines, units, demand, inventory, downtime, params)
+    components, bom, lots = {}, {}, []
+    if (d / "components.csv").exists():
+        components = {r["component"]: Component(r["component"], r["description"], r["kind"], r["uom"])
+                      for r in _rows(d / "components.csv")}
+    if (d / "bom.csv").exists():
+        for r in _rows(d / "bom.csv"):
+            bom.setdefault(r["material"], []).append(BomItem(r["material"], r["component"], float(r["qty"]), r["step"]))
+    if (d / "lots.csv").exists():
+        lots = [Lot(r["component"], r["lot"], float(r["qty"]), datetime.fromisoformat(r["release_date"]))
+                for r in _rows(d / "lots.csv")]
+    return Dataset(products, materials, lines, units, demand, inventory, downtime, params, components, bom, lots)

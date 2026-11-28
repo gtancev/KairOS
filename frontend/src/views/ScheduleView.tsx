@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
-import { api, ApiError, Job, OperationalResult, Scenario, TacticalResult } from "../api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, ApiError, Batch, Job, OperationalResult, OrderChange, OrdersDoc, Scenario, TacticalResult } from "../api";
+import { ContextMenu } from "../components/ContextMenu";
 import { Gantt } from "../components/Gantt";
+import { OrderPanel } from "../components/OrderPanel";
 import { ago, fmtTime, heat, monthLabel, pct, productColor } from "../util";
 
 interface Props {
@@ -16,10 +18,12 @@ interface Props {
 export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, onError }: Props) {
   const [tac, setTac] = useState<TacticalResult | null>(null);
   const [res, setRes] = useState<OperationalResult | null>(null);
+  const [doc, setDoc] = useState<OrdersDoc | null>(null);
   const [loading, setLoading] = useState(false);
   const [timeLimit, setTimeLimit] = useState(30);
   const [fixLines, setFixLines] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ b: Batch; x: number; y: number } | null>(null);
 
   useEffect(() => {
     api
@@ -35,13 +39,15 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
     if (!m) return;
     let alive = true;
     setLoading(true);
-    api
-      .operational(scenario.id, m)
-      .then((r) => alive && setRes(r))
-      .catch((e) => {
+    const quiet404 = (e: unknown) => {
+      if (!(e instanceof ApiError && e.status === 404)) onError(String(e));
+      return null;
+    };
+    Promise.all([api.operational(scenario.id, m).catch(quiet404), api.orders(scenario.id, m).catch(quiet404)])
+      .then(([r, d]) => {
         if (!alive) return;
-        setRes(null);
-        if (!(e instanceof ApiError && e.status === 404)) onError(String(e));
+        setRes(r);
+        setDoc(d);
       })
       .finally(() => alive && setLoading(false));
     return () => {
@@ -49,18 +55,39 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
     };
   }, [scenario.id, m, refresh, onError]);
 
-  useEffect(() => setSelected(null), [res]);
+  useEffect(() => setMenu(null), [res]);
 
   const opJobs = jobs.filter((j) => j.kind === "operational" && j.params.month === m);
   const running = opJobs.some((j) => j.status === "queued" || j.status === "running");
   const lastFailed = opJobs[0]?.status === "failed" ? opJobs[0] : null;
   const planned = tac && m ? tac.plan.filter((p) => p.month === m).reduce((a, p) => a + p.batches, 0) : 0;
-  const stale = res && (res.data_version < scenario.data_version || (tac && res.solved_at < tac.solved_at));
+  const stale = res && (res.data_version < scenario.data_version || (tac && res.solved_at < tac.solved_at && !doc));
+  const orders = useMemo(() => Object.fromEntries((doc?.orders ?? []).map((o) => [o.order_no, o])), [doc]);
+  const constrainedCount = (doc?.orders ?? []).filter((o) => o.pin_line || o.pin_fill_start || o.not_before).length;
 
-  const solve = async () => {
+  const solve = async (warm: boolean) => {
     if (!m) return;
     try {
-      onJob(await api.solveOperational(scenario.id, m, timeLimit, fixLines));
+      onJob(await api.solveOperational(scenario.id, m, timeLimit, fixLines, warm));
+    } catch (e) {
+      onError(String(e));
+    }
+  };
+  const change = useCallback(
+    async (orderNo: string, c: OrderChange) => {
+      if (!m) return;
+      try {
+        setDoc(await api.changeOrder(scenario.id, m, orderNo, c));
+      } catch (e) {
+        onError(String(e));
+      }
+    },
+    [scenario.id, m, onError],
+  );
+  const recreate = async () => {
+    if (!m || !window.confirm(`Recreate the process orders of ${m} from the tactical plan? Planner constraints on the current orders are lost.`)) return;
+    try {
+      setDoc(await api.recreateOrders(scenario.id, m));
     } catch (e) {
       onError(String(e));
     }
@@ -71,7 +98,9 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
 
   const products = res ? Object.keys(res.products).sort() : [];
   const late = res ? res.batches.filter((b) => b.late).length : 0;
-  const sel = res?.batches.find((b) => b.batch_id === selected) ?? null;
+  const matBound = res ? res.batches.filter((b) => b.material_bound).length : 0;
+  const sel = res?.batches.find((b) => b.order_no === selected) ?? null;
+  const lastPacked = res ? res.batches.reduce((a, b) => (b.packed > a ? b.packed : a), "") : "";
 
   return (
     <>
@@ -84,8 +113,19 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
             </option>
           ))}
         </select>
-        <span className="note">{planned} batches planned</span>
-        {res && (stale ? <span className="badge">plan or data changed – reschedule</span> : <span className="badge ok">solved {ago(res.solved_at)}</span>)}
+        <span className="note">
+          {doc ? `${doc.orders.length} process orders` : `${planned} batches planned`}
+          {doc && doc.orders.length !== planned && (
+            <>
+              {" "}
+              (plan now: {planned}){" "}
+              <button className="btn small" onClick={recreate}>
+                Recreate from plan
+              </button>
+            </>
+          )}
+        </span>
+        {res && (stale ? <span className="badge">data changed – reschedule</span> : <span className="badge ok">solved {ago(res.solved_at)}</span>)}
         <div className="spacer" />
         <label className="inline" title="Keep the line chosen by the tactical plan instead of letting the scheduler pick">
           <input type="checkbox" checked={fixLines} onChange={(e) => setFixLines(e.target.checked)} />
@@ -101,11 +141,29 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
             ))}
           </select>
         </label>
-        <button className="btn primary" onClick={solve} disabled={running || !planned}>
-          {running ? "Scheduling…" : `Schedule ${m ? monthLabel(m) : ""}`}
+        {res && (
+          <button className="btn" onClick={() => solve(false)} disabled={running} title="Ignore the current schedule and start from scratch">
+            From scratch
+          </button>
+        )}
+        <button className="btn primary" onClick={() => solve(true)} disabled={running || !planned}>
+          {running ? "Scheduling…" : res ? "Re-optimise" : `Schedule ${m ? monthLabel(m) : ""}`}
         </button>
       </div>
       {lastFailed && <div className="banner error">Last scheduling run failed: {lastFailed.error}</div>}
+      {res && doc?.changed && !running && (
+        <div className="banner">
+          Planner changes not applied yet{constrainedCount ? ` · ${constrainedCount} order(s) with constraints` : ""}.{" "}
+          <button className="btn small primary" onClick={() => solve(true)}>
+            Re-optimise now
+          </button>
+        </div>
+      )}
+      {res && res.pins_missed.length > 0 && (
+        <div className="banner">
+          Not every pin could be met: {res.pins_missed.map((p) => `${p.order_no} wanted ${fmtTime(p.wanted)}, got ${fmtTime(p.got)}`).join("; ")}
+        </div>
+      )}
       {!res && !loading && (
         <div className="empty">
           {running ? `Scheduling ${planned} batches… up to ${timeLimit} seconds.` : `No schedule for ${m} yet. Start one with the button above.`}
@@ -116,11 +174,11 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
           <div className="kpis">
             <div className="kpi">
               <b>{res.batches.length}</b>
-              <span>batches in {res.month}</span>
+              <span>process orders scheduled</span>
             </div>
             <div className="kpi">
-              <b>{res.makespan_days.toFixed(1)} d</b>
-              <span>month start → last inspection ({fmtTime(res.makespan)})</span>
+              <b>{fmtTime(lastPacked).slice(0, 6)}</b>
+              <span>last order packed ({res.makespan_days.toFixed(1)} days)</span>
             </div>
             <div className="kpi">
               <b>{pct(res.pool_utilization.LYO ?? 0)}</b>
@@ -130,19 +188,31 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
               <b>{pct(res.pool_utilization.THAW ?? 0)}</b>
               <span>thaw unit utilisation</span>
             </div>
-            <div className="kpi">
-              <b>{pct(res.pool_utilization.LINE ?? 0)}</b>
-              <span>filling line occupancy</span>
+            <div className={`kpi ${matBound ? "bad" : ""}`}>
+              <b>{matBound}</b>
+              <span>orders waiting for material release</span>
             </div>
             <div className={`kpi ${late ? "bad" : "good"}`}>
               <b>{late}</b>
-              <span>batches filled after month end</span>
+              <span>filled after month end</span>
             </div>
-            <div className={`kpi ${res.violations.length ? "bad" : "good"}`}>
-              <b>{res.violations.length ? res.violations.length : "OK"}</b>
-              <span>independent rule check</span>
+            <div className={`kpi ${res.violations.length || res.unscheduled.length ? "bad" : "good"}`}>
+              <b>{res.violations.length || res.unscheduled.length ? res.violations.length + res.unscheduled.length : "OK"}</b>
+              <span>rule check{res.unscheduled.length ? " / unscheduled" : ""}</span>
             </div>
           </div>
+          {res.unscheduled.length > 0 && (
+            <div className="panel">
+              <h3>Orders that cannot be scheduled</h3>
+              <ul className="violations">
+                {res.unscheduled.map((u) => (
+                  <li key={u.order_no}>
+                    {u.order_no} ({u.material}): {u.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {res.violations.length > 0 && (
             <div className="panel">
               <h3>Rule violations</h3>
@@ -163,7 +233,7 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
               ))}
               <span>
                 <i style={{ background: "#b5b5b8" }} />
-                cleaning + sterilisation
+                cleaning
               </span>
               <span>
                 <i style={{ background: "#55555a" }} />
@@ -174,85 +244,84 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
                 downtime
               </span>
               <span>
-                <i style={{ background: "var(--danger)", width: 2 }} />
-                month end
+                <i style={{ background: "#e8862a", width: 3 }} />
+                waited for material
               </span>
+              <span>📌 pinned</span>
             </div>
             <p className="note">
-              Drag to pan, Ctrl + scroll to zoom, click a bar to highlight the whole batch. Light bars on vessels: vessel
-              held until the fill ends and it is cleaned.
+              <b>Drag</b> a filling bar to another time or line to pin it · <b>right-click</b> any bar for actions · then{" "}
+              <b>Re-optimise</b>: the rest of the plan is rebuilt around your decisions. Ctrl + scroll zooms.
             </p>
-            <Gantt res={res} selected={selected} onSelect={setSelected} />
+            <Gantt
+              res={res}
+              orders={orders}
+              selected={selected}
+              onSelect={setSelected}
+              onContextMenu={(b, x, y) => setMenu({ b, x, y })}
+              onDrop={(b, line, start) => change(b.order_no, { pin_line: line, pin_fill_start: start, not_before: null })}
+            />
           </div>
           <div className="split">
             <div className="panel">
-              <h3>Batches</h3>
+              <h3>Process orders</h3>
               <div className="table-wrap">
                 <table className="grid" style={{ width: "100%" }}>
                   <thead>
                     <tr>
-                      <th>Batch</th>
+                      <th>Order</th>
                       <th>Material</th>
                       <th>Description</th>
                       <th>Line</th>
-                      <th>Fill end</th>
-                      <th>Inspected</th>
+                      <th>Fill start</th>
+                      <th>Packed</th>
+                      <th>QA release</th>
+                      <th>Notes</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {res.batches.map((b) => (
-                      <tr
-                        key={b.batch_id}
-                        onClick={() => setSelected(b.batch_id)}
-                        style={{ cursor: "pointer", background: b.batch_id === selected ? "var(--hover)" : undefined }}
-                      >
-                        <td>
-                          <span className="legend" style={{ margin: 0, display: "inline" }}>
-                            <i style={{ background: productColor(b.product_id, products) }} />
-                          </span>
-                          {b.batch_id}
-                        </td>
-                        <td>{b.material}</td>
-                        <td>{b.description}</td>
-                        <td>
-                          {b.line_id}
-                          {b.line_id !== b.planned_line && <span className="note"> (plan: {b.planned_line})</span>}
-                        </td>
-                        <td style={{ color: b.late ? "var(--danger)" : undefined }}>{fmtTime(b.fill_end)}</td>
-                        <td>{fmtTime(b.done)}</td>
-                      </tr>
-                    ))}
+                    {res.batches.map((b) => {
+                      const o = orders[b.order_no];
+                      return (
+                        <tr
+                          key={b.order_no}
+                          onClick={() => setSelected(b.order_no)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            setSelected(b.order_no);
+                            setMenu({ b, x: e.clientX, y: e.clientY });
+                          }}
+                          style={{ cursor: "pointer", background: b.order_no === selected ? "var(--hover)" : undefined }}
+                        >
+                          <td>
+                            <span className="legend" style={{ margin: 0, display: "inline" }}>
+                              <i style={{ background: productColor(b.product_id, products) }} />
+                            </span>
+                            {b.order_no}
+                          </td>
+                          <td>{b.material}</td>
+                          <td>{b.description}</td>
+                          <td>{b.line_id}</td>
+                          <td style={{ color: b.late ? "var(--danger)" : undefined }}>{fmtTime(b.fill_start)}</td>
+                          <td>{fmtTime(b.packed)}</td>
+                          <td>{fmtTime(b.qa_release)}</td>
+                          <td className="chipline">
+                            {o?.pin_fill_start && <span className="pill pin">📌</span>}
+                            {o?.pin_line && !o.pin_fill_start && <span className="pill pin">{o.pin_line}</span>}
+                            {o?.not_before && <span className="pill pin">≥ {fmtTime(o.not_before).slice(0, 6)}</span>}
+                            {b.material_bound && <span className="pill warn">material</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             </div>
             <div>
+              <OrderPanel batch={sel} order={sel ? orders[sel.order_no] : undefined} onChange={(c) => sel && change(sel.order_no, c)} />
               <div className="panel">
-                <h3>{sel ? `Batch ${sel.batch_id}` : "Batch detail"}</h3>
-                {sel ? (
-                  <>
-                    <p className="note" style={{ marginTop: 0 }}>
-                      {sel.material} · {sel.description}
-                    </p>
-                    <table className="grid" style={{ width: "100%" }}>
-                      <tbody>
-                        {sel.steps.map((s) => (
-                          <tr key={s.step}>
-                            <td>{s.step}</td>
-                            <td>{s.resource}</td>
-                            <td className="num">{fmtTime(s.start)}</td>
-                            <td className="num">{fmtTime(s.end)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </>
-                ) : (
-                  <p className="note">Click a bar in the chart or a row in the table.</p>
-                )}
-              </div>
-              <div className="panel">
-                <h3>Utilisation (month start → last inspection)</h3>
+                <h3>Utilisation (month start → last packed)</h3>
                 <table className="grid" style={{ width: "100%" }}>
                   <thead>
                     <tr>
@@ -280,10 +349,30 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
                     })}
                   </tbody>
                 </table>
-                <p className="note">Solver: {res.status === "OPTIMAL" ? "proven optimal" : "best found"} in {res.solve_time_s.toFixed(0)}s.</p>
+                <p className="note">
+                  Solver: {res.status === "OPTIMAL" ? "proven optimal" : "best found"} in {res.solve_time_s.toFixed(0)}s
+                  {res.notes.length ? ` · ${res.notes.join(" · ")}` : ""}. Material policy: {res.material_policy}.
+                </p>
               </div>
             </div>
           </div>
+          {menu && (
+            <ContextMenu
+              batch={menu.b}
+              order={orders[menu.b.order_no]}
+              res={res}
+              x={menu.x}
+              y={menu.y}
+              busy={running}
+              onClose={() => setMenu(null)}
+              onChange={(c) => change(menu.b.order_no, c)}
+              onDetails={() => {
+                setSelected(menu.b.order_no);
+                document.querySelector(".split")?.scrollIntoView({ behavior: "smooth" });
+              }}
+              onReoptimise={() => solve(true)}
+            />
+          )}
         </>
       )}
     </>

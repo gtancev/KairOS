@@ -107,7 +107,7 @@ table.edit input.changed { background: color-mix(in srgb, var(--accent) 12%, tra
 .table-wrap { max-height: 62vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
 
 /* ---------- layout helpers ---------- */
-.split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 16px; align-items: start; }
 @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
 .subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
 .chip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
@@ -144,3 +144,30 @@ ul.violations { margin: 0; padding-left: 18px; color: var(--danger); font-size: 
 .gantt .vis-custom-time > .vis-custom-time-marker { font-size: 10px; background: transparent; color: var(--muted); }
 .gantt .vis-label.pool-first { border-top: 1px solid var(--line); }
 div.vis-tooltip { font: 12px/1.4 system-ui, sans-serif; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.15); padding: 6px 8px; white-space: pre-line; }
+
+/* ---------- interactive schedule ---------- */
+.gantt .vis-item.fill.vis-editable { cursor: grab; }
+.gantt .vis-item.pinned { outline: 2px dashed var(--fg); outline-offset: 1px; }
+.gantt .vis-item.constrained { outline: 2px dotted var(--fg); outline-offset: 1px; }
+.gantt .vis-item.matbound { box-shadow: inset 3px 0 0 #e8862a; }
+.ctxmenu {
+  position: fixed; z-index: 100; min-width: 250px; background: var(--panel); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 4px 0; font-size: 13px;
+}
+.ctxmenu .head { padding: 6px 12px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.ctxmenu .head b { display: block; }
+.ctxmenu .head span { color: var(--muted); font-size: 12px; }
+.ctxmenu button.mi { display: flex; width: 100%; text-align: left; background: none; border: 0; padding: 6px 12px; cursor: pointer; gap: 8px; align-items: center; }
+.ctxmenu button.mi:hover:not(:disabled) { background: var(--hover); }
+.ctxmenu button.mi:disabled { color: var(--muted); cursor: default; }
+.ctxmenu .sep { border-top: 1px solid var(--line); margin: 4px 0; }
+.ctxmenu .sub { padding: 2px 12px 6px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.ctxmenu .row { display: flex; gap: 6px; padding: 4px 12px 8px; }
+.ctxmenu .row input { flex: 1; min-width: 0; }
+.chipline { display: flex; flex-wrap: wrap; gap: 4px; }
+.lotchip { font-size: 11px; padding: 0 6px; border-radius: 999px; white-space: nowrap; background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+.lotchip.qc { background: var(--warn-bg); color: var(--warn-fg); }
+tr.binding td { background: color-mix(in srgb, #e8862a 12%, transparent); }
+.pill { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--hover); color: var(--muted); white-space: nowrap; }
+.pill.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.pill.pin { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }

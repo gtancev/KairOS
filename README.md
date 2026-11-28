@@ -25,10 +25,19 @@ Then open **http://localhost:8000**. On first start the app creates a *Baseline*
 synthetic dataset and plans 24 months automatically (about a minute).
 
 - **Tactical plan:** capacity heatmap per resource and month. Click a month for its batches by line, then schedule it.
-- **Schedule:** a Gantt chart of every batch step on every unit (thaw, dispensing, vessels, lines, freeze dryers,
-  inspection), with cleanings and downtime. Click a bar to highlight the whole batch. KPIs, rule check, utilisation.
-- **Master data:** edit demand (with a "+x % from/to" what-if tool), stock, materials, products, lines,
-  equipment, downtime and process rules. Edits are validated before they are saved.
+- **Schedule:** the month's batches become **process orders** (numbered like ERP orders, kept across re-solves).
+  A Gantt chart shows every step on every unit, cleanings, downtime, and an orange marker where a step waited for a
+  material release.
+  - **Drag** a filling bar to another time or compatible line: the order is pinned there (📌).
+  - **Right-click** any bar (or table row): show order and linked materials, pin here / unpin, move to the other
+    line, push later by a day or a week, set a "fill not before" date, clear constraints, re-optimise.
+  - **Re-optimise** rebuilds the rest of the plan around the pins, starting from the current schedule;
+    **From scratch** ignores it.
+  - The order panel lists the **linked materials**: components, quantities, reserved lots with release status, and
+    which component a step waited for, plus packed date and earliest QA release.
+- **Master data:** edit demand (with a "+x % from/to" what-if tool), stock, materials, bill of materials,
+  components, component lots, products, lines, equipment, downtime and rules (incl. material policy).
+  Edits are validated before they are saved.
 - **Scenarios:** duplicate a scenario, change its data, re-plan and compare. Every scenario keeps its own data and results.
 
 Solves run in a background process, so the UI stays responsive. Data lives in the Docker volume
@@ -41,6 +50,9 @@ login yet.
 | `docker compose logs -f` | follow the server log |
 | `docker compose down` | stop (data is kept) |
 | `docker compose down -v` | stop and **delete all scenarios** |
+
+Upgrading from an earlier version: existing scenarios keep their data, which has no components, lots, assembly or
+packaging. Create a scenario with **New** to get the extended synthetic dataset, or add the new CSV tables yourself.
 
 Settings in `docker-compose.yml`: `SOLVER_WORKERS` (solves in parallel, default 1) and
 `SOLVER_THREADS` (CPU threads per solve, default all cores).
@@ -55,12 +67,12 @@ cd frontend && npm install && npm run dev       # UI on :5173, proxies /api to :
 
 ## Process model
 
-Every batch runs through:
+Every batch is an ERP **process order** and runs through:
 
 ```
-thaw DS -> dispensing -> compounding -> filling -> [lyophilisation] -> visual inspection
- (thaw     (booth)       (vessel)      (line)     (freeze dryer)      (VI machine)
-  unit)
+thaw DS -> dispensing -> compounding -> filling -> [lyophilisation] -> visual inspection -> [assembly] -> packaging
+ (thaw     (booth)       (vessel)      (line)     (freeze dryer)      (VI machine)         (syringes)    (vial / syringe
+  unit)                                                                                                  packaging line)
 ```
 
 Constraints in the operational model:
@@ -72,6 +84,15 @@ Constraints in the operational model:
 - **Filling lines:** a line fills either vials (liquid and lyo) or syringes. Batches are sequenced in positions.
   Every batch is followed by **cleaning + sterilisation**, and every 5th batch by an **extended cleaning**.
 - **Freeze dryers:** one batch per cycle (72–108 h depending on product) plus an 8 h turnaround.
+- **Assembly** (prefilled syringes: plunger rod, needle safety device) and **packaging** (all formats) follow inspection.
+- **Materials:** each process order explodes its bill of materials and **reserves component lots** first-in-first-out by
+  QC release date. Batches the tactical plan puts in earlier months draw first, so a month sees the stock that will
+  really be left. With policy `strict` a step starts only once the lots it consumes are released: drug substance gates
+  thawing, excipients dispensing, primary packaging filling, devices assembly, cartons/leaflets/labels packaging.
+  With policy `conditional` quarantined lots may be used and only the batch release waits for them.
+- **QA release (earliest)** = packaging end + QC/QA lead time (default 10 days), but not before the last reserved lot is released.
+- **Planner decisions** per order: pin to a line, pin the fill start, or "fill not before". Pins are hard constraints;
+  if they cannot all be met, they become targets and the deviation is reported.
 
 The tactical model uses the same data as hours per month for each resource pool. Extended cleaning is
 pro-rated (1/5 per batch), and an efficiency factor per pool keeps headroom (90 % for thaw and lyo, 85 % for lines).
@@ -83,7 +104,11 @@ pro-rated (1/5 per batch), and an efficiency factor per pool keeps headroom (90 
 - **4 filling lines:** VFL-1 legacy vial (1,800 vials/h), VFL-2 high-speed vial (4,000/h),
   SFL-1 legacy syringe (2,400/h), SFL-2 high-speed syringe (6,000/h)
 - 3 thaw units (36–60 h thaw), 1 dispensing booth, 3 compounding vessels, 2 freeze dryers,
-  1 vial and 1 syringe inspection machine
+  1 vial and 1 syringe inspection machine, 1 syringe assembly line, 1 vial and 1 syringe packaging line
+- 65 components (drug substances, excipients, vials/stoppers/caps, syringes/plungers, plunger rods and safety
+  devices, cartons, leaflets, labels), a bill of materials per material, and about 1,000 lots with release dates.
+  Three lots are deliberately released mid-December (drug substance of P04, plunger rods, a new carton artwork), so
+  the first month shows orders waiting for materials.
 - Downtime: year-end and 2-week summer site shutdowns, annual maintenance per line and freeze dryer
 
 **Thawing and lyophilisation are the bottlenecks** (about 80–95 % loaded); the filling lines have slack.
@@ -93,7 +118,10 @@ All master data is plain CSV, so an ERP extract can replace it:
 | File | Content |
 |---|---|
 | `products.csv` | thaw, compounding and lyo cycle hours per product |
-| `materials.csv` | ERP material number, product, format, batch size, inspection hours |
+| `materials.csv` | ERP material number, product, format, batch size, inspection, assembly and packaging hours |
+| `components.csv` | raw and packaging materials: kind, unit of measure |
+| `bom.csv` | components per batch of each material and the consuming step |
+| `lots.csv` | component lots: quantity and QC release date |
 | `lines.csv` | line type, set-up, clean and extended-clean hours, fill rate per format |
 | `units.csv` | thaw units, booth, vessels, freeze dryers, inspection machines |
 | `demand.csv` | demand in units per material and month |
@@ -126,6 +154,7 @@ pharmasched/          solver core (no web dependencies)
   synthetic.py        dataset generator
   tactical.py         24-month MILP
   operational.py      CP-SAT batch scheduler (greedy warm start) + utilisation KPIs
+  materials.py        lot reservation per process order, material readiness
   validate.py         independent constraint checker
   report.py           static HTML report (used by run.py)
 server/               FastAPI backend
@@ -154,12 +183,13 @@ which then improves it. 15–30 s is usually enough.
 - Thawing for the first batches may begin up to 72 h before the month starts.
 - Operations run 24/7; operator shifts and gowning capacity are not modelled yet.
 - The tactical model counts each batch in its fill month; lead times across month boundaries are ignored.
-- QC testing and release lead time after inspection are not modelled.
+- QC/QA release is a fixed lead time after packaging; QC lab capacity is not modelled.
+- Lot reservation follows process order number; it does not yet re-sequence to minimise material waits.
 
 ## Roadmap
 
-1. **Interactive Gantt chart:** drag a batch, pin it, re-optimise the rest around it; live rule check of manual moves.
-2. **Scenario comparison:** KPIs of two scenarios side by side.
+1. **Scenario comparison:** KPIs of two scenarios side by side.
+2. **Material planning:** feed component shortages back into the tactical plan; propose lot call-offs.
 3. **Rolling execution:** carry the operational state over between months (WIP, line counter, freeze dryer occupancy).
 4. **Feedback loop:** feed operational infeasibility or overflow back as tactical capacity cuts.
 5. **Personnel:** shift calendars and a cumulative constraint on gowned operators in grade A/B.

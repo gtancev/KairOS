@@ -28,7 +28,11 @@ TABLES = {
     "demand": "demand.csv",
     "inventory": "inventory.csv",
     "downtime": "downtime.csv",
+    "components": "components.csv",
+    "bom": "bom.csv",
+    "lots": "lots.csv",
 }
+FIRST_ORDER_NO = 1000001
 
 
 class StoreError(ValueError):
@@ -59,6 +63,20 @@ def check_dataset(data_dir: Path) -> None:
     for pool in ("THAW", "DISP", "VESSEL", "LYO", "VI-VIAL", "VI-SYRINGE"):
         if not ds.units_in(pool):
             probs.append(f"units: no unit in pool {pool}")
+    for mat, items in ds.bom.items():
+        if mat not in ds.materials:
+            probs.append(f"bom: unknown material {mat}")
+        for it in items:
+            if it.component not in ds.components:
+                probs.append(f"bom {mat}: unknown component {it.component}")
+            if it.step not in ("THAW", "DISPENSING", "FILLING", "ASSEMBLY", "PACKAGING"):
+                probs.append(f"bom {mat}: step must be THAW, DISPENSING, FILLING, ASSEMBLY or PACKAGING")
+    for lot in ds.lots:
+        if lot.component not in ds.components:
+            probs.append(f"lots: unknown component {lot.component}")
+            break
+    if ds.params.get("material_policy") not in ("strict", "conditional"):
+        probs.append("params: material_policy must be strict or conditional")
     known = set(ds.units) | set(ds.lines) | {"SITE"}
     for d in ds.downtime:
         if d.resource not in known:
@@ -152,6 +170,8 @@ class Store:
             return load_dataset(dd).params  # defaults merged with params.json
         if table not in TABLES:
             raise KeyError(table)
+        if not (dd / TABLES[table]).exists():
+            return {"columns": [], "rows": []}
         with open(dd / TABLES[table], newline="") as f:
             r = csv.DictReader(f)
             return {"columns": r.fieldnames, "rows": list(r)}
@@ -199,6 +219,45 @@ class Store:
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(obj))
         tmp.replace(p)
+
+    # ------------------------------------------------------------------ process orders
+    def read_orders(self, sid: str, month: str) -> dict | None:
+        return self.read_result(sid, f"orders_{month}")
+
+    def write_orders(self, sid: str, month: str, doc: dict) -> None:
+        self.write_result(sid, f"orders_{month}", doc)
+
+    def create_orders(self, sid: str, month: str, plan: list, descriptions: dict) -> dict:
+        """One process order per planned batch of the month (ERP: convert planned orders)."""
+        meta = self.get(sid)
+        nxt = int(meta.get("next_order_no", FIRST_ORDER_NO))
+        orders = []
+        for r in sorted((r for r in plan if r["month"] == month), key=lambda r: (r["material"], r["line_id"])):
+            for _ in range(int(r["batches"])):
+                orders.append({"order_no": str(nxt), "material": r["material"],
+                               "description": descriptions.get(r["material"], ""), "planned_line": r["line_id"],
+                               "pin_line": None, "pin_fill_start": None, "not_before": None})
+                nxt += 1
+        meta["next_order_no"] = nxt
+        self._save_meta(sid, meta)
+        doc = {"month": month, "created": time.time(), "orders": orders, "changed": True}
+        self.write_orders(sid, month, doc)
+        return doc
+
+    def update_order(self, sid: str, month: str, order_no: str, changes: dict) -> dict:
+        doc = self.read_orders(sid, month)
+        if doc is None:
+            raise KeyError(month)
+        for o in doc["orders"]:
+            if o["order_no"] == order_no:
+                for k in ("pin_line", "pin_fill_start", "not_before"):
+                    if k in changes:
+                        o[k] = changes[k]
+                doc["changed"] = True
+                doc["edited"] = time.time()
+                self.write_orders(sid, month, doc)
+                return doc
+        raise KeyError(order_no)
 
     # ------------------------------------------------------------------ jobs
     def add_job(self, sid: str, kind: str, params: dict) -> dict:

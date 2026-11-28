@@ -12,7 +12,8 @@ PRODUCT_COLORS = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2",
                   "#edc948", "#b07aa1", "#ff9da7", "#9c755f", "#8cd17d"]
 FORMAT_COLORS = {"VIAL": "#4e79a7", "LYO": "#b07aa1", "PFS": "#59a14f"}
 RESOURCE_LABEL = {"THAW": "Thaw units", "DISP": "Dispensing", "VESSEL": "Compounding vessels",
-                  "LYO": "Freeze dryers", "VI-VIAL": "Visual insp. vials", "VI-SYRINGE": "Visual insp. syringes"}
+                  "LYO": "Freeze dryers", "VI-VIAL": "Visual insp. vials", "VI-SYRINGE": "Visual insp. syringes",
+                  "ASSEMBLY": "Assembly", "PACK-VIAL": "Packaging vials", "PACK-SYRINGE": "Packaging syringes"}
 
 CSS = """
 :root{--bg:#fbfbfa;--fg:#1d1d1f;--muted:#6b6b70;--card:#fff;--line:#e3e3e0;--grid:#ececea}
@@ -49,7 +50,7 @@ def _heat(u: float) -> tuple:
 
 def _heatmap(ds: Dataset, tr: TacticalResult) -> str:
     u = tr.utilization.pivot(index="resource", columns="month", values="utilization").fillna(0)
-    order = list(ds.lines) + ["THAW", "LYO", "DISP", "VESSEL", "VI-VIAL", "VI-SYRINGE"]
+    order = list(ds.lines) + ["THAW", "LYO", "DISP", "VESSEL", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"]
     months = list(u.columns)
     h = ["<table><tr><th></th>" + "".join(f"<th>{m[2:4]}/{m[5:]}</th>" for m in months) + "</tr>"]
     for r in order:
@@ -101,7 +102,8 @@ def _gantt(ds: Dataset, res: OperationalResult) -> str:
     P = ds.params
     prod_idx = {p: i for i, p in enumerate(sorted(ds.products))}
     rows = (ds.units_in("THAW") + ds.units_in("DISP") + ds.units_in("VESSEL") + list(ds.lines)
-            + ds.units_in("LYO") + ds.units_in("VI-VIAL") + ds.units_in("VI-SYRINGE"))
+            + ds.units_in("LYO") + ds.units_in("VI-VIAL") + ds.units_in("VI-SYRINGE")
+            + ds.units_in("ASSEMBLY") + ds.units_in("PACK-VIAL") + ds.units_in("PACK-SYRINGE"))
     label = {r: (f"{r} {ds.lines[r].name.split(' ')[0]}" if r in ds.lines else f"{r} {RESOURCE_LABEL[ds.units[r]].split(' ')[0]}") for r in rows}
     items = {r: [] for r in rows}
 
@@ -121,6 +123,10 @@ def _gantt(ds: Dataset, res: OperationalResult) -> str:
             add(b["lyo_unit"], b["lyo_s"], e, c, f"{base} | lyophilisation", b["product_id"])
             add(b["lyo_unit"], e, e + P["lyo_turnaround_h"], "#9a9aa0", f"{b['lyo_unit']} turnaround")
         add(b["insp_unit"], b["insp_s"], b["insp_e"], c, f"{base} | visual inspection", b["product_id"])
+        if "asm_s" in b:
+            add(b["asm_unit"], b["asm_s"], b["asm_e"], c, f"{base} | assembly")
+        if "pack_s" in b:
+            add(b["pack_unit"], b["pack_s"], b["pack_e"], c, f"{base} | packaging")
     for e in res.line_events:
         if e["kind"] == "fill":
             b = next(x for x in res.batches if x["batch_id"] == e["batch_id"])
@@ -182,6 +188,7 @@ def render(ds: Dataset, tr: TacticalResult, res: OperationalResult, violations: 
     pu = {p: sum(x["busy_h"] for x in v) / max(sum(x["avail_h"] for x in v), 1) * 100 for p, v in pool_u.items()}
     late = [b for b in res.batches if b["fill_e"] > res.month_end_h]
     span_days = (res.makespan_h - res.month_start_h) / 24
+    waits = sum(1 for b in res.batches if any(v > res.month_start_h for v in b.get("lb", {}).values()))
 
     kpis = [
         (f"{len(months)}", f"months, {months[0]} to {months[-1]}"),
@@ -192,7 +199,8 @@ def render(ds: Dataset, tr: TacticalResult, res: OperationalResult, violations: 
     ]
     okpis = [
         (f"{len(res.batches)}", f"batches scheduled in {res.month}"),
-        (f"{span_days:.1f} d", "month start to last inspection"),
+        (f"{span_days:.1f} d", "month start to last order packed"),
+        (f"{waits}", "orders with a step waiting for material release"),
         (f"{pu.get('LYO', 0):.0f}%", "freeze dryer utilisation"),
         (f"{pu.get('THAW', 0):.0f}%", "thaw unit utilisation"),
         (f"{pu.get('LINE', 0):.0f}%", "filling line occupancy (incl. cleaning)"),
@@ -226,6 +234,6 @@ def render(ds: Dataset, tr: TacticalResult, res: OperationalResult, violations: 
 <p class="note">Hover a bar for details. Vessel rows show compounding (solid) and the time the vessel stays occupied until the fill ends and it is cleaned (light).
 Solver: {res.status}, {res.solve_time_s:.0f}s.</p>
 <div class="scroll">{_gantt(ds, res)}</div>
-<h2>Operational utilisation (month start to last inspection)</h2>
+<h2>Operational utilisation (month start to last order packed)</h2>
 <div class="scroll"><table><tr><th>Resource</th><th>Pool</th><th>Busy h</th><th>Available h</th><th>Utilisation</th></tr>{util_rows}</table></div>
 </main></body></html>"""

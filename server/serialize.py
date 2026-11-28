@@ -3,13 +3,23 @@ from __future__ import annotations
 
 import time
 
-from pharmasched.data import Dataset
+from datetime import timedelta
+
+from pharmasched.data import Dataset, month_start
+from pharmasched.materials import all_released
 from pharmasched.operational import OperationalResult, utilization
 from pharmasched.tactical import TacticalResult
 
 POOL_LABEL = {"THAW": "Thaw", "DISP": "Dispensing", "VESSEL": "Vessel", "LYO": "Freeze dryer",
-              "VI-VIAL": "Visual insp. vials", "VI-SYRINGE": "Visual insp. syringes", "LINE": "Filling line"}
-TACTICAL_ORDER = ["THAW", "LYO", "DISP", "VESSEL", "VI-VIAL", "VI-SYRINGE"]
+              "VI-VIAL": "Visual insp. vials", "VI-SYRINGE": "Visual insp. syringes", "LINE": "Filling line",
+              "ASSEMBLY": "Assembly", "PACK-VIAL": "Packaging vials", "PACK-SYRINGE": "Packaging syringes"}
+TACTICAL_ORDER = ["THAW", "LYO", "DISP", "VESSEL", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"]
+STEP_OF_BOM = {"THAW": "thaw", "DISPENSING": "dispensing", "FILLING": "filling",
+               "ASSEMBLY": "assembly", "PACKAGING": "packaging"}
+# raw schedule values kept per order so a re-optimisation can warm-start from them
+HINT_KEYS = ("thaw_s", "disp_s", "comp_s", "fill_s", "fill_d", "lyo_s", "insp_s", "asm_s", "pack_s",
+             "thaw_unit", "disp_unit", "vessel_unit", "lyo_unit", "insp_unit", "asm_unit", "pack_unit",
+             "line_id", "line_slot")
 
 
 def tactical_json(ds: Dataset, tr: TacticalResult, data_version: float) -> dict:
@@ -29,7 +39,7 @@ def tactical_json(ds: Dataset, tr: TacticalResult, data_version: float) -> dict:
     resources = [{"id": l.line_id, "label": l.name, "kind": "LINE",
                   "limit": ds.params["tactical_efficiency"]["LINE"]} for l in ds.lines.values()]
     resources += [{"id": p, "label": POOL_LABEL[p], "kind": p,
-                   "limit": ds.params["tactical_efficiency"][p]} for p in TACTICAL_ORDER]
+                   "limit": ds.params["tactical_efficiency"][p]} for p in TACTICAL_ORDER if ds.units_in(p)]
     return {
         "kind": "tactical",
         "status": tr.status,
@@ -46,10 +56,12 @@ def tactical_json(ds: Dataset, tr: TacticalResult, data_version: float) -> dict:
 
 def operational_json(ds: Dataset, res: OperationalResult, violations: list, data_version: float) -> dict:
     iso = lambda h: res.to_datetime(h).isoformat(timespec="minutes")
+    as_of = month_start(ds.months()[0])  # planning date: lots released before it are "released"
+    qa_days = ds.params.get("qa_release_days", 10)
     batches = []
     for b in res.batches:
-        r = {k: v for k, v in b.items() if not k.endswith(("_s", "_e", "_d"))}
         mat = ds.materials[b["material"]]
+        r = {k: b[k] for k in ("order_no", "batch_id", "material", "product_id", "format", "planned_line", "line_id")}
         r["description"] = mat.description
         steps = [("thaw", b["thaw_unit"], b["thaw_s"], b["thaw_e"]),
                  ("dispensing", b["disp_unit"], b["disp_s"], b["disp_e"]),
@@ -60,17 +72,52 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
             steps.append(("lyophilisation", b["lyo_unit"], b["lyo_s"], b["lyo_e"]))
             steps.append(("dryer turnaround", b["lyo_unit"], b["lyo_e"], b["lyo_busy_e"]))
         steps.append(("inspection", b["insp_unit"], b["insp_s"], b["insp_e"]))
+        if "asm_s" in b:
+            steps.append(("assembly", b["asm_unit"], b["asm_s"], b["asm_e"]))
+        if "pack_s" in b:
+            steps.append(("packaging", b["pack_unit"], b["pack_s"], b["pack_e"]))
         r["steps"] = [{"step": s, "resource": u, "start": iso(a), "end": iso(e)} for s, u, a, e in steps]
+        start_of = {s: a for s, _u, a, _e in steps}
+        # linked materials: reserved lots, release status, and whether the step waited for them
+        items = res.reservations.get(b["order_no"], [])
+        mats = []
+        for it in items:
+            step = STEP_OF_BOM.get(it["step"], it["step"].lower())
+            st = start_of.get(step, start_of.get("packaging"))
+            ready_h = None if it["ready"] is None else (it["ready"] - res.origin).total_seconds() / 3600
+            mats.append({
+                "component": it["component"], "description": it["description"], "kind": it["kind"],
+                "step": it["step"], "qty": it["qty"], "uom": it["uom"], "shortage": it["shortage"],
+                "lots": [{"lot": u["lot"], "qty": u["qty"], "release_date": u["release_date"].isoformat(timespec="minutes"),
+                          "released": u["release_date"] <= as_of} for u in it["lots"]],
+                "ready": it["ready"].isoformat(timespec="minutes") if it["ready"] and it["ready"].year > 1 else None,
+                "released": it["ready"] is not None and it["ready"] <= as_of,
+                "binding": ready_h is not None and st is not None and ready_h > res.month_start_h and st - ready_h <= 2,
+            })
+        r["materials"] = mats
+        r["material_bound"] = any(m["binding"] for m in mats)
+        last_lot = all_released(items)
+        packed = res.to_datetime(b["end"])
+        qa = packed + timedelta(days=qa_days)
+        if last_lot is not None and last_lot > qa:
+            qa = last_lot
+        r["fill_start"] = iso(b["fill_s"])
         r["fill_end"] = iso(b["fill_e"])
+        r["packed"] = packed.isoformat(timespec="minutes")
+        r["qa_release"] = qa.isoformat(timespec="minutes")
         r["done"] = iso(b["insp_e"])
         r["late"] = b["fill_e"] > res.month_end_h
+        r["pin_line"] = b.get("pin_line")
+        r["pin_fill_start"] = iso(b["pin_fill_start_h"]) if b.get("pin_fill_start_h") is not None else None
+        r["not_before"] = iso(b["not_before_h"]) if b.get("not_before_h") is not None else None
+        r["h"] = {k: b[k] for k in HINT_KEYS if k in b}
         batches.append(r)
     resources = []
     for pool in ("THAW", "DISP", "VESSEL"):
         resources += [{"id": u, "label": f"{u} {POOL_LABEL[pool]}", "pool": pool} for u in ds.units_in(pool)]
     resources += [{"id": l.line_id, "label": f"{l.line_id} {l.name.split(' ')[0]}", "pool": "LINE",
-                   "title": l.name} for l in ds.lines.values()]
-    for pool in ("LYO", "VI-VIAL", "VI-SYRINGE"):
+                   "title": l.name, "line_type": l.line_type} for l in ds.lines.values()]
+    for pool in ("LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"):
         resources += [{"id": u, "label": f"{u} {POOL_LABEL[pool]}", "pool": pool} for u in ds.units_in(pool)]
     util = utilization(ds, res)
     pools = {}
@@ -85,11 +132,13 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         "solved_at": time.time(),
         "data_version": data_version,
         "solve_time_s": res.solve_time_s,
+        "origin": res.origin.isoformat(timespec="minutes"),
         "window_start": iso(0),
         "month_start": iso(res.month_start_h),
         "month_end": iso(res.month_end_h),
         "makespan": iso(res.makespan_h),
         "makespan_days": (res.makespan_h - res.month_start_h) / 24,
+        "material_policy": ds.params.get("material_policy", "strict"),
         "resources": resources,
         "batches": batches,
         "line_events": [{**e, "start": iso(e["start"]), "end": iso(e["end"])} for e in res.line_events],
@@ -97,5 +146,9 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         "utilization": util,
         "pool_utilization": {p: v["busy_h"] / v["avail_h"] if v["avail_h"] else 0 for p, v in pools.items()},
         "violations": violations,
+        "notes": res.notes,
+        "unscheduled": res.unscheduled,
+        "pins_missed": [{**p, "wanted": iso(p["wanted_h"]), "got": iso(p["got_h"])} for p in res.pins_missed],
         "products": {p.product_id: p.name for p in ds.products.values()},
+        "lines": {l.line_id: {"name": l.name, "line_type": l.line_type} for l in ds.lines.values()},
     }

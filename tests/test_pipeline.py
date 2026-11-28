@@ -30,3 +30,33 @@ def test_validator_catches_violation(tmp_path):
     assert validate(ds, res) == []
     res.batches[0]["fill_e"] += 100  # break the bulk hold and the fill duration
     assert validate(ds, res)
+
+
+def test_materials_pins_and_new_steps(tmp_path):
+    from pharmasched.materials import reserve
+    from pharmasched.operational import Order
+
+    generate(tmp_path, "2026-12", 3)
+    ds = load_dataset(tmp_path)
+    syringe = next(m for m in ds.materials.values() if m.fmt == "PFS")
+    vial = next(m for m in ds.materials.values() if m.fmt == "VIAL")
+    orders = [Order("1000001", syringe.material, "L4"), Order("1000002", vial.material, "L2")]
+    res_ = reserve(ds, "2026-12", [(o.order_no, o.material) for o in orders])
+    # the plunger-rod lot of the synthetic data is released on 10 Dec: assembly must wait for it
+    rod = next(it for it in res_["1000001"] if it["component"] == "ROD-1ML")
+    assert rod["ready"] is not None
+    r = solve_operational(ds, "2026-12", orders, time_limit_s=10, workers=4, reservations=res_)
+    assert validate(ds, r) == []
+    b = {x["order_no"]: x for x in r.batches}
+    assert "asm_s" in b["1000001"] and "pack_s" in b["1000001"] and "asm_s" not in b["1000002"]
+    assert r.to_datetime(b["1000001"]["asm_s"]) >= rod["ready"]
+    # pin the vial order on the legacy line, two days later, and a not-before on the syringe order
+    want = r.to_datetime(b["1000002"]["fill_s"] + 48)
+    orders[1].pin_line, orders[1].pin_fill_start = "L1", want
+    orders[0].not_before = r.to_datetime(b["1000001"]["fill_s"] + 72)
+    r2 = solve_operational(ds, "2026-12", orders, time_limit_s=10, workers=4, reservations=res_,
+                           hint={x["order_no"]: x for x in r.batches})
+    b2 = {x["order_no"]: x for x in r2.batches}
+    assert validate(ds, r2) == []
+    assert b2["1000002"]["line_id"] == "L1" and r2.to_datetime(b2["1000002"]["fill_s"]) == want
+    assert r2.to_datetime(b2["1000001"]["fill_s"]) >= orders[0].not_before

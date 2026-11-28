@@ -8,6 +8,8 @@
   "max_fill_to_lyo_h": 2,
   "campaign_size": 5,
   "pre_thaw_h": 72,
+  "material_policy": "strict",
+  "qa_release_days": 10,
   "tactical_efficiency": {
     "LINE": 0.85,
     "THAW": 0.9,
@@ -15,7 +17,10 @@
     "VESSEL": 0.85,
     "LYO": 0.9,
     "VI-VIAL": 0.85,
-    "VI-SYRINGE": 0.85
+    "VI-SYRINGE": 0.85,
+    "ASSEMBLY": 0.85,
+    "PACK-VIAL": 0.85,
+    "PACK-SYRINGE": 0.85
   },
   "cost_backlog_per_batch": 1000,
   "cost_ss_shortfall_per_batch": 50,

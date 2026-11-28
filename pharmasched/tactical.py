@@ -55,6 +55,10 @@ def resource_loads(ds: Dataset, mat, line) -> dict:
     }
     if mat.is_lyo:
         loads["LYO"] = prod.lyo_cycle_h + P["lyo_turnaround_h"]
+    if mat.assembly_h:
+        loads["ASSEMBLY"] = mat.assembly_h
+    if mat.packaging_h:
+        loads[mat.packaging_pool] = mat.packaging_h
     return loads
 
 

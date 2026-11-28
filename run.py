@@ -12,7 +12,8 @@ from pathlib import Path
 import pandas as pd
 
 from pharmasched.data import load_dataset
-from pharmasched.operational import solve_operational, utilization
+from pharmasched.materials import reserve
+from pharmasched.operational import Order, solve_operational, utilization
 from pharmasched.report import render
 from pharmasched.synthetic import generate
 from pharmasched.tactical import solve_tactical
@@ -48,19 +49,24 @@ def main():
     print(f"  {tr.status}, {int(tr.plan.batches.sum())} batches over {len(ds.months())} months")
 
     month = args.month or ds.months()[0]
-    batches = tr.batches_in(month)
-    print(f"Scheduling {len(batches)} batches for {month} ...")
-    res = solve_operational(ds, month, batches, time_limit_s=args.operational_time, fix_lines=args.fix_lines)
+    orders = [Order(str(1000001 + i), m, l) for i, (m, l) in enumerate(sorted(tr.batches_in(month)))]
+    prior = [(r.month, r.material, int(r.batches)) for r in tr.plan.itertuples()]
+    reservations = reserve(ds, month, [(o.order_no, o.material) for o in orders], prior)
+    print(f"Scheduling {len(orders)} process orders for {month} ...")
+    res = solve_operational(ds, month, orders, time_limit_s=args.operational_time, fix_lines=args.fix_lines,
+                            reservations=reservations)
     rows = []
     for b in res.batches:
-        r = dict(b)
+        r = {k: v for k, v in b.items() if k != "lb"}
         for k in [k for k in b if k.endswith(("_s", "_e"))]:
             r[k] = res.to_datetime(b[k]).isoformat(timespec="minutes")
         rows.append(r)
     pd.DataFrame(rows).to_csv(out / "operational_schedule.csv", index=False)
     pd.DataFrame(utilization(ds, res)).to_csv(out / "operational_utilization.csv", index=False)
     violations = validate(ds, res)
-    print(f"  {res.status}, last inspection {res.to_datetime(res.makespan_h):%Y-%m-%d %H:%M}, "
+    for u in res.unscheduled:
+        print(f"   not schedulable: {u['order_no']} {u['material']}: {u['reason']}")
+    print(f"  {res.status}, last order packed {res.to_datetime(res.makespan_h):%Y-%m-%d %H:%M}, "
           f"{len(violations)} constraint violations")
     for v in violations:
         print("   !", v)

@@ -5,12 +5,15 @@ import { monthLabel } from "../util";
 const TABS: [string, string, string][] = [
   ["demand", "Demand", "Demand in units per ERP material and month. The tactical plan converts it into whole batches."],
   ["inventory", "Stock", "On-hand stock and safety stock per material, in units."],
-  ["materials", "Materials", "ERP material numbers: product, format (VIAL, LYO, PFS), batch size in units, visual inspection hours."],
+  ["materials", "Materials", "ERP material numbers: product, format (VIAL, LYO, PFS), batch size in units, visual inspection, assembly (0 = none) and packaging hours."],
+  ["bom", "Bill of materials", "Components per batch of each material and the step that consumes them: THAW (drug substance), DISPENSING (excipients), FILLING (primary packaging), ASSEMBLY (devices), PACKAGING (cartons, leaflets, labels)."],
+  ["components", "Components", "Raw and packaging materials: kind and unit of measure."],
+  ["lots", "Component lots", "Lots with quantity and QC release date. A date before the planning start means released; a later date is the expected release. Process orders reserve lots first-in-first-out by release date."],
   ["products", "Products", "Per product: thaw hours, compounding hours, freeze-drying cycle hours (used for LYO materials)."],
   ["lines", "Filling lines", "Line type (VIAL or SYRINGE), set-up, cleaning after each batch, extended cleaning per campaign, fill rate in units/hour per format. Preference cost > 0 makes the plan avoid a line."],
-  ["units", "Equipment", "Equipment units and their pool: THAW, DISP, VESSEL, LYO, VI-VIAL, VI-SYRINGE. Add a unit to add capacity."],
+  ["units", "Equipment", "Equipment units and their pool: THAW, DISP, VESSEL, LYO, VI-VIAL, VI-SYRINGE, ASSEMBLY, PACK-VIAL, PACK-SYRINGE. Add a unit to add capacity."],
   ["downtime", "Downtime", "Maintenance and shutdowns. Resource is a line, a unit, or SITE (blocks everything). Times as YYYY-MM-DDTHH:MM:SS."],
-  ["params", "Rules", "Hold times, campaign size, planning limits and cost weights."],
+  ["params", "Rules", "Hold times, campaign size, material release policy, planning limits and cost weights."],
 ];
 
 interface Props {
@@ -67,6 +70,7 @@ function TableEditor({ scenario, table, onSaved, onError }: { scenario: Scenario
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
 
   const load = () =>
     api
@@ -97,9 +101,19 @@ function TableEditor({ scenario, table, onSaved, onError }: { scenario: Scenario
       setSaving(false);
     }
   };
+  const q = filter.trim().toLowerCase();
+  const visible = rows.map((r, i) => [r, i] as const).filter(([r]) => !q || Object.values(r).some((v) => String(v).toLowerCase().includes(q)));
+  const shown = visible.slice(0, 500);
   return (
     <div className="panel">
       {err && <div className="banner error">Not saved: {err}</div>}
+      <div className="toolbar" style={{ marginBottom: 8 }}>
+        <input type="text" placeholder="Filter rows…" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ width: 260 }} />
+        <span className="note">
+          {visible.length === rows.length ? `${rows.length} rows` : `${visible.length} of ${rows.length} rows`}
+          {visible.length > shown.length && ` · showing first ${shown.length}, filter to narrow down`}
+        </span>
+      </div>
       <div className="table-wrap">
         <table className="grid edit" style={{ width: "100%" }}>
           <thead>
@@ -111,7 +125,7 @@ function TableEditor({ scenario, table, onSaved, onError }: { scenario: Scenario
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
+            {shown.map(([r, i]) => (
               <tr key={i}>
                 {orig.columns.map((c) => (
                   <td key={c}>
@@ -139,7 +153,6 @@ function TableEditor({ scenario, table, onSaved, onError }: { scenario: Scenario
         >
           + Add row (copy of last)
         </button>
-        <span className="note">{rows.length} rows</span>
       </div>
       <SaveBar dirty={dirty} saving={saving} onSave={save} onRevert={() => (setRows(orig.rows.map((r) => ({ ...r }))), setErr(null))} msg={msg} />
     </div>
@@ -329,6 +342,7 @@ const PARAM_HELP: Record<string, string> = {
   max_fill_to_lyo_h: "Max. hold: fill end → freeze dryer (h)",
   campaign_size: "Batches per campaign before extended cleaning",
   pre_thaw_h: "Thawing may start this many hours before the month",
+  qa_release_days: "QC testing + QA review after packaging (days)",
   cost_backlog_per_batch: "Cost weight: backlog per batch-month",
   cost_ss_shortfall_per_batch: "Cost weight: below safety stock per batch-month",
   cost_holding_per_batch_month: "Cost weight: stock holding per batch-month",
@@ -397,6 +411,24 @@ function ParamsEditor({ scenario, onSaved, onError }: Omit<Props, "scenario"> & 
           </table>
         </div>
         <div>
+          <h3>Material release</h3>
+          <table className="grid edit" style={{ width: "100%", marginBottom: 16 }}>
+            <tbody>
+              <tr>
+                <td>Component lots in QC</td>
+                <td style={{ width: 220 }}>
+                  <select
+                    value={String(vals.material_policy ?? "strict")}
+                    onChange={(e) => setVals({ ...vals, material_policy: e.target.value })}
+                    style={{ width: "100%" }}
+                  >
+                    <option value="strict">strict: step waits for release</option>
+                    <option value="conditional">conditional: use, QA release waits</option>
+                  </select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
           <h3>Tactical planning limits</h3>
           <p className="note">Maximum share of available hours the 24-month plan may load per resource (keeps headroom for sequencing).</p>
           <table className="grid edit" style={{ width: "100%" }}>

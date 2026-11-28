@@ -50,6 +50,34 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
         else:
             need(b["insp_s"] >= b["fill_e"], "inspection before fill end")
         occupy(b["insp_unit"], b["insp_s"], b["insp_e"], bid)
+        last = b["insp_e"]
+        if mat.assembly_h:
+            need("asm_s" in b, "assembly step missing")
+            need(ds.units[b["asm_unit"]] == "ASSEMBLY", "assembly unit")
+            need(b["asm_e"] - b["asm_s"] == mat.assembly_h, "assembly duration")
+            need(b["asm_s"] >= last, "assembly before inspection end")
+            occupy(b["asm_unit"], b["asm_s"], b["asm_e"], bid)
+            last = b["asm_e"]
+        if mat.packaging_h:
+            need("pack_s" in b, "packaging step missing")
+            need(ds.units[b["pack_unit"]] == mat.packaging_pool, "packaging pool")
+            need(b["pack_e"] - b["pack_s"] == mat.packaging_h, "packaging duration")
+            need(b["pack_s"] >= last, "packaging before previous step end")
+            occupy(b["pack_unit"], b["pack_s"], b["pack_e"], bid)
+        # materials: steps start only after their components are released (strict policy)
+        lb = b.get("lb", {})
+        if P.get("material_policy", "strict") == "strict" and lb:
+            need(b["thaw_s"] >= lb.get("thaw", 0), "thaw before drug substance release")
+            need(b["disp_s"] >= lb.get("disp", 0), "dispensing before excipient release")
+            need(b["fill_s"] >= lb.get("fill", 0), "filling before primary packaging release / not-before date")
+            if mat.assembly_h:
+                need(b["asm_s"] >= lb.get("asm", 0), "assembly before device release")
+            if mat.packaging_h:
+                need(b["pack_s"] >= lb.get("pack", 0), "packaging before packaging material release")
+        if b.get("pin_line"):
+            need(b["line_id"] == b["pin_line"], f"pinned to line {b['pin_line']}")
+        if b.get("not_before_h") is not None:
+            need(b["fill_s"] >= b["not_before_h"], "filling before the planner's not-before date")
 
     # line sequence: clean after each batch, extended clean after every N-th
     camp = P["campaign_size"]

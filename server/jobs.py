@@ -6,8 +6,11 @@ import os
 import time
 import traceback
 
+from datetime import datetime
+
 from pharmasched.data import load_dataset
-from pharmasched.operational import solve_operational
+from pharmasched.materials import reserve
+from pharmasched.operational import Order, solve_operational
 from pharmasched.tactical import solve_tactical
 from pharmasched.validate import validate
 
@@ -32,14 +35,30 @@ def run_job(root: str, job_id: str) -> None:
             if tac is None:
                 raise RuntimeError("Run the tactical plan first: the schedule takes its batches from it.")
             month = params["month"]
-            batches = [(r["material"], r["line_id"]) for r in tac["plan"] if r["month"] == month
-                       for _ in range(int(r["batches"]))]
-            if not batches:
-                raise RuntimeError(f"The tactical plan has no batches in {month}.")
-            res = solve_operational(ds, month, batches, time_limit_s=float(params.get("time_limit", 60)),
-                                    fix_lines=bool(params.get("fix_lines", False)), workers=threads)
+            doc = store.read_orders(sid, month)
+            if doc is None:
+                if not any(r["month"] == month for r in tac["plan"]):
+                    raise RuntimeError(f"The tactical plan has no batches in {month}.")
+                desc = {m.material: m.description for m in ds.materials.values()}
+                doc = store.create_orders(sid, month, tac["plan"], desc)
+            when = lambda x: datetime.fromisoformat(x) if x else None
+            orders = [Order(o["order_no"], o["material"], o.get("planned_line"), o.get("pin_line"),
+                            when(o.get("pin_fill_start")), when(o.get("not_before"))) for o in doc["orders"]]
+            prior = [(r["month"], r["material"], int(r["batches"])) for r in tac["plan"]]
+            reservations = reserve(ds, month, [(o.order_no, o.material) for o in orders], prior)
+            prev = store.read_result(sid, f"operational_{month}")
+            hint = None
+            if params.get("warm", True) and prev and prev.get("data_version") == meta["data_version"]:
+                hint = {b["order_no"]: b["h"] for b in prev.get("batches", []) if "h" in b}
+            res = solve_operational(ds, month, orders, time_limit_s=float(params.get("time_limit", 60)),
+                                    fix_lines=bool(params.get("fix_lines", False)), workers=threads,
+                                    reservations=reservations, hint=hint)
             store.write_result(sid, f"operational_{month}",
                                operational_json(ds, res, validate(ds, res), meta["data_version"]))
+            doc = store.read_orders(sid, month)  # re-read: the planner may have edited meanwhile
+            if doc is not None and doc.get("edited", 0) <= store.job(job_id)["started"]:
+                doc["changed"] = False
+                store.write_orders(sid, month, doc)
         else:
             raise RuntimeError(f"unknown job kind {kind}")
         store.set_job(job_id, status="done", finished=time.time())

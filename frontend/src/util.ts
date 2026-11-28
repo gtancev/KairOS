@@ -41,3 +41,10 @@ export const ago = (ts: number) => {
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   return new Date(ts * 1000).toLocaleDateString();
 };
+
+/** Local wall-clock time as "YYYY-MM-DDTHH:MM" (the plant's time; the backend stores naive local times). */
+export const toLocalIso = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+export const addHours = (iso: string, h: number) => toLocalIso(new Date(new Date(iso).getTime() + h * 3600e3));

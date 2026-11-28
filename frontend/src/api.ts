@@ -49,7 +49,29 @@ export interface Step {
   end: string;
 }
 
+export interface LotUse {
+  lot: string;
+  qty: number;
+  release_date: string;
+  released: boolean;
+}
+
+export interface MaterialLink {
+  component: string;
+  description: string;
+  kind: string;
+  step: string;
+  qty: number;
+  uom: string;
+  shortage: number;
+  lots: LotUse[];
+  ready: string | null;
+  released: boolean;
+  binding: boolean;
+}
+
 export interface Batch {
+  order_no: string;
   batch_id: string;
   material: string;
   product_id: string;
@@ -58,10 +80,37 @@ export interface Batch {
   line_id: string;
   planned_line: string;
   steps: Step[];
+  materials: MaterialLink[];
+  material_bound: boolean;
+  fill_start: string;
   fill_end: string;
+  packed: string;
+  qa_release: string;
   done: string;
   late: boolean;
+  pin_line: string | null;
+  pin_fill_start: string | null;
+  not_before: string | null;
 }
+
+export interface ProcessOrder {
+  order_no: string;
+  material: string;
+  description: string;
+  planned_line: string;
+  pin_line: string | null;
+  pin_fill_start: string | null;
+  not_before: string | null;
+}
+
+export interface OrdersDoc {
+  month: string;
+  created: number;
+  orders: ProcessOrder[];
+  changed: boolean;
+}
+
+export type OrderChange = Partial<Pick<ProcessOrder, "pin_line" | "pin_fill_start" | "not_before">>;
 
 export interface OperationalResult {
   status: string;
@@ -74,8 +123,13 @@ export interface OperationalResult {
   month_end: string;
   makespan: string;
   makespan_days: number;
-  resources: { id: string; label: string; pool: string; title?: string }[];
+  resources: { id: string; label: string; pool: string; title?: string; line_type?: string }[];
   batches: Batch[];
+  notes: string[];
+  unscheduled: { order_no: string; material: string; reason: string }[];
+  pins_missed: { order_no: string; wanted: string; got: string }[];
+  material_policy: string;
+  lines: Record<string, { name: string; line_type: string }>;
   line_events: { line_id: string; kind: "fill" | "clean" | "ext_clean"; start: string; end: string; batch_id: string }[];
   downtime: Record<string, [string, string][]>;
   utilization: { resource: string; pool: string; busy_h: number; avail_h: number; utilization: number }[];
@@ -123,8 +177,13 @@ export const api = {
     call<Scenario>("PUT", `${s(id)}/data/${table}`, payload),
   solveTactical: (id: string, time_limit: number) =>
     call<Job>("POST", `${s(id)}/solve/tactical`, { time_limit }),
-  solveOperational: (id: string, month: string, time_limit: number, fix_lines: boolean) =>
-    call<Job>("POST", `${s(id)}/solve/operational`, { month, time_limit, fix_lines }),
+  solveOperational: (id: string, month: string, time_limit: number, fix_lines: boolean, warm = true) =>
+    call<Job>("POST", `${s(id)}/solve/operational`, { month, time_limit, fix_lines, warm }),
+  orders: (id: string, month: string) => call<OrdersDoc>("GET", `${s(id)}/orders/${month}`),
+  recreateOrders: (id: string, month: string) =>
+    call<OrdersDoc>("POST", `${s(id)}/orders/${month}/create?replace=true`),
+  changeOrder: (id: string, month: string, order: string, change: OrderChange) =>
+    call<OrdersDoc>("PATCH", `${s(id)}/orders/${month}/${order}`, change),
   jobs: (scenario?: string) => call<Job[]>("GET", `/api/jobs${scenario ? `?scenario=${scenario}` : ""}`),
   tactical: (id: string) => call<TacticalResult>("GET", `${s(id)}/results/tactical`),
   operational: (id: string, month: string) =>

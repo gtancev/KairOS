@@ -15,6 +15,9 @@ model then reports what actually fits, for example whether all batches are fille
 
 ![flow](docs/flow.svg)
 
+Live operation (state machines) and architecture, one A4 page each: [docs/diagrams-a4.pdf](docs/diagrams-a4.pdf)
+([state machine](docs/live-state-machine.svg), [architecture](docs/architecture.svg); drawn by `python docs/make_diagrams.py`).
+
 ## Web app (Docker)
 
 ```bash

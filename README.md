@@ -108,7 +108,8 @@ pro-rated (1/5 per batch), and an efficiency factor per pool keeps headroom (90 
 
 ## Synthetic dataset (`data/`)
 
-- 10 products in liquid vials (2/5/10 mL), lyophilised vials (2/5/10 mL) and prefilled syringes (1/2 mL):
+- 10 products with fictional brand names (Nomirexa, Ovitreza, Enzalure, Durvanto, Fusarelle, Peptivo, Ketrinza,
+  Thyvenza, Bivantra, Calvorin; any resemblance to real brands is unintended) in liquid vials (2/5/10 mL), lyophilised vials (2/5/10 mL) and prefilled syringes (1/2 mL):
   **35 ERP material numbers**
 - About **25 batches per month, ~600 in 24 months**, with seasonality (autumn peak), 3 %/yr growth and noise
 - **4 filling lines:** VFL-1 legacy vial, VFL-2 high-speed vial, SFL-1 legacy syringe, SFL-2 high-speed syringe

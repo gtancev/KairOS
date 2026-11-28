@@ -1,24 +1,24 @@
 component,description,kind,uom
-DS-P01,"Alpha mAb drug substance, frozen",DRUG_SUBSTANCE,kg
-LFT-P01,Alpha mAb patient leaflet,SECONDARY_PACKAGING,pc
-DS-P02,"Beta peptide drug substance, frozen",DRUG_SUBSTANCE,kg
-LFT-P02,Beta peptide patient leaflet,SECONDARY_PACKAGING,pc
-DS-P03,"Gamma enzyme drug substance, frozen",DRUG_SUBSTANCE,kg
-LFT-P03,Gamma enzyme patient leaflet,SECONDARY_PACKAGING,pc
-DS-P04,"Delta mAb drug substance, frozen",DRUG_SUBSTANCE,kg
-LFT-P04,Delta mAb patient leaflet,SECONDARY_PACKAGING,pc
-DS-P05,"Epsilon fusion protein drug substance, frozen",DRUG_SUBSTANCE,kg
-LFT-P05,Epsilon fusion protein patient leaflet,SECONDARY_PACKAGING,pc
-DS-P06,"Zeta peptide drug substance, frozen",DRUG_SUBSTANCE,kg
-LFT-P06,Zeta peptide patient leaflet,SECONDARY_PACKAGING,pc
-DS-P07,"Eta mAb drug substance, frozen",DRUG_SUBSTANCE,kg
-LFT-P07,Eta mAb patient leaflet,SECONDARY_PACKAGING,pc
-DS-P08,"Theta enzyme drug substance, frozen",DRUG_SUBSTANCE,kg
-LFT-P08,Theta enzyme patient leaflet,SECONDARY_PACKAGING,pc
-DS-P09,"Iota bispecific drug substance, frozen",DRUG_SUBSTANCE,kg
-LFT-P09,Iota bispecific patient leaflet,SECONDARY_PACKAGING,pc
-DS-P10,"Kappa mAb drug substance, frozen",DRUG_SUBSTANCE,kg
-LFT-P10,Kappa mAb patient leaflet,SECONDARY_PACKAGING,pc
+DS-P01,"Nomirexa drug substance, nomirumab, frozen",DRUG_SUBSTANCE,kg
+LFT-P01,Nomirexa patient leaflet,SECONDARY_PACKAGING,pc
+DS-P02,"Ovitreza drug substance, ovaglutide, frozen",DRUG_SUBSTANCE,kg
+LFT-P02,Ovitreza patient leaflet,SECONDARY_PACKAGING,pc
+DS-P03,"Enzalure drug substance, enzalase alfa, frozen",DRUG_SUBSTANCE,kg
+LFT-P03,Enzalure patient leaflet,SECONDARY_PACKAGING,pc
+DS-P04,"Durvanto drug substance, durlimab, frozen",DRUG_SUBSTANCE,kg
+LFT-P04,Durvanto patient leaflet,SECONDARY_PACKAGING,pc
+DS-P05,"Fusarelle drug substance, fusacept, frozen",DRUG_SUBSTANCE,kg
+LFT-P05,Fusarelle patient leaflet,SECONDARY_PACKAGING,pc
+DS-P06,"Peptivo drug substance, pevatide, frozen",DRUG_SUBSTANCE,kg
+LFT-P06,Peptivo patient leaflet,SECONDARY_PACKAGING,pc
+DS-P07,"Ketrinza drug substance, ketrizumab, frozen",DRUG_SUBSTANCE,kg
+LFT-P07,Ketrinza patient leaflet,SECONDARY_PACKAGING,pc
+DS-P08,"Thyvenza drug substance, thyvase alfa, frozen",DRUG_SUBSTANCE,kg
+LFT-P08,Thyvenza patient leaflet,SECONDARY_PACKAGING,pc
+DS-P09,"Bivantra drug substance, bivantamab, frozen",DRUG_SUBSTANCE,kg
+LFT-P09,Bivantra patient leaflet,SECONDARY_PACKAGING,pc
+DS-P10,"Calvorin drug substance, calvokimab, frozen",DRUG_SUBSTANCE,kg
+LFT-P10,Calvorin patient leaflet,SECONDARY_PACKAGING,pc
 EXC-HIS,L-histidine buffer salts,EXCIPIENT,kg
 EXC-PS80,Polysorbate 80,EXCIPIENT,kg
 EXC-SUC,Sucrose,EXCIPIENT,kg
@@ -28,52 +28,52 @@ LBL-SYR,Syringe label stock,SECONDARY_PACKAGING,pc
 VIAL-2R,"Glass vial 2R, ready-to-use",PRIMARY_PACKAGING,pc
 STOP-13,Stopper 13 mm,PRIMARY_PACKAGING,pc
 CAP-13,Flip-off cap 13 mm,PRIMARY_PACKAGING,pc
-CTN-51000111,"Folding carton, Alpha mAb, liquid vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000111,"Folding carton, Nomirexa, liquid vial 2 mL",SECONDARY_PACKAGING,pc
 VIAL-10R,"Glass vial 10R, ready-to-use",PRIMARY_PACKAGING,pc
 STOP-20,Stopper 20 mm,PRIMARY_PACKAGING,pc
 CAP-20,Flip-off cap 20 mm,PRIMARY_PACKAGING,pc
-CTN-51000113,"Folding carton, Alpha mAb, liquid vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000113,"Folding carton, Nomirexa, liquid vial 10 mL",SECONDARY_PACKAGING,pc
 VIAL-6R,"Glass vial 6R, ready-to-use",PRIMARY_PACKAGING,pc
 LSTOP-20,Lyo stopper 20 mm,PRIMARY_PACKAGING,pc
-CTN-51000122,"Folding carton, Alpha mAb, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000122,"Folding carton, Nomirexa, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
 SYR-1ML,"Syringe 1 mL, nested, staked needle",PRIMARY_PACKAGING,pc
 PLG-1ML,Plunger stopper 1 mL,PRIMARY_PACKAGING,pc
 ROD-1ML,Plunger rod 1 mL,DEVICE,pc
 NSD-1ML,Needle safety device 1 mL,DEVICE,pc
-CTN-51000131,"Folding carton, Alpha mAb, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
-CTN-51000212,"Folding carton, Beta peptide, liquid vial 5 mL",SECONDARY_PACKAGING,pc
-CTN-51000223,"Folding carton, Beta peptide, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
-CTN-51000231,"Folding carton, Beta peptide, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000131,"Folding carton, Nomirexa, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000212,"Folding carton, Ovitreza, liquid vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000223,"Folding carton, Ovitreza, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000231,"Folding carton, Ovitreza, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
 SYR-2ML,"Syringe 2 mL, nested, staked needle",PRIMARY_PACKAGING,pc
 PLG-2ML,Plunger stopper 2 mL,PRIMARY_PACKAGING,pc
 ROD-2ML,Plunger rod 2 mL,DEVICE,pc
 NSD-2ML,Needle safety device 2 mL,DEVICE,pc
-CTN-51000232,"Folding carton, Beta peptide, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
-CTN-51000313,"Folding carton, Gamma enzyme, liquid vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000232,"Folding carton, Ovitreza, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000313,"Folding carton, Enzalure, liquid vial 10 mL",SECONDARY_PACKAGING,pc
 LSTOP-13,Lyo stopper 13 mm,PRIMARY_PACKAGING,pc
-CTN-51000321,"Folding carton, Gamma enzyme, lyophilised vial 2 mL",SECONDARY_PACKAGING,pc
-CTN-51000331,"Folding carton, Gamma enzyme, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
-CTN-51000412,"Folding carton, Delta mAb, liquid vial 5 mL",SECONDARY_PACKAGING,pc
-CTN-51000422,"Folding carton, Delta mAb, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
-CTN-51000432,"Folding carton, Delta mAb, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
-CTN-51000511,"Folding carton, Epsilon fusion protein, liquid vial 2 mL",SECONDARY_PACKAGING,pc
-CTN-51000512,"Folding carton, Epsilon fusion protein, liquid vial 5 mL",SECONDARY_PACKAGING,pc
-CTN-51000523,"Folding carton, Epsilon fusion protein, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
-CTN-51000531,"Folding carton, Epsilon fusion protein, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
-CTN-51000611,"Folding carton, Zeta peptide, liquid vial 2 mL",SECONDARY_PACKAGING,pc
-CTN-51000621,"Folding carton, Zeta peptide, lyophilised vial 2 mL",SECONDARY_PACKAGING,pc
-CTN-51000631,"Folding carton, Zeta peptide, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
-CTN-51000713,"Folding carton, Eta mAb, liquid vial 10 mL",SECONDARY_PACKAGING,pc
-CTN-51000722,"Folding carton, Eta mAb, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
-CTN-51000723,"Folding carton, Eta mAb, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
-CTN-51000732,"Folding carton, Eta mAb, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
-CTN-51000812,"Folding carton, Theta enzyme, liquid vial 5 mL",SECONDARY_PACKAGING,pc
-CTN-51000822,"Folding carton, Theta enzyme, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
-CTN-51000831,"Folding carton, Theta enzyme, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
-CTN-51000911,"Folding carton, Iota bispecific, liquid vial 2 mL",SECONDARY_PACKAGING,pc
-CTN-51000923,"Folding carton, Iota bispecific, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
-CTN-51000931,"Folding carton, Iota bispecific, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
-CTN-51000932,"Folding carton, Iota bispecific, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
-CTN-51001012,"Folding carton, Kappa mAb, liquid vial 5 mL",SECONDARY_PACKAGING,pc
-CTN-51001021,"Folding carton, Kappa mAb, lyophilised vial 2 mL",SECONDARY_PACKAGING,pc
-CTN-51001031,"Folding carton, Kappa mAb, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000321,"Folding carton, Enzalure, lyophilised vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000331,"Folding carton, Enzalure, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000412,"Folding carton, Durvanto, liquid vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000422,"Folding carton, Durvanto, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000432,"Folding carton, Durvanto, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000511,"Folding carton, Fusarelle, liquid vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000512,"Folding carton, Fusarelle, liquid vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000523,"Folding carton, Fusarelle, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000531,"Folding carton, Fusarelle, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000611,"Folding carton, Peptivo, liquid vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000621,"Folding carton, Peptivo, lyophilised vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000631,"Folding carton, Peptivo, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000713,"Folding carton, Ketrinza, liquid vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000722,"Folding carton, Ketrinza, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000723,"Folding carton, Ketrinza, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000732,"Folding carton, Ketrinza, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000812,"Folding carton, Thyvenza, liquid vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000822,"Folding carton, Thyvenza, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000831,"Folding carton, Thyvenza, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000911,"Folding carton, Bivantra, liquid vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000923,"Folding carton, Bivantra, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000931,"Folding carton, Bivantra, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000932,"Folding carton, Bivantra, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
+CTN-51001012,"Folding carton, Calvorin, liquid vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51001021,"Folding carton, Calvorin, lyophilised vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51001031,"Folding carton, Calvorin, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc

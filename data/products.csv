@@ -1,11 +1,11 @@
-product_id,name,thaw_h,compounding_h,lyo_cycle_h
-P01,Alpha mAb,36,3,72
-P02,Beta peptide,42,3,84
-P03,Gamma enzyme,48,3,96
-P04,Delta mAb,54,4,108
-P05,Epsilon fusion protein,60,3,90
-P06,Zeta peptide,36,2,78
-P07,Eta mAb,48,3,100
-P08,Theta enzyme,60,3,86
-P09,Iota bispecific,42,4,92
-P10,Kappa mAb,54,3,80
+product_id,name,thaw_h,compounding_h,lyo_cycle_h,substance
+P01,Nomirexa,36,3,72,nomirumab (mAb)
+P02,Ovitreza,42,3,84,ovaglutide (peptide)
+P03,Enzalure,48,3,96,enzalase alfa (enzyme)
+P04,Durvanto,54,4,108,durlimab (mAb)
+P05,Fusarelle,60,3,90,fusacept (fusion protein)
+P06,Peptivo,36,2,78,pevatide (peptide)
+P07,Ketrinza,48,3,100,ketrizumab (mAb)
+P08,Thyvenza,60,3,86,thyvase alfa (enzyme)
+P09,Bivantra,42,4,92,bivantamab (bispecific)
+P10,Calvorin,54,3,80,calvokimab (mAb)

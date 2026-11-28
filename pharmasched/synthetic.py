@@ -1,6 +1,6 @@
 """Synthetic but realistic dataset for an aseptic fill-finish site.
 
-10 products in liquid vials (2, 5, 10 mL), lyophilised vials (2, 5, 10 mL) and
+10 products (fictional brands such as Nomirexa, Ovitreza, Ketrinza) in liquid vials (2, 5, 10 mL), lyophilised vials (2, 5, 10 mL) and
 prefilled syringes (1, 2 mL): 35 ERP material numbers, about 32 batches per month,
 4 filling lines (legacy + high-speed for vials, legacy + high-speed for syringes),
 3 thaw units, 2 freeze dryers. Thawing and lyophilisation are the intended
@@ -18,17 +18,17 @@ from pathlib import Path
 from .data import DEFAULT_PARAMS, FORMATS, add_months, month_start
 
 PRODUCTS = [
-    # id, name, thaw_h, compounding_h, lyo_cycle_h
-    ("P01", "Alpha mAb", 36, 3, 72),
-    ("P02", "Beta peptide", 42, 3, 84),
-    ("P03", "Gamma enzyme", 48, 3, 96),
-    ("P04", "Delta mAb", 54, 4, 108),
-    ("P05", "Epsilon fusion protein", 60, 3, 90),
-    ("P06", "Zeta peptide", 36, 2, 78),
-    ("P07", "Eta mAb", 48, 3, 100),
-    ("P08", "Theta enzyme", 60, 3, 86),
-    ("P09", "Iota bispecific", 42, 4, 92),
-    ("P10", "Kappa mAb", 54, 3, 80),
+    # id, brand (fictional), thaw_h, compounding_h, lyo_cycle_h
+    ("P01", "Nomirexa", 36, 3, 72),
+    ("P02", "Ovitreza", 42, 3, 84),
+    ("P03", "Enzalure", 48, 3, 96),
+    ("P04", "Durvanto", 54, 4, 108),
+    ("P05", "Fusarelle", 60, 3, 90),
+    ("P06", "Peptivo", 36, 2, 78),
+    ("P07", "Ketrinza", 48, 3, 100),
+    ("P08", "Thyvenza", 60, 3, 86),
+    ("P09", "Bivantra", 42, 4, 92),
+    ("P10", "Calvorin", 54, 3, 80),
 ]
 CONTAINERS = [
     # container, kind, volume mL, fill speed factor, vial size / stopper size
@@ -38,6 +38,13 @@ CONTAINERS = [
     ("SYR-1ML", "SYRINGE", 1, 1.0, "", ""),
     ("SYR-2ML", "SYRINGE", 2, 0.85, "", ""),
 ]
+# fictional substance names (modality in brackets), shown next to the brand
+SUBSTANCE = {
+    "P01": "nomirumab (mAb)", "P02": "ovaglutide (peptide)", "P03": "enzalase alfa (enzyme)",
+    "P04": "durlimab (mAb)", "P05": "fusacept (fusion protein)", "P06": "pevatide (peptide)",
+    "P07": "ketrizumab (mAb)", "P08": "thyvase alfa (enzyme)", "P09": "bivantamab (bispecific)",
+    "P10": "calvokimab (mAb)",
+}
 FORMAT_LABEL = {"VIAL": "liquid vial", "LYO": "lyophilised vial", "PFS": "prefilled syringe"}
 # presentations per product: (format, fill volume mL)
 PRESENTATIONS = {
@@ -155,7 +162,8 @@ def generate(out_dir: str | Path, start: str = "2026-12", months: int = 24, seed
             w.writerow(header)
             w.writerows(rows)
 
-    write("products.csv", ["product_id", "name", "thaw_h", "compounding_h", "lyo_cycle_h"], PRODUCTS)
+    write("products.csv", ["product_id", "name", "thaw_h", "compounding_h", "lyo_cycle_h", "substance"],
+          [p + (SUBSTANCE[p[0]],) for p in PRODUCTS])
     write("containers.csv", ["container", "kind", "volume_ml", "fill_speed_factor"], [c[:4] for c in CONTAINERS])
 
     mats = []  # material, product, format, batch units, inspection h, description, assembly h, packaging h, container, lyo h, volume
@@ -219,7 +227,7 @@ def _write_materials(write, rng, mats, demand_rows, start, months):
             comps.append((c, desc, kind, uom))
 
     for pid, pname, *_ in PRODUCTS:
-        comp(f"DS-{pid}", f"{pname} drug substance, frozen", "DRUG_SUBSTANCE", "kg")
+        comp(f"DS-{pid}", f"{pname} drug substance, {SUBSTANCE[pid].split(' (')[0]}, frozen", "DRUG_SUBSTANCE", "kg")
         comp(f"LFT-{pid}", f"{pname} patient leaflet", "SECONDARY_PACKAGING", "pc")
     for c, desc, _fmts, _q in EXCIPIENTS:
         comp(c, desc, "EXCIPIENT", "kg")

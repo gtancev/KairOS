@@ -1,31 +1,36 @@
-material,product_id,format,batch_units,inspection_h,description,assembly_h,packaging_h
-51000110,P01,VIAL,20000,10,"Alpha mAb, liquid vial",0,8
-51000120,P01,LYO,12000,8,"Alpha mAb, lyophilised vial",0,6
-51000130,P01,PFS,25000,12,"Alpha mAb, prefilled syringe",10,10
-51000210,P02,VIAL,20000,10,"Beta peptide, liquid vial",0,8
-51000220,P02,LYO,12000,8,"Beta peptide, lyophilised vial",0,6
-51000230,P02,PFS,25000,12,"Beta peptide, prefilled syringe",10,10
-51000310,P03,VIAL,20000,10,"Gamma enzyme, liquid vial",0,8
-51000320,P03,LYO,12000,8,"Gamma enzyme, lyophilised vial",0,6
-51000330,P03,PFS,25000,12,"Gamma enzyme, prefilled syringe",10,10
-51000410,P04,VIAL,20000,10,"Delta mAb, liquid vial",0,8
-51000420,P04,LYO,12000,8,"Delta mAb, lyophilised vial",0,6
-51000430,P04,PFS,25000,12,"Delta mAb, prefilled syringe",10,10
-51000510,P05,VIAL,20000,10,"Epsilon fusion protein, liquid vial",0,8
-51000520,P05,LYO,12000,8,"Epsilon fusion protein, lyophilised vial",0,6
-51000530,P05,PFS,25000,12,"Epsilon fusion protein, prefilled syringe",10,10
-51000610,P06,VIAL,20000,10,"Zeta peptide, liquid vial",0,8
-51000620,P06,LYO,12000,8,"Zeta peptide, lyophilised vial",0,6
-51000630,P06,PFS,25000,12,"Zeta peptide, prefilled syringe",10,10
-51000710,P07,VIAL,20000,10,"Eta mAb, liquid vial",0,8
-51000720,P07,LYO,12000,8,"Eta mAb, lyophilised vial",0,6
-51000730,P07,PFS,25000,12,"Eta mAb, prefilled syringe",10,10
-51000810,P08,VIAL,20000,10,"Theta enzyme, liquid vial",0,8
-51000820,P08,LYO,12000,8,"Theta enzyme, lyophilised vial",0,6
-51000830,P08,PFS,25000,12,"Theta enzyme, prefilled syringe",10,10
-51000910,P09,VIAL,20000,10,"Iota bispecific, liquid vial",0,8
-51000920,P09,LYO,12000,8,"Iota bispecific, lyophilised vial",0,6
-51000930,P09,PFS,25000,12,"Iota bispecific, prefilled syringe",10,10
-51001010,P10,VIAL,20000,10,"Kappa mAb, liquid vial",0,8
-51001020,P10,LYO,12000,8,"Kappa mAb, lyophilised vial",0,6
-51001030,P10,PFS,25000,12,"Kappa mAb, prefilled syringe",10,10
+material,product_id,format,container,batch_units,inspection_h,assembly_h,packaging_h,lyo_cycle_h,description
+51000111,P01,VIAL,VIAL-2ML,30000,15,0,12,,"Alpha mAb, liquid vial 2 mL"
+51000113,P01,VIAL,VIAL-10ML,12000,6,0,5,,"Alpha mAb, liquid vial 10 mL"
+51000122,P01,LYO,VIAL-5ML,12000,9,0,6,72,"Alpha mAb, lyophilised vial 5 mL"
+51000131,P01,PFS,SYR-1ML,25000,12,10,10,,"Alpha mAb, prefilled syringe 1 mL"
+51000212,P02,VIAL,VIAL-5ML,20000,10,0,8,,"Beta peptide, liquid vial 5 mL"
+51000223,P02,LYO,VIAL-10ML,8000,6,0,4,109,"Beta peptide, lyophilised vial 10 mL"
+51000231,P02,PFS,SYR-1ML,25000,12,10,10,,"Beta peptide, prefilled syringe 1 mL"
+51000232,P02,PFS,SYR-2ML,18000,9,8,8,,"Beta peptide, prefilled syringe 2 mL"
+51000313,P03,VIAL,VIAL-10ML,12000,6,0,5,,"Gamma enzyme, liquid vial 10 mL"
+51000321,P03,LYO,VIAL-2ML,18000,13,0,9,77,"Gamma enzyme, lyophilised vial 2 mL"
+51000331,P03,PFS,SYR-1ML,25000,12,10,10,,"Gamma enzyme, prefilled syringe 1 mL"
+51000412,P04,VIAL,VIAL-5ML,20000,10,0,8,,"Delta mAb, liquid vial 5 mL"
+51000422,P04,LYO,VIAL-5ML,12000,9,0,6,108,"Delta mAb, lyophilised vial 5 mL"
+51000432,P04,PFS,SYR-2ML,18000,9,8,8,,"Delta mAb, prefilled syringe 2 mL"
+51000511,P05,VIAL,VIAL-2ML,30000,15,0,12,,"Epsilon fusion protein, liquid vial 2 mL"
+51000512,P05,VIAL,VIAL-5ML,20000,10,0,8,,"Epsilon fusion protein, liquid vial 5 mL"
+51000523,P05,LYO,VIAL-10ML,8000,6,0,4,117,"Epsilon fusion protein, lyophilised vial 10 mL"
+51000531,P05,PFS,SYR-1ML,25000,12,10,10,,"Epsilon fusion protein, prefilled syringe 1 mL"
+51000611,P06,VIAL,VIAL-2ML,30000,15,0,12,,"Zeta peptide, liquid vial 2 mL"
+51000621,P06,LYO,VIAL-2ML,18000,13,0,9,62,"Zeta peptide, lyophilised vial 2 mL"
+51000631,P06,PFS,SYR-1ML,25000,12,10,10,,"Zeta peptide, prefilled syringe 1 mL"
+51000713,P07,VIAL,VIAL-10ML,12000,6,0,5,,"Eta mAb, liquid vial 10 mL"
+51000722,P07,LYO,VIAL-5ML,12000,9,0,6,100,"Eta mAb, lyophilised vial 5 mL"
+51000723,P07,LYO,VIAL-10ML,8000,6,0,4,130,"Eta mAb, lyophilised vial 10 mL"
+51000732,P07,PFS,SYR-2ML,18000,9,8,8,,"Eta mAb, prefilled syringe 2 mL"
+51000812,P08,VIAL,VIAL-5ML,20000,10,0,8,,"Theta enzyme, liquid vial 5 mL"
+51000822,P08,LYO,VIAL-5ML,12000,9,0,6,86,"Theta enzyme, lyophilised vial 5 mL"
+51000831,P08,PFS,SYR-1ML,25000,12,10,10,,"Theta enzyme, prefilled syringe 1 mL"
+51000911,P09,VIAL,VIAL-2ML,30000,15,0,12,,"Iota bispecific, liquid vial 2 mL"
+51000923,P09,LYO,VIAL-10ML,8000,6,0,4,120,"Iota bispecific, lyophilised vial 10 mL"
+51000931,P09,PFS,SYR-1ML,25000,12,10,10,,"Iota bispecific, prefilled syringe 1 mL"
+51000932,P09,PFS,SYR-2ML,18000,9,8,8,,"Iota bispecific, prefilled syringe 2 mL"
+51001012,P10,VIAL,VIAL-5ML,20000,10,0,8,,"Kappa mAb, liquid vial 5 mL"
+51001021,P10,LYO,VIAL-2ML,18000,13,0,9,64,"Kappa mAb, lyophilised vial 2 mL"
+51001031,P10,PFS,SYR-1ML,25000,12,10,10,,"Kappa mAb, prefilled syringe 1 mL"

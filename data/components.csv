@@ -23,44 +23,57 @@ EXC-HIS,L-histidine buffer salts,EXCIPIENT,kg
 EXC-PS80,Polysorbate 80,EXCIPIENT,kg
 EXC-SUC,Sucrose,EXCIPIENT,kg
 EXC-NACL,Sodium chloride,EXCIPIENT,kg
-VIAL-6R,"Glass vial 6R, ready-to-use",PRIMARY_PACKAGING,pc
+LBL-VIAL,Vial label stock,SECONDARY_PACKAGING,pc
+LBL-SYR,Syringe label stock,SECONDARY_PACKAGING,pc
+VIAL-2R,"Glass vial 2R, ready-to-use",PRIMARY_PACKAGING,pc
+STOP-13,Stopper 13 mm,PRIMARY_PACKAGING,pc
+CAP-13,Flip-off cap 13 mm,PRIMARY_PACKAGING,pc
+CTN-51000111,"Folding carton, Alpha mAb, liquid vial 2 mL",SECONDARY_PACKAGING,pc
 VIAL-10R,"Glass vial 10R, ready-to-use",PRIMARY_PACKAGING,pc
 STOP-20,Stopper 20 mm,PRIMARY_PACKAGING,pc
-STOP-LYO,Lyo stopper 20 mm,PRIMARY_PACKAGING,pc
 CAP-20,Flip-off cap 20 mm,PRIMARY_PACKAGING,pc
+CTN-51000113,"Folding carton, Alpha mAb, liquid vial 10 mL",SECONDARY_PACKAGING,pc
+VIAL-6R,"Glass vial 6R, ready-to-use",PRIMARY_PACKAGING,pc
+LSTOP-20,Lyo stopper 20 mm,PRIMARY_PACKAGING,pc
+CTN-51000122,"Folding carton, Alpha mAb, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
 SYR-1ML,"Syringe 1 mL, nested, staked needle",PRIMARY_PACKAGING,pc
 PLG-1ML,Plunger stopper 1 mL,PRIMARY_PACKAGING,pc
 ROD-1ML,Plunger rod 1 mL,DEVICE,pc
 NSD-1ML,Needle safety device 1 mL,DEVICE,pc
-LBL-VIAL,Vial label stock,SECONDARY_PACKAGING,pc
-LBL-SYR,Syringe label stock,SECONDARY_PACKAGING,pc
-CTN-51000110,"Folding carton, Alpha mAb, liquid vial",SECONDARY_PACKAGING,pc
-CTN-51000120,"Folding carton, Alpha mAb, lyophilised vial",SECONDARY_PACKAGING,pc
-CTN-51000130,"Folding carton, Alpha mAb, prefilled syringe",SECONDARY_PACKAGING,pc
-CTN-51000210,"Folding carton, Beta peptide, liquid vial",SECONDARY_PACKAGING,pc
-CTN-51000220,"Folding carton, Beta peptide, lyophilised vial",SECONDARY_PACKAGING,pc
-CTN-51000230,"Folding carton, Beta peptide, prefilled syringe",SECONDARY_PACKAGING,pc
-CTN-51000310,"Folding carton, Gamma enzyme, liquid vial",SECONDARY_PACKAGING,pc
-CTN-51000320,"Folding carton, Gamma enzyme, lyophilised vial",SECONDARY_PACKAGING,pc
-CTN-51000330,"Folding carton, Gamma enzyme, prefilled syringe",SECONDARY_PACKAGING,pc
-CTN-51000410,"Folding carton, Delta mAb, liquid vial",SECONDARY_PACKAGING,pc
-CTN-51000420,"Folding carton, Delta mAb, lyophilised vial",SECONDARY_PACKAGING,pc
-CTN-51000430,"Folding carton, Delta mAb, prefilled syringe",SECONDARY_PACKAGING,pc
-CTN-51000510,"Folding carton, Epsilon fusion protein, liquid vial",SECONDARY_PACKAGING,pc
-CTN-51000520,"Folding carton, Epsilon fusion protein, lyophilised vial",SECONDARY_PACKAGING,pc
-CTN-51000530,"Folding carton, Epsilon fusion protein, prefilled syringe",SECONDARY_PACKAGING,pc
-CTN-51000610,"Folding carton, Zeta peptide, liquid vial",SECONDARY_PACKAGING,pc
-CTN-51000620,"Folding carton, Zeta peptide, lyophilised vial",SECONDARY_PACKAGING,pc
-CTN-51000630,"Folding carton, Zeta peptide, prefilled syringe",SECONDARY_PACKAGING,pc
-CTN-51000710,"Folding carton, Eta mAb, liquid vial",SECONDARY_PACKAGING,pc
-CTN-51000720,"Folding carton, Eta mAb, lyophilised vial",SECONDARY_PACKAGING,pc
-CTN-51000730,"Folding carton, Eta mAb, prefilled syringe",SECONDARY_PACKAGING,pc
-CTN-51000810,"Folding carton, Theta enzyme, liquid vial",SECONDARY_PACKAGING,pc
-CTN-51000820,"Folding carton, Theta enzyme, lyophilised vial",SECONDARY_PACKAGING,pc
-CTN-51000830,"Folding carton, Theta enzyme, prefilled syringe",SECONDARY_PACKAGING,pc
-CTN-51000910,"Folding carton, Iota bispecific, liquid vial",SECONDARY_PACKAGING,pc
-CTN-51000920,"Folding carton, Iota bispecific, lyophilised vial",SECONDARY_PACKAGING,pc
-CTN-51000930,"Folding carton, Iota bispecific, prefilled syringe",SECONDARY_PACKAGING,pc
-CTN-51001010,"Folding carton, Kappa mAb, liquid vial",SECONDARY_PACKAGING,pc
-CTN-51001020,"Folding carton, Kappa mAb, lyophilised vial",SECONDARY_PACKAGING,pc
-CTN-51001030,"Folding carton, Kappa mAb, prefilled syringe",SECONDARY_PACKAGING,pc
+CTN-51000131,"Folding carton, Alpha mAb, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000212,"Folding carton, Beta peptide, liquid vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000223,"Folding carton, Beta peptide, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000231,"Folding carton, Beta peptide, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+SYR-2ML,"Syringe 2 mL, nested, staked needle",PRIMARY_PACKAGING,pc
+PLG-2ML,Plunger stopper 2 mL,PRIMARY_PACKAGING,pc
+ROD-2ML,Plunger rod 2 mL,DEVICE,pc
+NSD-2ML,Needle safety device 2 mL,DEVICE,pc
+CTN-51000232,"Folding carton, Beta peptide, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000313,"Folding carton, Gamma enzyme, liquid vial 10 mL",SECONDARY_PACKAGING,pc
+LSTOP-13,Lyo stopper 13 mm,PRIMARY_PACKAGING,pc
+CTN-51000321,"Folding carton, Gamma enzyme, lyophilised vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000331,"Folding carton, Gamma enzyme, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000412,"Folding carton, Delta mAb, liquid vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000422,"Folding carton, Delta mAb, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000432,"Folding carton, Delta mAb, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000511,"Folding carton, Epsilon fusion protein, liquid vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000512,"Folding carton, Epsilon fusion protein, liquid vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000523,"Folding carton, Epsilon fusion protein, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000531,"Folding carton, Epsilon fusion protein, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000611,"Folding carton, Zeta peptide, liquid vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000621,"Folding carton, Zeta peptide, lyophilised vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000631,"Folding carton, Zeta peptide, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000713,"Folding carton, Eta mAb, liquid vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000722,"Folding carton, Eta mAb, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000723,"Folding carton, Eta mAb, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000732,"Folding carton, Eta mAb, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000812,"Folding carton, Theta enzyme, liquid vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000822,"Folding carton, Theta enzyme, lyophilised vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51000831,"Folding carton, Theta enzyme, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000911,"Folding carton, Iota bispecific, liquid vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51000923,"Folding carton, Iota bispecific, lyophilised vial 10 mL",SECONDARY_PACKAGING,pc
+CTN-51000931,"Folding carton, Iota bispecific, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc
+CTN-51000932,"Folding carton, Iota bispecific, prefilled syringe 2 mL",SECONDARY_PACKAGING,pc
+CTN-51001012,"Folding carton, Kappa mAb, liquid vial 5 mL",SECONDARY_PACKAGING,pc
+CTN-51001021,"Folding carton, Kappa mAb, lyophilised vial 2 mL",SECONDARY_PACKAGING,pc
+CTN-51001031,"Folding carton, Kappa mAb, prefilled syringe 1 mL",SECONDARY_PACKAGING,pc

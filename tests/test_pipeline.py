@@ -8,7 +8,8 @@ from pharmasched.validate import validate
 def test_end_to_end(tmp_path):
     generate(tmp_path, "2027-02", 6)
     ds = load_dataset(tmp_path)
-    assert len(ds.materials) == 30
+    assert len(ds.materials) == 35
+    assert {m.container for m in ds.materials.values()} == {"VIAL-2ML", "VIAL-5ML", "VIAL-10ML", "SYR-1ML", "SYR-2ML"}
     tr = solve_tactical(ds, time_limit_s=30)
     util = tr.utilization
     for r in util.itertuples():
@@ -60,3 +61,29 @@ def test_materials_pins_and_new_steps(tmp_path):
     assert validate(ds, r2) == []
     assert b2["1000002"]["line_id"] == "L1" and r2.to_datetime(b2["1000002"]["fill_s"]) == want
     assert r2.to_datetime(b2["1000001"]["fill_s"]) >= orders[0].not_before
+
+
+def test_container_changeovers(tmp_path):
+    from pharmasched.operational import Order
+
+    generate(tmp_path, "2027-02", 3)
+    ds = load_dataset(tmp_path)
+    by_c = {}
+    for m in ds.materials.values():
+        if m.fmt == "VIAL":
+            by_c.setdefault(m.container, m)
+    small, large = by_c["VIAL-2ML"], by_c["VIAL-10ML"]
+    # larger lyophilised fills dry longer
+    lyo = sorted((m for m in ds.materials.values() if m.fmt == "LYO" and m.product_id == "P07"), key=lambda m: m.container)
+    assert lyo[0].lyo_cycle_h > lyo[1].lyo_cycle_h  # VIAL-10ML sorts before VIAL-5ML
+    # three batches pinned to one line, alternating sizes: at least one changeover on the line and on inspection
+    orders = [Order("1", small.material, "L2", pin_line="L2"), Order("2", large.material, "L2", pin_line="L2"),
+              Order("3", small.material, "L2", pin_line="L2")]
+    r = solve_operational(ds, "2027-02", orders, time_limit_s=10, workers=4)
+    assert validate(ds, r) == []
+    cos = [e for e in r.line_events if e["kind"] == "changeover"]
+    assert any(e["line_id"] == "L2" for e in cos) and any(e["line_id"] == "VIV1" for e in cos)
+    seq = sorted(r.batches, key=lambda b: b["fill_s"])
+    for a, b in zip(seq, seq[1:]):
+        if a["container"] != b["container"]:
+            assert b["fill_s"] >= a["fill_e"] + ds.lines["L2"].clean_h + ds.params["fill_changeover_h"]

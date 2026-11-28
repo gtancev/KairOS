@@ -119,7 +119,7 @@ def _gantt(ds: Dataset, res: OperationalResult) -> str:
         add(b["vessel_unit"], b["comp_s"], b["comp_e"], c, f"{base} | compounding", b["product_id"])
         add(b["vessel_unit"], b["comp_e"], b["vessel_e"], c + "66", f"{base} | vessel held for fill + CIP/SIP")
         if "lyo_s" in b:
-            e = b["lyo_s"] + ds.products[b["product_id"]].lyo_cycle_h
+            e = b["lyo_e"]
             add(b["lyo_unit"], b["lyo_s"], e, c, f"{base} | lyophilisation", b["product_id"])
             add(b["lyo_unit"], e, e + P["lyo_turnaround_h"], "#9a9aa0", f"{b['lyo_unit']} turnaround")
         add(b["insp_unit"], b["insp_s"], b["insp_e"], c, f"{base} | visual inspection", b["product_id"])
@@ -134,6 +134,8 @@ def _gantt(ds: Dataset, res: OperationalResult) -> str:
                 f'{b["batch_id"]} | {b["material"]} {ds.materials[b["material"]].description} | filling', b["product_id"])
         elif e["kind"] == "clean":
             add(e["line_id"], e["start"], e["end"], "#b5b5b8", "Cleaning + sterilisation")
+        elif e["kind"] == "changeover":
+            add(e["line_id"], e["start"], e["end"], "#c08a1e", f"Changeover {e.get('detail', '')}")
         else:
             add(e["line_id"], e["start"], e["end"], "#55555a", "Extended cleaning (campaign end)")
 
@@ -230,7 +232,8 @@ def render(ds: Dataset, tr: TacticalResult, res: OperationalResult, violations: 
 <h2>Operational schedule: {res.month}</h2>
 {kp(okpis)}
 <div class="legend">{prod_legend}<span><i style="background:#b5b5b8"></i>cleaning + sterilisation</span>
-<span><i style="background:#55555a"></i>extended cleaning (every {ds.params['campaign_size']} batches)</span><span><i style="background:url(#hatch);background:#e1575933"></i>downtime</span></div>
+<span><i style="background:#55555a"></i>extended cleaning (every {ds.params['campaign_size']} batches)</span>
+<span><i style="background:#c08a1e"></i>container changeover</span><span><i style="background:url(#hatch);background:#e1575933"></i>downtime</span></div>
 <p class="note">Hover a bar for details. Vessel rows show compounding (solid) and the time the vessel stays occupied until the fill ends and it is cleaned (light).
 Solver: {res.status}, {res.solve_time_s:.0f}s.</p>
 <div class="scroll">{_gantt(ds, res)}</div>

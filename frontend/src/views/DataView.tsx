@@ -5,7 +5,8 @@ import { monthLabel } from "../util";
 const TABS: [string, string, string][] = [
   ["demand", "Demand", "Demand in units per ERP material and month. The tactical plan converts it into whole batches."],
   ["inventory", "Stock", "On-hand stock and safety stock per material, in units."],
-  ["materials", "Materials", "ERP material numbers: product, format (VIAL, LYO, PFS), batch size in units, visual inspection, assembly (0 = none) and packaging hours."],
+  ["materials", "Materials", "ERP material numbers: product, format (VIAL, LYO, PFS), container (vial / syringe size), batch size in units, visual inspection, assembly (0 = none) and packaging hours, freeze-drying cycle hours (LYO only; larger fill volumes dry longer)."],
+  ["containers", "Containers", "Vial and syringe sizes. The fill speed factor scales the line's fill rate. A change of container between consecutive batches costs a changeover on the filling line and on visual inspection (hours under Rules)."],
   ["bom", "Bill of materials", "Components per batch of each material and the step that consumes them: THAW (drug substance), DISPENSING (excipients), FILLING (primary packaging), ASSEMBLY (devices), PACKAGING (cartons, leaflets, labels)."],
   ["components", "Components", "Raw and packaging materials: kind and unit of measure."],
   ["lots", "Component lots", "Lots with quantity and QC release date. A date before the planning start means released; a later date is the expected release. Process orders reserve lots first-in-first-out by release date."],
@@ -340,6 +341,8 @@ const PARAM_HELP: Record<string, string> = {
   max_dispense_to_compound_h: "Max. hold: dispensing → compounding (h)",
   max_compound_to_fill_end_h: "Max. bulk hold: compounding end → fill end (h)",
   max_fill_to_lyo_h: "Max. hold: fill end → freeze dryer (h)",
+  fill_changeover_h: "Changeover on a filling line when the container changes (h)",
+  inspection_changeover_h: "Changeover on visual inspection when the container changes (h)",
   campaign_size: "Batches per campaign before extended cleaning",
   pre_thaw_h: "Thawing may start this many hours before the month",
   qa_release_days: "QC testing + QA review after packaging (days)",

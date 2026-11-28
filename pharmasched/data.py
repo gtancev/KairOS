@@ -30,6 +30,9 @@ DEFAULT_PARAMS: dict = {
     "max_dispense_to_compound_h": 12,
     "max_compound_to_fill_end_h": 36,  # bulk hold time (aseptic)
     "max_fill_to_lyo_h": 2,
+    # changeover when the container (vial / syringe size) changes between consecutive batches
+    "fill_changeover_h": 6,
+    "inspection_changeover_h": 6,
     "campaign_size": 5,  # extended cleaning after every N batches on a line
     "pre_thaw_h": 72,  # thawing for the first batches may start before the month
     # "strict": a step may only start once its components are QC released;
@@ -73,6 +76,9 @@ class Material:
     description: str
     assembly_h: int = 0  # 0: no assembly step (only prefilled syringes are assembled)
     packaging_h: int = 0
+    container: str = ""  # e.g. VIAL-2ML, SYR-1ML; a change of container needs a changeover
+    fill_speed: float = 1.0  # fill-rate factor of the container (smaller vials fill faster)
+    lyo_cycle_h: int = 0  # freeze-drying cycle of this material (depends on fill volume)
 
     @property
     def line_type(self) -> str:
@@ -89,6 +95,14 @@ class Material:
     @property
     def packaging_pool(self) -> str:
         return PACKAGING_POOL_OF_LINE_TYPE[self.line_type]
+
+
+@dataclass(frozen=True)
+class Container:
+    container: str
+    kind: str  # VIAL or SYRINGE
+    volume_ml: float
+    fill_speed_factor: float
 
 
 @dataclass(frozen=True)
@@ -132,7 +146,7 @@ class Line:
         return self.line_type == m.line_type and self.rates.get(m.fmt, 0) > 0
 
     def fill_h(self, m: Material) -> int:
-        return math.ceil(self.setup_h + m.batch_units / self.rates[m.fmt])
+        return math.ceil(self.setup_h + m.batch_units / (self.rates[m.fmt] * m.fill_speed))
 
 
 @dataclass(frozen=True)
@@ -188,6 +202,7 @@ class Dataset:
     components: dict = field(default_factory=dict)  # component -> Component
     bom: dict = field(default_factory=dict)  # material -> [BomItem]
     lots: list = field(default_factory=list)  # [Lot]
+    containers: dict = field(default_factory=dict)  # container -> Container
 
     def units_in(self, pool: str) -> list:
         return sorted(u for u, p in self.units.items() if p == pool)
@@ -226,14 +241,23 @@ def load_dataset(data_dir: str | Path) -> Dataset:
         )
         for r in _rows(d / "products.csv")
     }
-    materials = {
-        r["material"]: Material(
+    containers = {}
+    if (d / "containers.csv").exists():
+        containers = {r["container"]: Container(r["container"], r["kind"], float(r["volume_ml"]),
+                                                float(r["fill_speed_factor"]))
+                      for r in _rows(d / "containers.csv")}
+    materials = {}
+    for r in _rows(d / "materials.csv"):
+        cont = r.get("container") or ""
+        lyo = int(r.get("lyo_cycle_h") or 0)
+        if r["format"] == "LYO" and not lyo and r["product_id"] in products:
+            lyo = products[r["product_id"]].lyo_cycle_h
+        materials[r["material"]] = Material(
             r["material"], r["product_id"], r["format"], int(r["batch_units"]),
             int(r["inspection_h"]), r["description"],
             int(r.get("assembly_h") or 0), int(r.get("packaging_h") or 0),
+            cont, containers[cont].fill_speed_factor if cont in containers else 1.0, lyo,
         )
-        for r in _rows(d / "materials.csv")
-    }
     lines = {}
     for r in _rows(d / "lines.csv"):
         rates = {f: float(r[f"rate_{f}"]) for f in FORMATS if r.get(f"rate_{f}")}
@@ -270,4 +294,5 @@ def load_dataset(data_dir: str | Path) -> Dataset:
     if (d / "lots.csv").exists():
         lots = [Lot(r["component"], r["lot"], float(r["qty"]), datetime.fromisoformat(r["release_date"]))
                 for r in _rows(d / "lots.csv")]
-    return Dataset(products, materials, lines, units, demand, inventory, downtime, params, components, bom, lots)
+    return Dataset(products, materials, lines, units, demand, inventory, downtime, params, components, bom, lots,
+                   containers)

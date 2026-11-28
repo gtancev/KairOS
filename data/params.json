@@ -6,6 +6,8 @@
   "max_dispense_to_compound_h": 12,
   "max_compound_to_fill_end_h": 36,
   "max_fill_to_lyo_h": 2,
+  "fill_changeover_h": 6,
+  "inspection_changeover_h": 6,
   "campaign_size": 5,
   "pre_thaw_h": 72,
   "material_policy": "strict",

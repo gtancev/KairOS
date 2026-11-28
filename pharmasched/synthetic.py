@@ -1,10 +1,10 @@
 """Synthetic but realistic dataset for an aseptic fill-finish site.
 
-10 products x 3 formats (liquid vial, lyophilised vial, prefilled syringe)
-= 30 ERP material numbers, about 33 batches per month, 4 filling lines
-(legacy + high-speed for vials, legacy + high-speed for syringes),
-3 thaw units, 2 freeze dryers. Thawing and lyophilisation are the
-intended bottlenecks.
+10 products in liquid vials (2, 5, 10 mL), lyophilised vials (2, 5, 10 mL) and
+prefilled syringes (1, 2 mL): 35 ERP material numbers, about 32 batches per month,
+4 filling lines (legacy + high-speed for vials, legacy + high-speed for syringes),
+3 thaw units, 2 freeze dryers. Thawing and lyophilisation are the intended
+bottlenecks; a change of container size costs a changeover on lines and inspection.
 """
 from __future__ import annotations
 
@@ -30,11 +30,37 @@ PRODUCTS = [
     ("P09", "Iota bispecific", 42, 8, 92),
     ("P10", "Kappa mAb", 54, 7, 80),
 ]
-FORMAT_SPEC = {  # batch units, visual inspection h, label, assembly h, packaging h
-    "VIAL": (20000, 10, "liquid vial", 0, 8),
-    "LYO": (12000, 8, "lyophilised vial", 0, 6),
-    "PFS": (25000, 12, "prefilled syringe", 10, 10),
+CONTAINERS = [
+    # container, kind, volume mL, fill speed factor, vial size / stopper size
+    ("VIAL-2ML", "VIAL", 2, 1.15, "2R", "13"),
+    ("VIAL-5ML", "VIAL", 5, 1.0, "6R", "20"),
+    ("VIAL-10ML", "VIAL", 10, 0.8, "10R", "20"),
+    ("SYR-1ML", "SYRINGE", 1, 1.0, "", ""),
+    ("SYR-2ML", "SYRINGE", 2, 0.85, "", ""),
+]
+FORMAT_LABEL = {"VIAL": "liquid vial", "LYO": "lyophilised vial", "PFS": "prefilled syringe"}
+# presentations per product: (format, fill volume mL)
+PRESENTATIONS = {
+    "P01": [("VIAL", 2), ("VIAL", 10), ("LYO", 5), ("PFS", 1)],
+    "P02": [("VIAL", 5), ("LYO", 10), ("PFS", 1), ("PFS", 2)],
+    "P03": [("VIAL", 10), ("LYO", 2), ("PFS", 1)],
+    "P04": [("VIAL", 5), ("LYO", 5), ("PFS", 2)],
+    "P05": [("VIAL", 2), ("VIAL", 5), ("LYO", 10), ("PFS", 1)],
+    "P06": [("VIAL", 2), ("LYO", 2), ("PFS", 1)],
+    "P07": [("VIAL", 10), ("LYO", 5), ("LYO", 10), ("PFS", 2)],
+    "P08": [("VIAL", 5), ("LYO", 5), ("PFS", 1)],
+    "P09": [("VIAL", 2), ("LYO", 10), ("PFS", 1), ("PFS", 2)],
+    "P10": [("VIAL", 5), ("LYO", 2), ("PFS", 1)],
 }
+BATCH_UNITS = {("VIAL", 2): 30000, ("VIAL", 5): 20000, ("VIAL", 10): 12000,
+               ("LYO", 2): 18000, ("LYO", 5): 12000, ("LYO", 10): 8000,
+               ("PFS", 1): 25000, ("PFS", 2): 18000}
+LYO_FACTOR = {2: 0.8, 5: 1.0, 10: 1.3}  # drying time vs. a 5 mL fill
+# hours per 1000 units
+INSPECTION_H = {"VIAL": 0.5, "LYO": 0.67, "PFS": 0.48}
+ASSEMBLY_H = {"PFS": 0.4}
+PACKAGING_H = {"VIAL": 0.4, "LYO": 0.5, "PFS": 0.4}
+DS_G_PER_ML = {"VIAL": 0.03, "LYO": 0.02, "PFS": 0.03}  # drug substance concentration
 LINES = [
     # id, name, type, setup_h, clean_h, ext_clean_h, preference_cost, rates
     ("L1", "VFL-1 legacy vial line", "VIAL", 3, 8, 24, 1.0, {"VIAL": 1800, "LYO": 1500}),
@@ -50,34 +76,41 @@ UNITS = [
     ("VIV1", "VI-VIAL"), ("VIS1", "VI-SYRINGE"),
     ("ASM1", "ASSEMBLY"), ("PKV1", "PACK-VIAL"), ("PKS1", "PACK-SYRINGE"),
 ]
-# drug substance per batch (kg) by format
-DS_KG = {"VIAL": 2.0, "LYO": 1.2, "PFS": 2.5}
-SHARED_COMPONENTS = [
-    # component, description, kind, uom, formats, step, qty per batch (None: per unit x factor)
-    ("EXC-HIS", "L-histidine buffer salts", "EXCIPIENT", "kg", "VIAL LYO PFS", "DISPENSING", 0.8),
-    ("EXC-PS80", "Polysorbate 80", "EXCIPIENT", "kg", "VIAL LYO PFS", "DISPENSING", 0.02),
-    ("EXC-SUC", "Sucrose", "EXCIPIENT", "kg", "LYO", "DISPENSING", 4.0),
-    ("EXC-NACL", "Sodium chloride", "EXCIPIENT", "kg", "VIAL PFS", "DISPENSING", 1.5),
-    ("VIAL-6R", "Glass vial 6R, ready-to-use", "PRIMARY_PACKAGING", "pc", "VIAL", "FILLING", 1.03),
-    ("VIAL-10R", "Glass vial 10R, ready-to-use", "PRIMARY_PACKAGING", "pc", "LYO", "FILLING", 1.03),
-    ("STOP-20", "Stopper 20 mm", "PRIMARY_PACKAGING", "pc", "VIAL", "FILLING", 1.03),
-    ("STOP-LYO", "Lyo stopper 20 mm", "PRIMARY_PACKAGING", "pc", "LYO", "FILLING", 1.03),
-    ("CAP-20", "Flip-off cap 20 mm", "PRIMARY_PACKAGING", "pc", "VIAL LYO", "FILLING", 1.03),
-    ("SYR-1ML", "Syringe 1 mL, nested, staked needle", "PRIMARY_PACKAGING", "pc", "PFS", "FILLING", 1.03),
-    ("PLG-1ML", "Plunger stopper 1 mL", "PRIMARY_PACKAGING", "pc", "PFS", "FILLING", 1.03),
-    ("ROD-1ML", "Plunger rod 1 mL", "DEVICE", "pc", "PFS", "ASSEMBLY", 1.01),
-    ("NSD-1ML", "Needle safety device 1 mL", "DEVICE", "pc", "PFS", "ASSEMBLY", 1.01),
-    ("LBL-VIAL", "Vial label stock", "SECONDARY_PACKAGING", "pc", "VIAL LYO", "PACKAGING", 1.02),
-    ("LBL-SYR", "Syringe label stock", "SECONDARY_PACKAGING", "pc", "PFS", "PACKAGING", 1.02),
+# excipients in kg per litre of bulk
+EXCIPIENTS = [
+    ("EXC-HIS", "L-histidine buffer salts", ("VIAL", "LYO", "PFS"), 0.013),
+    ("EXC-PS80", "Polysorbate 80", ("VIAL", "LYO", "PFS"), 0.0003),
+    ("EXC-SUC", "Sucrose", ("LYO",), 0.067),
+    ("EXC-NACL", "Sodium chloride", ("VIAL", "PFS"), 0.025),
 ]
 # deliberately tight supply in the first month, so the schedule shows material waits:
 # component -> day of the first month on which its next lot is released
-LATE_LOTS = {"DS-P04": 15, "ROD-1ML": 10, "CTN-51000730": 18}
+LATE_LOTS = {"DS-P04": 15, "ROD-1ML": 10, "CTN-51000732": 18}
 TARGET_BATCHES_PER_MONTH = {"VIAL": 10.0, "LYO": 10.0, "PFS": 10.0}
 
 
-def material_number(p_idx: int, f_idx: int) -> str:
-    return f"5100{p_idx:02d}{f_idx + 1}0"
+def container_of(fmt: str, vol: float) -> str:
+    return f"SYR-{vol:g}ML" if fmt == "PFS" else f"VIAL-{vol:g}ML"
+
+
+def material_number(p_idx: int, fmt: str, vol: float) -> str:
+    size_idx = {2: 1, 5: 2, 10: 3}[vol] if fmt != "PFS" else {1: 1, 2: 2}[vol]
+    return f"5100{p_idx:02d}{FORMATS.index(fmt) + 1}{size_idx}"
+
+
+def primary_packaging(fmt: str, vol: float):
+    """(component, description, kind, step) used per unit for this presentation."""
+    if fmt == "PFS":
+        v = f"{vol:g}"
+        return [(f"SYR-{v}ML", f"Syringe {v} mL, nested, staked needle", "PRIMARY_PACKAGING", "FILLING"),
+                (f"PLG-{v}ML", f"Plunger stopper {v} mL", "PRIMARY_PACKAGING", "FILLING"),
+                (f"ROD-{v}ML", f"Plunger rod {v} mL", "DEVICE", "ASSEMBLY"),
+                (f"NSD-{v}ML", f"Needle safety device {v} mL", "DEVICE", "ASSEMBLY")]
+    _c, _k, _v, _f, glass, stop = next(c for c in CONTAINERS if c[0] == container_of(fmt, vol))
+    stopper = (f"LSTOP-{stop}", f"Lyo stopper {stop} mm") if fmt == "LYO" else (f"STOP-{stop}", f"Stopper {stop} mm")
+    return [(f"VIAL-{glass}", f"Glass vial {glass}, ready-to-use", "PRIMARY_PACKAGING", "FILLING"),
+            (stopper[0], stopper[1], "PRIMARY_PACKAGING", "FILLING"),
+            (f"CAP-{stop}", f"Flip-off cap {stop} mm", "PRIMARY_PACKAGING", "FILLING")]
 
 
 def _first_monday(year: int, month: int) -> date:
@@ -119,14 +152,20 @@ def generate(out_dir: str | Path, start: str = "2026-12", months: int = 24, seed
             w.writerows(rows)
 
     write("products.csv", ["product_id", "name", "thaw_h", "compounding_h", "lyo_cycle_h"], PRODUCTS)
+    write("containers.csv", ["container", "kind", "volume_ml", "fill_speed_factor"], [c[:4] for c in CONTAINERS])
 
-    mats = []
-    for pi, (pid, pname, *_rest) in enumerate(PRODUCTS, start=1):
-        for fi, fmt in enumerate(FORMATS):
-            units, insp, label, asm, pack = FORMAT_SPEC[fmt]
-            mats.append((material_number(pi, fi), pid, fmt, units, insp, f"{pname}, {label}", asm, pack))
-    write("materials.csv", ["material", "product_id", "format", "batch_units", "inspection_h", "description",
-                            "assembly_h", "packaging_h"], mats)
+    mats = []  # material, product, format, batch units, inspection h, description, assembly h, packaging h, container, lyo h, volume
+    for pi, (pid, pname, _thaw, _comp, lyo_base) in enumerate(PRODUCTS, start=1):
+        for fmt, vol in PRESENTATIONS[pid]:
+            units = BATCH_UNITS[fmt, vol]
+            k = units / 1000
+            mats.append((material_number(pi, fmt, vol), pid, fmt, units, math.ceil(INSPECTION_H[fmt] * k),
+                         f"{pname}, {FORMAT_LABEL[fmt]} {vol:g} mL", math.ceil(ASSEMBLY_H.get(fmt, 0) * k),
+                         math.ceil(PACKAGING_H[fmt] * k), container_of(fmt, vol),
+                         round(lyo_base * LYO_FACTOR[vol]) if fmt == "LYO" else "", vol))
+    write("materials.csv", ["material", "product_id", "format", "container", "batch_units", "inspection_h",
+                            "assembly_h", "packaging_h", "lyo_cycle_h", "description"],
+          [(m[0], m[1], m[2], m[8], m[3], m[4], m[6], m[7], m[9], m[5]) for m in mats])
 
     write(
         "lines.csv",
@@ -168,18 +207,31 @@ def generate(out_dir: str | Path, start: str = "2026-12", months: int = 24, seed
 
 def _write_materials(write, rng, mats, demand_rows, start, months):
     """Components, bill of materials and component lots with QC release dates."""
-    comps, bom = [], []
+    comps, bom, seen = [], [], set()
+
+    def comp(c, desc, kind, uom):
+        if c not in seen:
+            seen.add(c)
+            comps.append((c, desc, kind, uom))
+
     for pid, pname, *_ in PRODUCTS:
-        comps.append((f"DS-{pid}", f"{pname} drug substance, frozen", "DRUG_SUBSTANCE", "kg"))
-        comps.append((f"LFT-{pid}", f"{pname} patient leaflet", "SECONDARY_PACKAGING", "pc"))
-    for c, desc, kind, uom, *_ in SHARED_COMPONENTS:
-        comps.append((c, desc, kind, uom))
-    for mat, pid, fmt, units, _insp, desc, *_ in mats:
-        comps.append((f"CTN-{mat}", f"Folding carton, {desc}", "SECONDARY_PACKAGING", "pc"))
-        bom.append((mat, f"DS-{pid}", DS_KG[fmt], "THAW"))
-        for c, _d, _k, _u, fmts, step, q in SHARED_COMPONENTS:
-            if fmt in fmts.split():
-                bom.append((mat, c, round(q * units) if q > 0.9 and q < 1.1 else q, step))
+        comp(f"DS-{pid}", f"{pname} drug substance, frozen", "DRUG_SUBSTANCE", "kg")
+        comp(f"LFT-{pid}", f"{pname} patient leaflet", "SECONDARY_PACKAGING", "pc")
+    for c, desc, _fmts, _q in EXCIPIENTS:
+        comp(c, desc, "EXCIPIENT", "kg")
+    comp("LBL-VIAL", "Vial label stock", "SECONDARY_PACKAGING", "pc")
+    comp("LBL-SYR", "Syringe label stock", "SECONDARY_PACKAGING", "pc")
+    for mat, pid, fmt, units, _insp, desc, _asm, _pack, _cont, _lyo, vol in mats:
+        litres = units * vol / 1000
+        bom.append((mat, f"DS-{pid}", round(litres * DS_G_PER_ML[fmt], 2), "THAW"))
+        for c, _d, fmts, q in EXCIPIENTS:
+            if fmt in fmts:
+                bom.append((mat, c, round(litres * q, 3), "DISPENSING"))
+        for c, d, kind, step in primary_packaging(fmt, vol):
+            comp(c, d, kind, "pc")
+            bom.append((mat, c, round(units * (1.01 if step == "ASSEMBLY" else 1.03)), step))
+        comp(f"CTN-{mat}", f"Folding carton, {desc}", "SECONDARY_PACKAGING", "pc")
+        bom.append((mat, "LBL-SYR" if fmt == "PFS" else "LBL-VIAL", round(units * 1.02), "PACKAGING"))
         bom.append((mat, f"CTN-{mat}", units, "PACKAGING"))
         bom.append((mat, f"LFT-{pid}", units, "PACKAGING"))
     write("components.csv", ["component", "description", "kind", "uom"], comps)
@@ -201,7 +253,7 @@ def _write_materials(write, rng, mats, demand_rows, start, months):
             continue
         every = 1 if comp.startswith("DS-") else 2  # DS monthly, everything else every 2 months
         late_day = LATE_LOTS.get(comp)
-        init = monthly * (0.15 if late_day else every + 0.3)
+        init = monthly * (0.15 if late_day else every + 0.6)
         lots.append((comp, f"{seq:07d}", _round(init), (t0 - timedelta(days=rng.randint(5, 60))).isoformat()))
         seq += 1
         for k in range(0, months + 1, every):

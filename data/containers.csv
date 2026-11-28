@@ -1,0 +1,6 @@
+container,kind,volume_ml,fill_speed_factor
+VIAL-2ML,VIAL,2,1.15
+VIAL-5ML,VIAL,5,1.0
+VIAL-10ML,VIAL,10,0.8
+SYR-1ML,SYRINGE,1,1.0
+SYR-2ML,SYRINGE,2,0.85

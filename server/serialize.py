@@ -61,7 +61,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
     batches = []
     for b in res.batches:
         mat = ds.materials[b["material"]]
-        r = {k: b[k] for k in ("order_no", "batch_id", "material", "product_id", "format", "planned_line", "line_id")}
+        r = {k: b[k] for k in ("order_no", "batch_id", "material", "product_id", "format", "container", "planned_line", "line_id")}
         r["description"] = mat.description
         steps = [("thaw", b["thaw_unit"], b["thaw_s"], b["thaw_e"]),
                  ("dispensing", b["disp_unit"], b["disp_s"], b["disp_e"]),
@@ -151,4 +151,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         "pins_missed": [{**p, "wanted": iso(p["wanted_h"]), "got": iso(p["got_h"])} for p in res.pins_missed],
         "products": {p.product_id: p.name for p in ds.products.values()},
         "lines": {l.line_id: {"name": l.name, "line_type": l.line_type} for l in ds.lines.values()},
+        "changeovers": sum(1 for e in res.line_events if e["kind"] == "changeover"),
+        "changeover_h": {"filling": ds.params.get("fill_changeover_h", 0),
+                         "inspection": ds.params.get("inspection_changeover_h", 0)},
     }

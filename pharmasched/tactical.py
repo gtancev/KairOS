@@ -1,7 +1,8 @@
 """Tactical plan: rolling 24-month capacitated lot-sizing (MILP).
 
 Decides how many whole batches of each material are produced on which line in
-which month. Capacity is checked in hours per month for every resource pool:
+which month. Each container size a line or inspection machine runs in a month
+beyond the first costs a changeover, which nudges the plan to group sizes. Capacity is checked in hours per month for every resource pool:
 filling lines (incl. cleaning and a pro-rated extended cleaning), thaw units,
 dispensing, compounding vessels, freeze dryers and visual inspection.
 
@@ -54,7 +55,7 @@ def resource_loads(ds: Dataset, mat, line) -> dict:
         mat.inspection_pool: mat.inspection_h,
     }
     if mat.is_lyo:
-        loads["LYO"] = prod.lyo_cycle_h + P["lyo_turnaround_h"]
+        loads["LYO"] = mat.lyo_cycle_h + P["lyo_turnaround_h"]
     if mat.assembly_h:
         loads["ASSEMBLY"] = mat.assembly_h
     if mat.packaging_h:
@@ -113,6 +114,39 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
     for (mat, lid, t), var in x.items():
         for res, h in resource_loads(ds, ds.materials[mat], ds.lines[lid]).items():
             load_expr.setdefault((res, t), []).append(h * var)
+
+    # Changeovers: every container size a line (or an inspection pool) handles in a month
+    # beyond the first costs at least one changeover. y = "container c runs on r in t".
+    extra = {}  # (res, t) -> [(hours, var)] for reporting
+
+    def changeover_rows(res, t, by_container: dict, hours: float):
+        if hours <= 0 or len(by_container) < 2:
+            return
+        ys = []
+        for c, xs in by_container.items():
+            y = solver.BoolVar(f"y_{res}_{t}_{c}")
+            for v in xs:
+                solver.Add(v <= 40 * y)
+            ys.append(y)
+        z = solver.NumVar(0, inf, f"co_{res}_{t}")  # number of changeovers
+        solver.Add(z >= sum(ys) - 1)
+        obj.SetCoefficient(z, 0.5)  # mild preference for fewer container sizes per line and month
+        load_expr.setdefault((res, t), []).append(hours * z)
+        extra.setdefault((res, t), []).append((hours, z))
+
+    for t in months:
+        for l in lines:
+            by_c = {}
+            for (mat, lid, tt), var in x.items():
+                if lid == l.line_id and tt == t:
+                    by_c.setdefault(ds.materials[mat].container, []).append(var)
+            changeover_rows(l.line_id, t, by_c, P.get("fill_changeover_h", 0))
+        for pool in ("VI-VIAL", "VI-SYRINGE"):
+            by_c = {}
+            for (mat, lid, tt), var in x.items():
+                if tt == t and ds.materials[mat].inspection_pool == pool:
+                    by_c.setdefault(ds.materials[mat].container, []).append(var)
+            changeover_rows(pool, t, by_c, P.get("inspection_changeover_h", 0))
     avail = {}
     for (res, t), terms in load_expr.items():
         avail[res, t] = available(ds, res, t)
@@ -138,6 +172,7 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
         for (mat, lid, tt), var in x.items():
             if tt == t:
                 load += resource_loads(ds, ds.materials[mat], ds.lines[lid]).get(res, 0) * round(var.solution_value())
+        load += sum(h * v.solution_value() for h, v in extra.get((res, t), []))
         raw_avail = avail[res, t] / (ds.params["tactical_efficiency"]["LINE" if res in ds.lines else res])
         util.append({"resource": res, "month": t, "load_h": round(load, 1),
                      "avail_h": round(raw_avail, 1),

@@ -83,7 +83,15 @@ Constraints in the operational model:
 - **Vessel occupancy:** a compounding vessel is held from compounding start until the fill ends and it is CIP/SIP'd.
 - **Filling lines:** a line fills either vials (liquid and lyo) or syringes. Batches are sequenced in positions.
   Every batch is followed by **cleaning + sterilisation**, and every 5th batch by an **extended cleaning**.
-- **Freeze dryers:** one batch per cycle (72–108 h depending on product) plus an 8 h turnaround.
+- **Containers:** each material has a container: vials of 2, 5 or 10 mL, syringes of 1 or 2 mL. The container sets
+  batch size, fill speed, inspection/packaging time and, for lyophilised vials, the drying time (larger fill volume,
+  longer cycle: about 0.8× for 2 mL, 1.3× for 10 mL compared with 5 mL).
+- **Changeovers:** a change of container between consecutive batches costs 6 h on the filling line and 6 h on the
+  visual inspection machine (`fill_changeover_h`, `inspection_changeover_h`). Lines are sequenced by position,
+  inspection machines by a circuit constraint; a small objective weight avoids needless size switches.
+  The 24-month plan reserves one changeover for every extra container size a line or inspection pool runs in a month,
+  which pushes it to group sizes.
+- **Freeze dryers:** one batch per cycle (62–130 h depending on product and fill volume) plus an 8 h turnaround.
 - **Assembly** (prefilled syringes: plunger rod, needle safety device) and **packaging** (all formats) follow inspection.
 - **Materials:** each process order explodes its bill of materials and **reserves component lots** first-in-first-out by
   QC release date. Batches the tactical plan puts in earlier months draw first, so a month sees the stock that will
@@ -99,14 +107,15 @@ pro-rated (1/5 per batch), and an efficiency factor per pool keeps headroom (90 
 
 ## Synthetic dataset (`data/`)
 
-- 10 products x 3 formats (liquid vial, lyophilised vial, prefilled syringe) = **30 ERP material numbers**
+- 10 products in liquid vials (2/5/10 mL), lyophilised vials (2/5/10 mL) and prefilled syringes (1/2 mL):
+  **35 ERP material numbers**
 - About **32 batches per month**, with seasonality (autumn peak), 3 %/yr growth and noise
 - **4 filling lines:** VFL-1 legacy vial (1,800 vials/h), VFL-2 high-speed vial (4,000/h),
   SFL-1 legacy syringe (2,400/h), SFL-2 high-speed syringe (6,000/h)
 - 3 thaw units (36–60 h thaw), 1 dispensing booth, 3 compounding vessels, 2 freeze dryers,
   1 vial and 1 syringe inspection machine, 1 syringe assembly line, 1 vial and 1 syringe packaging line
-- 65 components (drug substances, excipients, vials/stoppers/caps, syringes/plungers, plunger rods and safety
-  devices, cartons, leaflets, labels), a bill of materials per material, and about 1,000 lots with release dates.
+- 78 components (drug substances, excipients, vials/stoppers/caps per size, syringes/plungers/rods/safety devices
+  per size, cartons, leaflets, labels), a bill of materials per material, and about 1,100 lots with release dates.
   Three lots are deliberately released mid-December (drug substance of P04, plunger rods, a new carton artwork), so
   the first month shows orders waiting for materials.
 - Downtime: year-end and 2-week summer site shutdowns, annual maintenance per line and freeze dryer
@@ -118,7 +127,8 @@ All master data is plain CSV, so an ERP extract can replace it:
 | File | Content |
 |---|---|
 | `products.csv` | thaw, compounding and lyo cycle hours per product |
-| `materials.csv` | ERP material number, product, format, batch size, inspection, assembly and packaging hours |
+| `containers.csv` | vial and syringe sizes, fill speed factor |
+| `materials.csv` | ERP material number, product, format, container, batch size, inspection, assembly and packaging hours, freeze-drying cycle |
 | `components.csv` | raw and packaging materials: kind, unit of measure |
 | `bom.csv` | components per batch of each material and the consuming step |
 | `lots.csv` | component lots: quantity and QC release date |
@@ -179,7 +189,8 @@ which then improves it. 15–30 s is usually enough.
 ## Modelling assumptions (to revisit)
 
 - The extended-cleaning counter is per line and independent of product; product changes are covered by the per-batch clean.
-- Each line starts the month right after an extended cleaning (counter = 0).
+- Each line starts the month right after an extended cleaning (counter = 0) and set up for its first container.
+- An inspection changeover is placed in the gap before the next batch; it is not checked against downtime.
 - Thawing for the first batches may begin up to 72 h before the month starts.
 - Operations run 24/7; operator shifts and gowning capacity are not modelled yet.
 - The tactical model counts each batch in its fill month; lead times across month boundaries are ignored.

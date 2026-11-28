@@ -53,7 +53,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
           style: `background-color:${bg};border-color:${light ? "transparent" : color}`,
           editable: fill ? { updateTime: true, updateGroup: true, remove: false } : false,
           title: esc(
-            `Process order ${b.order_no} · ${b.material}\n${b.description}\n${s.step} on ${s.resource}\n${fmtTime(s.start)} – ${fmtTime(s.end)}` +
+            `Process order ${b.order_no} · ${b.material}\n${b.description} · ${b.container}\n${s.step} on ${s.resource}\n${fmtTime(s.start)} – ${fmtTime(s.end)}` +
               (waited.has(s.step) ? "\nwaited for material release" : "") +
               (fill ? "\n\nDrag to move · right-click for actions" : "\n\nRight-click for actions"),
           ),
@@ -62,7 +62,12 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
     }
     res.line_events.forEach((e, i) => {
       if (e.kind === "fill") return;
-      const ext = e.kind === "ext_clean";
+      const color = { ext_clean: "#55555a", clean: "#b5b5b8", changeover: "#c08a1e" }[e.kind];
+      const label = {
+        ext_clean: "Extended cleaning (campaign end)",
+        clean: "Cleaning + sterilisation",
+        changeover: `Container changeover ${e.detail ?? ""}`,
+      }[e.kind];
       items.push({
         id: `clean|${i}`,
         group: e.line_id,
@@ -70,8 +75,8 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
         end: e.end,
         content: "",
         editable: false,
-        style: `background-color:${ext ? "#55555a" : "#b5b5b8"};border-color:transparent`,
-        title: `${ext ? "Extended cleaning (campaign end)" : "Cleaning + sterilisation"}\n${fmtTime(e.start)} – ${fmtTime(e.end)}`,
+        style: `background-color:${color};border-color:transparent`,
+        title: `${label}\n${fmtTime(e.start)} – ${fmtTime(e.end)}`,
       });
     });
     let k = 0;

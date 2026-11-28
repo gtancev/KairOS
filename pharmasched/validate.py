@@ -45,8 +45,8 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
         if mat.is_lyo:
             need("lyo_s" in b, "lyo step missing")
             need(0 <= b["lyo_s"] - b["fill_e"] <= P["max_fill_to_lyo_h"], "fill->lyo hold")
-            need(b["insp_s"] >= b["lyo_s"] + prod.lyo_cycle_h, "inspection before lyo end")
-            occupy(b["lyo_unit"], b["lyo_s"], b["lyo_s"] + prod.lyo_cycle_h + P["lyo_turnaround_h"], bid)
+            need(b["insp_s"] >= b["lyo_s"] + mat.lyo_cycle_h, "inspection before lyo end")
+            occupy(b["lyo_unit"], b["lyo_s"], b["lyo_s"] + mat.lyo_cycle_h + P["lyo_turnaround_h"], bid)
         else:
             need(b["insp_s"] >= b["fill_e"], "inspection before fill end")
         occupy(b["insp_unit"], b["insp_s"], b["insp_e"], bid)
@@ -84,9 +84,23 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
     for lid in ds.lines:
         seq = sorted((b for b in res.batches if b["line_id"] == lid), key=lambda b: b["fill_s"])
         line = ds.lines[lid]
+        co = P.get("fill_changeover_h", 0)
         for k, b in enumerate(seq):
             after = line.clean_h + (line.ext_clean_h if (k + 1) % camp == 0 else 0)
-            occupy(lid, b["fill_s"], b["fill_e"] + after, b["batch_id"])
+            change = k > 0 and ds.materials[seq[k - 1]["material"]].container != ds.materials[b["material"]].container
+            occupy(lid, b["fill_s"] - (co if change else 0), b["fill_e"] + after, b["batch_id"])
+
+    # visual inspection: a container change needs a changeover gap
+    co_vi = P.get("inspection_changeover_h", 0)
+    by_unit = {}
+    for b in res.batches:
+        by_unit.setdefault(b["insp_unit"], []).append(b)
+    for u, bs in by_unit.items():
+        bs.sort(key=lambda b: b["insp_s"])
+        for x, y in zip(bs, bs[1:]):
+            cx, cy = ds.materials[x["material"]].container, ds.materials[y["material"]].container
+            if cx != cy and y["insp_s"] - x["insp_e"] < co_vi:
+                errs.append(f"{u}: no {co_vi} h changeover between {x['batch_id']} ({cx}) and {y['batch_id']} ({cy})")
 
     for r, ivs in busy.items():
         for a, b_ in res.downtime.get(r, []):

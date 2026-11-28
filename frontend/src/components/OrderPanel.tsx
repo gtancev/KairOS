@@ -30,6 +30,8 @@ export function OrderPanel({ batch, order, onChange }: Props) {
         {batch.material} · {batch.description}
       </p>
       <dl className="kv" style={{ marginBottom: 10 }}>
+        <dt>Container</dt>
+        <dd>{batch.container}</dd>
         <dt>Filling</dt>
         <dd>
           {batch.line_id} · {fmtTime(batch.fill_start)}

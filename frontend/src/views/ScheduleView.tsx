@@ -188,6 +188,12 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
               <b>{pct(res.pool_utilization.THAW ?? 0)}</b>
               <span>thaw unit utilisation</span>
             </div>
+            <div className="kpi">
+              <b>{res.changeovers}</b>
+              <span>
+                container changeovers ({res.changeover_h.filling} h line / {res.changeover_h.inspection} h inspection)
+              </span>
+            </div>
             <div className={`kpi ${matBound ? "bad" : ""}`}>
               <b>{matBound}</b>
               <span>orders waiting for material release</span>
@@ -240,6 +246,10 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
                 extended cleaning
               </span>
               <span>
+                <i style={{ background: "#c08a1e" }} />
+                container changeover
+              </span>
+              <span>
                 <i style={{ background: "rgba(225,87,89,.3)" }} />
                 downtime
               </span>
@@ -272,6 +282,7 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
                       <th>Order</th>
                       <th>Material</th>
                       <th>Description</th>
+                      <th>Container</th>
                       <th>Line</th>
                       <th>Fill start</th>
                       <th>Packed</th>
@@ -301,6 +312,7 @@ export function ScheduleView({ scenario, jobs, refresh, month, setMonth, onJob, 
                           </td>
                           <td>{b.material}</td>
                           <td>{b.description}</td>
+                          <td>{b.container}</td>
                           <td>{b.line_id}</td>
                           <td style={{ color: b.late ? "var(--danger)" : undefined }}>{fmtTime(b.fill_start)}</td>
                           <td>{fmtTime(b.packed)}</td>

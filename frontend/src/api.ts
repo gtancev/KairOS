@@ -76,6 +76,7 @@ export interface Batch {
   material: string;
   product_id: string;
   format: string;
+  container: string;
   description: string;
   line_id: string;
   planned_line: string;
@@ -130,7 +131,16 @@ export interface OperationalResult {
   pins_missed: { order_no: string; wanted: string; got: string }[];
   material_policy: string;
   lines: Record<string, { name: string; line_type: string }>;
-  line_events: { line_id: string; kind: "fill" | "clean" | "ext_clean"; start: string; end: string; batch_id: string }[];
+  line_events: {
+    line_id: string;
+    kind: "fill" | "clean" | "ext_clean" | "changeover";
+    start: string;
+    end: string;
+    batch_id: string;
+    detail?: string;
+  }[];
+  changeovers: number;
+  changeover_h: { filling: number; inspection: number };
   downtime: Record<string, [string, string][]>;
   utilization: { resource: string; pool: string; busy_h: number; avail_h: number; utilization: number }[];
   pool_utilization: Record<string, number>;

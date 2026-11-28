@@ -18,6 +18,9 @@ Constraints:
 * freeze dryer is occupied for the cycle plus its turnaround
 * materials (policy "strict"): a step starts only once the component lots reserved
   for it are QC released
+* changeovers: a change of container (vial / syringe size) between consecutive batches
+  costs `fill_changeover_h` on a filling line and `inspection_changeover_h` on a visual
+  inspection machine
 * planner decisions: pinned line, pinned fill start, "fill not before"
 
 Objective: maximise utilisation of the fixed workload, i.e. minimise the makespan
@@ -101,37 +104,45 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
     camp = int(P["campaign_size"])
     busy = {}
 
+    co_fill = int(P.get("fill_changeover_h", 0))
+    co_vi = int(P.get("inspection_changeover_h", 0))
+
     def iv(r):
         if r not in busy:
-            busy[r] = list(dt(r))
+            busy[r] = [(a, b, None) for a, b in dt(r)]
         return busy[r]
 
-    def earliest(u, s, dur, latest):
+    def earliest(u, s, dur, latest, tag=None):
+        """Earliest start >= s; with a tag (container), keep a changeover gap to other containers."""
         t = s
         while t <= latest:
-            clash = [b for a, b in iv(u) if a < t + dur and t < b]
+            clash = []
+            for a, b, tg in iv(u):
+                pad = co_vi if tag and tg and tg != tag else 0
+                if a < t + dur + pad and t < b + pad:
+                    clash.append(b + pad)
             if not clash:
                 return t
             t = max(clash)
         return None
 
-    def first_free(units, s, dur, latest):
+    def first_free(units, s, dur, latest, tag=None):
         best = None
         for u in units:
-            t = earliest(u, s, dur, latest)
+            t = earliest(u, s, dur, latest, tag)
             if t is not None and (best is None or t < best[0]):
                 best = (t, u)
         return best
 
-    line_state = {lid: [m_start_h, 0] for lid in ds.lines}
+    line_state = {lid: [m_start_h, 0, None] for lid in ds.lines}  # next free, batches so far, last container
     prods = [ds.products[m.product_id] for m in mats]
     order = sorted(range(len(mats)), key=lambda i: (not mats[i].is_lyo,
-                                                    -(prods[i].lyo_cycle_h if mats[i].is_lyo else 0),
+                                                    -mats[i].lyo_cycle_h,
                                                     -prods[i].thaw_h))
     out = {}
     for i in order:
         mat, prod, lb = mats[i], prods[i], lbs[i]
-        lyo_occ = prod.lyo_cycle_h + P["lyo_turnaround_h"]
+        lyo_occ = mat.lyo_cycle_h + P["lyo_turnaround_h"]
         placed, t = None, lb.get("thaw", 0)
         while placed is None and t <= H:
             th = first_free(ds.units_in("THAW"), t, prod.thaw_h, H)
@@ -151,10 +162,13 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
                         line = ds.lines[lid]
                         fd = line.fill_h(mat)
                         after = line.clean_h + (line.ext_clean_h if (line_state[lid][1] + 1) % camp == 0 else 0)
-                        fs = earliest(lid, max(ce, line_state[lid][0], lb.get("fill", 0)), fd + after,
-                                      ce + P["max_compound_to_fill_end_h"] - fd)
-                        if fs is None:
+                        last_c = line_state[lid][2]
+                        setup = co_fill if last_c and last_c != mat.container else 0
+                        t0 = earliest(lid, max(ce, line_state[lid][0] + setup, lb.get("fill", 0)) - setup,
+                                      fd + after + setup, ce + P["max_compound_to_fill_end_h"] - fd - setup)
+                        if t0 is None:
                             continue
+                        fs = t0 + setup
                         fe = fs + fd
                         vessel = first_free(ds.units_in("VESSEL"), cs, fe + P["vessel_clean_h"] - cs, cs)
                         if vessel is None:
@@ -164,8 +178,8 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
                             lyo = first_free(ds.units_in("LYO"), fe, lyo_occ, fe + P["max_fill_to_lyo_h"])
                             if lyo is None:
                                 continue
-                            ready = lyo[0] + prod.lyo_cycle_h
-                        insp = first_free(ds.units_in(mat.inspection_pool), ready, mat.inspection_h, H)
+                            ready = lyo[0] + mat.lyo_cycle_h
+                        insp = first_free(ds.units_in(mat.inspection_pool), ready, mat.inspection_h, H, mat.container)
                         if insp is None:
                             continue
                         end, asm, pack = insp[0] + mat.inspection_h, None, None
@@ -179,29 +193,29 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
                             if pack is None:
                                 continue
                             end = pack[0] + mat.packaging_h
-                        cand = (end, fe, lid, fs, fd, after, vessel, lyo, insp, asm, pack)
+                        cand = (end, fe, lid, fs, fd, after, vessel, lyo, insp, asm, pack, setup)
                         if best is None or cand[:2] < best[:2]:
                             best = cand
                     if best is not None:
-                        _, fe, lid, fs, fd, after, (vs, vu), lyo, (is_, iu), asm, pack = best
+                        _, fe, lid, fs, fd, after, (vs, vu), lyo, (is_, iu), asm, pack, setup = best
                         placed = {"thaw_s": ts, "thaw_unit": tu, "disp_s": d_s, "disp_unit": du,
                                   "comp_s": cs, "vessel_unit": vu, "fill_s": fs, "fill_d": fd,
                                   "line_id": lid, "slot": line_state[lid][1], "insp_s": is_, "insp_unit": iu}
-                        iv(tu).append((ts, te))
-                        iv(du).append((d_s, de))
-                        iv(vu).append((cs, fe + P["vessel_clean_h"]))
-                        iv(lid).append((fs, fe + after))
-                        iv(iu).append((is_, is_ + mat.inspection_h))
+                        iv(tu).append((ts, te, None))
+                        iv(du).append((d_s, de, None))
+                        iv(vu).append((cs, fe + P["vessel_clean_h"], None))
+                        iv(lid).append((fs - setup, fe + after, None))
+                        iv(iu).append((is_, is_ + mat.inspection_h, mat.container))
                         if lyo is not None:
                             placed["lyo_s"], placed["lyo_unit"] = lyo
-                            iv(lyo[1]).append((lyo[0], lyo[0] + lyo_occ))
+                            iv(lyo[1]).append((lyo[0], lyo[0] + lyo_occ, None))
                         if asm is not None:
                             placed["asm_s"], placed["asm_unit"] = asm
-                            iv(asm[1]).append((asm[0], asm[0] + mat.assembly_h))
+                            iv(asm[1]).append((asm[0], asm[0] + mat.assembly_h, None))
                         if pack is not None:
                             placed["pack_s"], placed["pack_unit"] = pack
-                            iv(pack[1]).append((pack[0], pack[0] + mat.packaging_h))
-                        line_state[lid] = [fe + after, line_state[lid][1] + 1]
+                            iv(pack[1]).append((pack[0], pack[0] + mat.packaging_h, None))
+                        line_state[lid] = [fe + after, line_state[lid][1] + 1, mat.container]
                         break
             if placed is None:
                 t = ts + 1
@@ -380,8 +394,8 @@ def solve_operational(
                 v["lyo_busy_e"] = model.NewIntVar(m_start_h, H, f"{bid}_lbe")
                 model.Add(v["lyo_s"] >= v["fill_e"])
                 model.Add(v["lyo_s"] <= v["fill_e"] + P["max_fill_to_lyo_h"])
-                choose("LYO", v["lyo_s"], prod.lyo_cycle_h + P["lyo_turnaround_h"], v["lyo_busy_e"], "lyo")
-                ready = v["lyo_s"] + prod.lyo_cycle_h
+                choose("LYO", v["lyo_s"], mat.lyo_cycle_h + P["lyo_turnaround_h"], v["lyo_busy_e"], "lyo")
+                ready = v["lyo_s"] + mat.lyo_cycle_h
             else:
                 ready = v["fill_e"]
             v["insp_s"] = model.NewIntVar(m_start_h, H, f"{bid}_is")
@@ -404,9 +418,9 @@ def solve_operational(
             b["end"] = last
             batches.append(b)
 
-        # ---- filling lines: positional sequencing with cleaning and campaigns
+        # ---- filling lines: positional sequencing with cleaning, campaigns and changeovers
         camp = int(P["campaign_size"])
-        assign, slots = {}, {}
+        assign, slots, changeovers = {}, {}, []
         for l in ds.lines.values():
             cand = [i for i, b in enumerate(batches) if l.line_id in b["p"]["lines_ok"]]
             if not cand:
@@ -415,6 +429,10 @@ def solve_operational(
             slots[l.line_id] = []
             fh = {i: l.fill_h(batches[i]["p"]["mat"]) for i in cand}
             maxd = max(fh.values())
+            cont = {i: batches[i]["p"]["mat"].container for i in cand}
+            types = sorted(set(cont.values()))
+            co = int(P.get("fill_changeover_h", 0)) if len(types) > 1 else 0
+            prev_x = None
             for k in range(len(cand)):
                 used = model.NewBoolVar(f"{l.line_id}_u{k}")
                 lits = []
@@ -430,15 +448,27 @@ def solve_operational(
                     model.Add(batches[i]["v"]["fill_s"] == S).OnlyEnforceIf(a)
                     model.Add(batches[i]["v"]["fill_d"] == fh[i]).OnlyEnforceIf(a)
                 after = l.clean_h + (l.ext_clean_h if (k + 1) % camp == 0 else 0)
-                occ_size = model.NewIntVar(0, maxd + after, f"{l.line_id}_os{k}")
-                model.Add(occ_size == D + after)
+                # container of this slot, and a changeover if it differs from the previous slot
+                x = {t: sum(a for i, a in lits if cont[i] == t) for t in types}
+                ch = None
+                if co and prev_x is not None:
+                    ch = model.NewBoolVar(f"{l.line_id}_co{k}")
+                    for t in types:
+                        model.Add(ch >= prev_x[t] - x[t] + used - 1)
+                    changeovers.append(ch)
+                prev_x = x
+                setup = co * ch if ch is not None else 0
+                occ_s = model.NewIntVar(m_start_h - co, H, f"{l.line_id}_osS{k}")
+                model.Add(occ_s == S - setup)
+                occ_size = model.NewIntVar(0, maxd + after + co, f"{l.line_id}_os{k}")
+                model.Add(occ_size == D + after + setup)
                 occ_end = model.NewIntVar(m_start_h, H + maxd + after, f"{l.line_id}_oe{k}")
-                line_ivs.append(model.NewOptionalIntervalVar(S, occ_size, occ_end, used, f"{l.line_id}_occ{k}"))
+                line_ivs.append(model.NewOptionalIntervalVar(occ_s, occ_size, occ_end, used, f"{l.line_id}_occ{k}"))
                 if prev is not None:
                     model.AddImplication(used, prev[0])
-                    model.Add(S >= prev[1]).OnlyEnforceIf(used)
+                    model.Add(occ_s >= prev[1]).OnlyEnforceIf(used)
                 prev = (used, occ_end)
-                slots[l.line_id].append((used, S, D))
+                slots[l.line_id].append((used, S, D, ch))
             for a, b_ in dt(l.line_id):
                 line_ivs.append(model.NewIntervalVar(a, b_ - a, b_, f"{l.line_id}_down_{a}"))
             model.AddNoOverlap(line_ivs)
@@ -461,12 +491,38 @@ def solve_operational(
             if ivs:
                 model.AddNoOverlap(ivs)
 
+        # ---- visual inspection: sequence each machine; a container change costs a changeover
+        co_vi = int(P.get("inspection_changeover_h", 0))
+        for pool in ("VI-VIAL", "VI-SYRINGE"):
+            for u in ds.units_in(pool):
+                nodes = [i for i, b in enumerate(batches) if u in b["lits"].get("insp", {})]
+                if not co_vi or len({batches[i]["p"]["mat"].container for i in nodes}) < 2:
+                    continue
+                arcs = [(0, 0, model.NewBoolVar(f"{u}_empty"))]
+                for n, i in enumerate(nodes, 1):
+                    arcs.append((0, n, model.NewBoolVar(f"{u}_first{n}")))
+                    arcs.append((n, 0, model.NewBoolVar(f"{u}_last{n}")))
+                    arcs.append((n, n, batches[i]["lits"]["insp"][u].Not()))
+                for n, i in enumerate(nodes, 1):
+                    for m, j in enumerate(nodes, 1):
+                        if n == m:
+                            continue
+                        lit = model.NewBoolVar(f"{u}_{n}_{m}")
+                        arcs.append((n, m, lit))
+                        differ = batches[i]["p"]["mat"].container != batches[j]["p"]["mat"].container
+                        model.Add(batches[j]["v"]["insp_s"] >= batches[i]["v"]["insp_e"] + (co_vi if differ else 0)).OnlyEnforceIf(lit)
+                        if differ:
+                            changeovers.append(lit)
+                model.AddCircuit(arcs)
+
         makespan = model.NewIntVar(0, H, "makespan")
         for b in batches:
             model.Add(makespan >= b["end"])
         pref = sum(int(10 * ds.lines[lid].preference_cost) * a for (_, lid, _), a in assign.items())
         devs = sum(1000 * b["dev"] for b in batches if "dev" in b)
-        model.Minimize(200 * makespan + sum(b["end"] for b in batches) + pref + devs)
+        # changeovers cost time only where they are on the critical path; a small weight
+        # keeps the plan from switching container sizes for nothing
+        model.Minimize(200 * makespan + sum(b["end"] for b in batches) + pref + devs + 50 * sum(changeovers))
         return model, batches, assign, slots, makespan
 
     def add_hints(model, batches, assign, slots, makespan, placements: dict):
@@ -492,7 +548,7 @@ def solve_operational(
                 if "comp_s" in vals:
                     vals["vessel_d"] = vals["vessel_e"] - vals["comp_s"]
             if "lyo_s" in vals:
-                vals["lyo_busy_e"] = vals["lyo_s"] + prod.lyo_cycle_h + P["lyo_turnaround_h"]
+                vals["lyo_busy_e"] = vals["lyo_s"] + mat.lyo_cycle_h + P["lyo_turnaround_h"]
             if "insp_s" in vals:
                 vals["insp_e"] = vals["insp_s"] + mat.inspection_h
             if "asm_s" in vals:
@@ -548,14 +604,15 @@ def solve_operational(
     for i, b in enumerate(batches):
         p, o = b["p"], b["p"]["o"]
         r = {"batch_id": o.order_no, "order_no": o.order_no, "material": o.material,
-             "product_id": p["mat"].product_id, "format": p["mat"].fmt, "planned_line": o.planned_line}
+             "product_id": p["mat"].product_id, "format": p["mat"].fmt, "container": p["mat"].container,
+             "planned_line": o.planned_line}
         for k, var in b["v"].items():
             r[k] = solver.Value(var)
         for key, lits in b["lits"].items():
             r[f"{key}_unit"] = next(u for u, lit in lits.items() if solver.Value(lit))
         r["line_id"], r["line_slot"] = next((lid, k) for (j, lid, k), a in assign.items() if j == i and solver.Value(a))
         if "lyo_s" in r:
-            r["lyo_e"] = r["lyo_s"] + p["prod"].lyo_cycle_h
+            r["lyo_e"] = r["lyo_s"] + p["mat"].lyo_cycle_h
         r["end"] = solver.Value(b["end"])
         r["lb"] = p["lb"]
         r["pin_line"] = o.pin_line
@@ -567,16 +624,31 @@ def solve_operational(
     by_slot = {(r["line_id"], r["line_slot"]): r for r in out_batches}
     for lid, sl in slots.items():
         line = ds.lines[lid]
-        for k, (used, S, D) in enumerate(sl):
+        for k, (used, S, D, ch) in enumerate(sl):
             if not solver.Value(used):
                 break
             r = by_slot[lid, k]
             fe = r["fill_e"]
+            if ch is not None and solver.Value(ch):
+                co = int(P["fill_changeover_h"])
+                prev_c = by_slot[lid, k - 1]["container"]
+                line_events.append({"line_id": lid, "kind": "changeover", "start": r["fill_s"] - co, "end": r["fill_s"],
+                                    "batch_id": r["batch_id"], "detail": f"{prev_c} → {r['container']}"})
             line_events.append({"line_id": lid, "kind": "fill", "start": r["fill_s"], "end": fe, "batch_id": r["batch_id"]})
             line_events.append({"line_id": lid, "kind": "clean", "start": fe, "end": fe + line.clean_h, "batch_id": r["batch_id"]})
             if (k + 1) % camp == 0:
                 line_events.append({"line_id": lid, "kind": "ext_clean", "start": fe + line.clean_h,
                                     "end": fe + line.clean_h + line.ext_clean_h, "batch_id": r["batch_id"]})
+    co_vi = int(P.get("inspection_changeover_h", 0))
+    by_unit = {}
+    for r in out_batches:
+        by_unit.setdefault(r["insp_unit"], []).append(r)
+    for u, rs in by_unit.items():
+        rs.sort(key=lambda r: r["insp_s"])
+        for a, b in zip(rs, rs[1:]):
+            if co_vi and a["container"] != b["container"]:
+                line_events.append({"line_id": u, "kind": "changeover", "start": b["insp_s"] - co_vi, "end": b["insp_s"],
+                                    "batch_id": b["batch_id"], "detail": f"{a['container']} → {b['container']}"})
     for res in list(ds.units) + list(ds.lines):
         dt(res)
     return OperationalResult(
@@ -603,7 +675,7 @@ def utilization(ds: Dataset, res: OperationalResult) -> list:
         add(b["disp_unit"], b["disp_s"], b["disp_e"])
         add(b["vessel_unit"], b["comp_s"], b["vessel_e"])
         if "lyo_s" in b:
-            add(b["lyo_unit"], b["lyo_s"], b["lyo_s"] + ds.products[b["product_id"]].lyo_cycle_h + P["lyo_turnaround_h"])
+            add(b["lyo_unit"], b["lyo_s"], b["lyo_busy_e"])
         add(b["insp_unit"], b["insp_s"], b["insp_e"])
         if "asm_s" in b:
             add(b["asm_unit"], b["asm_s"], b["asm_e"])

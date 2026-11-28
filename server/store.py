@@ -28,6 +28,7 @@ TABLES = {
     "demand": "demand.csv",
     "inventory": "inventory.csv",
     "downtime": "downtime.csv",
+    "containers": "containers.csv",
     "components": "components.csv",
     "bom": "bom.csv",
     "lots": "lots.csv",
@@ -63,6 +64,13 @@ def check_dataset(data_dir: Path) -> None:
     for pool in ("THAW", "DISP", "VESSEL", "LYO", "VI-VIAL", "VI-SYRINGE"):
         if not ds.units_in(pool):
             probs.append(f"units: no unit in pool {pool}")
+    for m in ds.materials.values():
+        if ds.containers and m.container not in ds.containers:
+            probs.append(f"material {m.material}: unknown container {m.container or '(empty)'}")
+        elif m.container in ds.containers and ds.containers[m.container].kind != m.line_type:
+            probs.append(f"material {m.material}: container {m.container} is not a {m.line_type.lower()}")
+        if m.fmt == "LYO" and m.lyo_cycle_h <= 0:
+            probs.append(f"material {m.material}: lyophilised material needs a lyo_cycle_h")
     for mat, items in ds.bom.items():
         if mat not in ds.materials:
             probs.append(f"bom: unknown material {mat}")

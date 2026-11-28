@@ -40,6 +40,7 @@ RULES = [
     ("PUT", r"^/api/scenarios/[^/]+/data/", "data"),
     ("*", r"^/api/scenarios/[^/]+/io/(sources|[^/]+/preview|previews/)", "data"),
     ("POST", r"^/api/scenarios/[^/]+/s4/fetch", "data"),
+    ("POST", r"^/api/import-profiles", "data"),
     ("DELETE", r"^/api/scenarios/[^/]+$", "admin"),
     ("*", r"^/api/", "plan"),  # every other change is planning work
 ]

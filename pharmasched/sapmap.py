@@ -12,7 +12,7 @@ against the API version of the target system before go-live.
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # table -> spec. "columns": column -> (SAP source, explanation); "aliases": header -> column;
 # "key": identifying columns (for change reports and merge imports)
@@ -210,12 +210,27 @@ def parse_month(v: str) -> str:
     return iso[:7] if re.match(r"\d{4}-\d{2}", iso) else v
 
 
-def parse_number(v) -> str:
-    """Accepts 1234.5, 1,234.5 and the German SAP format 1.234,5."""
+def number_format(values: list, hint: str | None = None) -> str:
+    """Decimal separator of a file: ',' (German SAP format 1.234,5) or '.' (1,234.5).
+    Decided from unambiguous values; otherwise from the hint (a ';'-separated file is German)."""
+    de = sum(1 for v in values if re.fullmatch(r"-?[\d.]*\d,\d+", str(v).strip()))
+    en = sum(1 for v in values if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", str(v).strip()))
+    if de or en:
+        return "," if de >= en else "."
+    return "," if hint == ";" else "."
+
+
+def parse_number(v, decimal: str | None = None) -> str:
+    """Accepts 1234.5, 1,234.5 and the German SAP format 1.234,5. With decimal="," a value like
+    10.000 is ten thousand (German thousands separator), with decimal="." it is ten."""
     s = str(v).strip().replace(" ", "")
     if s == "" or s.lower() == "nan":
         return ""
-    if "," in s and "." in s:
+    if decimal == ",":
+        s = s.replace(".", "").replace(",", ".")
+    elif decimal == ".":
+        s = s.replace(",", "")
+    elif "," in s and "." in s:
         s = s.replace(".", "").replace(",", ".") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
     elif "," in s:
         s = s.replace(",", ".")
@@ -226,37 +241,166 @@ def parse_number(v) -> str:
     return str(int(f)) if f.is_integer() else str(f)
 
 
-def normalize(table: str, rows: list, target_columns: list) -> tuple:
-    """Translate uploaded rows (tool or SAP headers) into the tool's columns.
-    Returns (rows, warnings)."""
-    spec = TABLES.get(table, {"aliases": {}})
-    aliases = {k.upper(): v for k, v in spec.get("aliases", {}).items()}
+# ---------------------------------------------------------------------------------------------
+# Column headings of SAP transaction list exports (ALV "Export -> Spreadsheet").
+# ALV shows the field label of the data element (short, medium or long text, depending on the
+# column width and the user's layout) in the logon language. The variants below are the usual
+# English and German standard labels; they are taken from the SAP data dictionary as commonly
+# delivered, not read from your system: unknown headings can be assigned in the import preview
+# and saved as a profile.
+LABELS: dict = {
+    "lots": {  # MB52 (warehouse stocks, with batch display), MMBE-like lists, SE16N on MCHB
+        "component": ["Material", "Material Number", "Materialnummer", "Matnr"],
+        "lot": ["Batch", "Charge", "Batch Number", "Chargennummer"],
+    },
+    "inventory": {  # MB52 for finished goods, MD04-like lists
+        "material": ["Material", "Material Number", "Materialnummer"],
+        "on_hand_units": ["Unrestricted", "Unrestricted-Use Stock", "Unrestricted Stock", "Unrestr.-use stock",
+                          "Frei verwendbar", "Frei verwendbarer Bestand", "Frei verw.", "Frei verw. Bestand"],
+        "safety_stock_units": ["Safety Stock", "Safety stock", "Sicherheitsbestand", "Sich.-Bestand"],
+    },
+    "materials": {  # material lists (MM60, SE16N on MARA/MAKT), product master exports
+        "material": ["Material", "Material Number", "Materialnummer"],
+        "description": ["Material Description", "Material description", "Description", "Materialkurztext",
+                        "Materialbezeichnung", "Kurztext", "Bezeichnung"],
+        "product_id": ["Product hierarchy", "Prod.hierarchy", "Produkthierarchie", "Prod.hierarchie"],
+        "batch_units": ["Fixed lot size", "Fixed Lot Size", "Feste Losgröße", "Base Quantity", "Basismenge"],
+    },
+    "components": {
+        "component": ["Material", "Material Number", "Materialnummer"],
+        "description": ["Material Description", "Material description", "Description", "Materialkurztext", "Materialbezeichnung"],
+        "kind": ["Material Type", "Material type", "MTyp", "Materialart", "MArt"],
+        "uom": ["Base Unit of Measure", "Base unit of measure", "BUn", "Base Unit", "Basismengeneinheit", "BME", "ME"],
+    },
+    "production_versions": {  # C223 (production versions), SE16N on MKAL
+        "material": ["Material", "Material Number", "Materialnummer"],
+        "prod_version": ["Production Version", "Production version", "Prod. Version", "Version", "Ver.",
+                         "Fertigungsversion", "FVers", "Fert.version"],
+        "line_id": ["Production line", "Production Line", "Prod. line", "Fertigungslinie", "Linie"],
+        "valid_from": ["Valid from", "Valid From", "Gültig ab", "Gült. ab"],
+        "valid_to": ["Valid to", "Valid To", "Gültig bis", "Gült. bis"],
+    },
+    "bom": {  # CS12 / CS13 / CS11 (BOM explosion lists), CS03 item export
+        "material": ["Material", "Header material", "BOM header", "Material Number", "Materialnummer", "Baugruppe",
+                     "Kopfmaterial"],
+        "component": ["Component", "Component number", "Component Number", "Komponente", "Komponentennummer"],
+        "qty": ["Component quantity", "Component Quantity", "Comp. Qty", "Comp. qty (CUn)", "Quantity",
+                "Komponentenmenge", "Menge", "Komp.menge"],
+    },
+    "demand": {  # MD63 / MD73 (planned independent requirements)
+        "material": ["Material", "Material Number", "Materialnummer"],
+        "month": ["Requirements date", "Req. date", "Reqmts date", "Date", "Period", "Bedarfsdatum", "Datum",
+                  "Periode"],
+        "demand_units": ["Planned quantity", "Planned Quantity", "Plnd qty", "Planned qty", "Quantity",
+                         "Planmenge", "Plan-Menge", "Menge"],
+    },
+    "downtime": {  # IW38 / IW39 (maintenance order list)
+        "resource": ["Main work center", "Main WorkCtr", "Work center", "Work Center", "Arbeitsplatz",
+                     "Verantw. Arbeitsplatz", "Haupt-Arbeitsplatz"],
+        "start": ["Basic start date", "Bas. start date", "Basic start", "Eckstart", "Eckstarttermin"],
+        "end": ["Basic finish date", "Basic fin. date", "Basic finish", "Eckende", "Eckendtermin"],
+        "reason": ["Description", "Short text", "Kurztext", "Bezeichnung"],
+    },
+}
+# stock type columns of batch stock lists (MB52 and alike): technical, English and German labels
+STOCK_TYPE_HEADERS = {
+    "UNRESTRICTED": ["CLABS", "LABST", "Unrestricted", "Unrestricted-Use Stock", "Unrestricted Stock",
+                     "Unrestr.-use stock", "Frei verwendbar", "Frei verwendbarer Bestand", "Frei verw.",
+                     "Frei verw. Bestand"],
+    "QUALITY": ["CINSM", "INSME", "In Quality Insp.", "In quality insp.", "Quality Inspection", "Stock in Quality Insp.",
+                "Qualitätsprüfung", "In Qualitätsprüfung", "Qualitätsprüfbestand", "Qual.prüfung"],
+    "BLOCKED": ["CSPEM", "SPEME", "Blocked", "Blocked Stock", "Blocked stock", "Gesperrt", "Gesperrter Bestand",
+                "Sperrbestand"],
+}
+TRANSACTIONS = [  # recognised list exports: (code, what, table, columns that must be present)
+    ("MB52", "warehouse stocks with batches", "lots", {"component", "lot"}),
+    ("MB52", "warehouse stocks", "inventory", {"material", "on_hand_units"}),
+    ("C223", "production versions", "production_versions", {"material", "prod_version"}),
+    ("CS12/CS13", "BOM explosion", "bom", {"material", "component", "qty"}),
+    ("MD63", "planned independent requirements", "demand", {"material", "month", "demand_units"}),
+    ("IW38", "maintenance orders", "downtime", {"resource", "start", "end"}),
+]
+AGGREGATE = {"lots": "qty", "inventory": "on_hand_units", "demand": "demand_units"}  # several rows per key: sum
+TOTAL_MARKERS = ("*", "total", "summe", "gesamt", "subtotal", "zwischensumme")
+
+
+def hnorm(h) -> str:
+    """Heading key: case, dots, spaces, dashes and brackets do not matter."""
+    return re.sub(r"[^0-9a-zäöüß]", "", str(h).lower())
+
+
+def _header_lookup(table: str, target_columns: list) -> dict:
+    spec = TABLES.get(table, {})
+    look = {}
+    for col, labels in LABELS.get(table, {}).items():
+        for lab in labels:
+            look.setdefault(hnorm(lab), col)
+    for a, col in spec.get("aliases", {}).items():
+        look[hnorm(a)] = col
+    for col in target_columns:
+        look[hnorm(col)] = col
+    return look
+
+
+def header_score(table: str, cells: list, target_columns: list) -> int:
+    """How many cells of a row look like headings of this table (used to find the header row)."""
+    look = _header_lookup(table, target_columns)
+    stock = {hnorm(x) for v in STOCK_TYPE_HEADERS.values() for x in v}
+    return sum(1 for c in cells if hnorm(c) and (hnorm(c) in look or (table == "lots" and hnorm(c) in stock)))
+
+
+def normalize(table: str, rows: list, target_columns: list, column_map: dict | None = None,
+              delimiter: str | None = None) -> tuple:
+    """Translate uploaded rows (tool names, SAP field names, API names or transaction list headings)
+    into the tool's columns. column_map {heading: column or ""} overrides the automatic assignment.
+    Returns (rows, warnings, info) with info = {"headers": [{header, column}], "recognized": text|None}."""
     warnings, out = [], []
     if not rows:
-        return [], ["the file has no data rows"]
+        return [], ["the file has no data rows"], {"headers": [], "recognized": None}
+    look = _header_lookup(table, target_columns)
     headers = list(rows[0].keys())
+    stock_of = {}  # heading -> stock type (lots)
+    if table == "lots":
+        for st, labels in STOCK_TYPE_HEADERS.items():
+            for lab in labels:
+                stock_of.setdefault(hnorm(lab), st)
     mapping = {}
     for h in headers:
-        hs = str(h).strip()
-        if hs in target_columns:
-            mapping[h] = hs
-        elif hs.lower() in target_columns:
-            mapping[h] = hs.lower()
-        elif hs.upper() in aliases:
-            mapping[h] = aliases[hs.upper()]
-    # SAP batch stock extract: one row per batch with a quantity per stock type
-    stock_types = {"CLABS": "UNRESTRICTED", "CINSM": "QUALITY", "CSPEM": "BLOCKED"}
-    split = table == "lots" and any(h.upper() in stock_types for h in headers)
-    ignored = [h for h in headers if h not in mapping and not (split and h.upper() in stock_types)]
+        if column_map and h in column_map:
+            if column_map[h]:
+                mapping[h] = column_map[h]
+            continue
+        k = hnorm(h)
+        if table == "lots" and k in stock_of:
+            continue
+        if k in look and look[k] not in mapping.values():
+            mapping[h] = look[k]
+    split = [h for h in headers if table == "lots" and hnorm(h) in stock_of and not (column_map and h in column_map)]
+    info_headers = [{"header": h, "column": mapping.get(h) or (f"stock: {stock_of[hnorm(h)]}" if h in split else None)}
+                    for h in headers]
+    ignored = [h for h in headers if h not in mapping and h not in split]
     if ignored:
-        warnings.append("columns ignored: " + ", ".join(map(str, ignored[:12])))
+        warnings.append("columns ignored: " + ", ".join(map(str, ignored[:12])) + (" …" if len(ignored) > 12 else ""))
+    key = TABLES.get(table, {}).get("key", [])
+    missing = [c for c in key if c not in set(mapping.values())]
+    if missing:  # without a complete key nothing can be compared: ask for the assignment
+        warnings.append("key column(s) missing: " + ", ".join(missing) + " (assign them below)")
+        return [], warnings, {"headers": info_headers, "recognized": None}
+    today = datetime.now().date()
+    num_heads = [h for h in headers if mapping.get(h) in NUMBER_COLUMNS] + split
+    dec = number_format([r[h] for r in rows for h in num_heads], delimiter)
+    skipped = 0
     for r in rows:
+        first = str(next(iter(r.values()), "") or "").strip().lower()
+        if first.startswith(TOTAL_MARKERS):
+            skipped += 1
+            continue
         base = {mapping[h]: ("" if r[h] is None else str(r[h]).strip()) for h in mapping}
         variants = []
         if split:
-            for h in headers:
-                if h.upper() in stock_types and parse_number(r[h]) not in ("", "0"):
-                    variants.append({**base, "qty": r[h], "status": stock_types[h.upper()]})
+            for h in split:
+                if parse_number(r[h], dec) not in ("", "0"):
+                    variants.append({**base, "qty": r[h], "status": stock_of[hnorm(h)]})
         else:
             variants = [base]
         for v in variants:
@@ -266,16 +410,45 @@ def normalize(table: str, rows: list, target_columns: list) -> tuple:
                 elif c == "month":
                     v[c] = parse_month(v[c])
                 elif c in NUMBER_COLUMNS:
-                    v[c] = parse_number(v[c])
+                    v[c] = parse_number(v[c], dec)
                 elif c == "uom":
                     v[c] = UOM.get(v[c].upper(), v[c])
                 elif c == "status":
                     v[c] = v[c].upper()
-            out.append({c: v.get(c, "") for c in target_columns})
-    missing = [c for c in TABLES.get(table, {}).get("key", []) if c not in set(mapping.values())]
-    if missing:
-        warnings.append("key column(s) missing: " + ", ".join(missing))
-    return out, warnings
+            if any(not v.get(c) for c in key if c in mapping.values() or (c == "status")):
+                skipped += 1  # subtotal / total lines have no key
+                continue
+            if table == "lots" and "release_date" in target_columns and not v.get("release_date"):
+                v["release_date"] = (today + timedelta(days=14) if v.get("status") == "QUALITY" else today).isoformat()
+            out.append({c: v[c] for c in target_columns if c in v})  # only what the file delivers
+    if skipped:
+        warnings.append(f"{skipped} total / empty line(s) skipped")
+    # several lines for the same key (storage locations, batches, days of a month): sum the quantity
+    agg = AGGREGATE.get(table)
+    if agg and key and agg in target_columns:
+        acc, order = {}, []
+        for r in out:
+            kk = tuple(r.get(c, "") for c in key) + ((r.get("status", ""),) if table == "lots" else ())
+            if kk in acc:
+                acc[kk][agg] = parse_number(float(acc[kk].get(agg) or 0) + float(r.get(agg) or 0), ".")
+            else:
+                acc[kk] = dict(r)
+                order.append(kk)
+        if len(order) < len(out):
+            warnings.append(f"{len(out) - len(order)} line(s) added up into the same {'/'.join(key)}")
+        out = [acc[k] for k in order]
+        if table == "lots":  # the same batch in two stock types: second one gets a suffix
+            seen, fixed = set(), []
+            for r in out:
+                kk = (r["component"], r["lot"])
+                if kk in seen:
+                    r = {**r, "lot": f"{r['lot']}-{r.get('status', 'X')[:1]}"}
+                seen.add(kk)
+                fixed.append(r)
+            out = fixed
+    found = set(mapping.values()) | ({"qty", "status"} if split else set())
+    recognized = next((f"{code} ({what})" for code, what, t, need in TRANSACTIONS if t == table and need <= found), None)
+    return out, warnings, {"headers": info_headers, "recognized": recognized}
 
 
 def mapping_rows() -> list:
@@ -286,3 +459,45 @@ def mapping_rows() -> list:
             out.append({"table": t, "column": col, "sap_source": src, "meaning": expl,
                         "sap_object": spec["sap_object"], "api": spec["api"]})
     return out
+
+
+def mapping_markdown() -> str:
+    """docs/sap-mapping.md, generated from the definitions above (python -m pharmasched.sapmap)."""
+    out = ["# SAP S/4HANA mapping", "",
+           "Generated from `pharmasched/sapmap.py`, the same definitions the import uses. Each master-data table of the",
+           "tool, the S/4HANA object it comes from, and the field per column. API names must be verified against the API",
+           "version of the target system before go-live.", "",
+           "Uploads may use the tool's column names, SAP field names (`MATNR`, `CHARG`, `CLABS`/`CINSM`/`CSPEM`, …), OData",
+           "property names, or the column headings of transaction list exports (ALV \"Export → Spreadsheet\") in English or",
+           "German. Headings are matched regardless of case, dots and spaces; title lines, total lines and columns without a",
+           "heading are skipped; several lines for the same key (storage locations, batches, days of a month) are added up;",
+           "the number format (1.234,5 or 1,234.5) is decided per file. Headings that are not recognised can be assigned in",
+           "the import preview and saved as a profile.", ""]
+    out += ["## Recognised transaction list exports", "", "| Transaction | List | Table |", "|---|---|---|"]
+    out += [f"| {code} | {what} | `{t}` |" for code, what, t, _ in TRANSACTIONS]
+    out += ["", "Stock-type columns (batch stock lists): " + "; ".join(
+        f"**{st}** ← " + ", ".join(f"`{x}`" for x in labels) for st, labels in STOCK_TYPE_HEADERS.items()), ""]
+    for t, spec in TABLES.items():
+        out += [f"## {spec['title']} (`{t}`)", "", f"- **S/4HANA:** {spec['sap_object']}", f"- **API:** {spec['api']}",
+                f"- **Key:** {', '.join(spec['key'])}", "", "| Column | SAP source | Meaning | Accepted list headings |",
+                "|---|---|---|---|"]
+        labels = LABELS.get(t, {})
+        for c, (src, expl) in spec["columns"].items():
+            out.append(f"| `{c}` | `{src}` | {expl} | {', '.join(labels.get(c, []))} |")
+        if spec.get("aliases"):
+            out += ["", "Accepted SAP field / API names: " + ", ".join(f"`{a}` → `{c}`" for a, c in spec["aliases"].items())]
+        out.append("")
+    out += ["## Process orders to SAP (outbox)", "",
+            "Published schedules queue one entry per new (`CREATE`), changed (`CHANGE`) or rejected (`CANCEL`) process",
+            "order in the structure of the S/4HANA process order API (A2X): header (`ManufacturingOrder`,",
+            "`ManufacturingOrderType`, `Material`, `ProductionPlant`, `ProductionVersion`, `MfgOrderPlannedTotalQty`,",
+            "planned start/end) and `to_ProcessOrderOperation` (operations 0010 thaw … 0080 packaging with `WorkCenter` and",
+            "planned start/end). Download as JSON or CSV, or send with the S/4HANA connector (`server/s4_config.json`).", ""]
+    return "\n".join(out)
+
+
+if __name__ == "__main__":
+    from pathlib import Path
+
+    Path(__file__).resolve().parent.parent.joinpath("docs", "sap-mapping.md").write_text(mapping_markdown())
+    print("docs/sap-mapping.md written")

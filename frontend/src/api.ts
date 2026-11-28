@@ -216,6 +216,8 @@ export interface ImportPreview {
   added: Record<string, string>[];
   changed: { key: string[]; fields: Record<string, [string, string]> }[];
   removed: Record<string, string>[];
+  headers?: { header: string; column: string | null }[];
+  columns?: string[];
 }
 
 export interface OutboxEntry {
@@ -335,8 +337,10 @@ export const api = {
   published: (id: string, month: string) => call<OperationalResult>("GET", `${s(id)}/published/${month}`),
   ioTables: (id: string) => call<IoTable[]>("GET", `${s(id)}/io/tables`),
   setSources: (id: string, changes: Record<string, string>) => call<Record<string, string>>("PUT", `${s(id)}/io/sources`, changes),
-  preview: (id: string, table: string, filename: string, content_base64: string, mode: string) =>
-    call<ImportPreview>("POST", `${s(id)}/io/${table}/preview`, { filename, content_base64, mode }),
+  preview: (id: string, table: string, filename: string, content_base64: string, mode: string, column_map?: Record<string, string>) =>
+    call<ImportPreview>("POST", `${s(id)}/io/${table}/preview`, { filename, content_base64, mode, column_map }),
+  saveProfile: (name: string, table: string, column_map: Record<string, string>) =>
+    call<unknown>("POST", "/api/import-profiles", { name, table, column_map }),
   applyPreview: (id: string, pid: string) => call<Scenario>("POST", `${s(id)}/io/previews/${pid}/apply`),
   ioLog: (id: string) => call<ImportLogEntry[]>("GET", `${s(id)}/io/log`),
   outbox: (id: string) => call<OutboxEntry[]>("GET", `${s(id)}/outbox`),

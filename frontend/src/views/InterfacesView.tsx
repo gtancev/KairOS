@@ -55,10 +55,16 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scenario.id]);
 
-  const runPreview = async (u: { table: string; name: string; b64: string }, mode: string) => {
+  const [cmap, setCmap] = useState<Record<string, string>>({});
+  const [profileName, setProfileName] = useState("");
+  const [profileMsg, setProfileMsg] = useState<string | null>(null);
+  const runPreview = async (u: { table: string; name: string; b64: string }, mode: string, columnMap?: Record<string, string>) => {
     setBusy(true);
     try {
-      setPreview(await api.preview(scenario.id, u.table, u.name, u.b64, mode));
+      const p = await api.preview(scenario.id, u.table, u.name, u.b64, mode, columnMap);
+      setPreview(p);
+      // stock-type columns (recognised automatically) stay out of the manual assignment
+      setCmap(Object.fromEntries((p.headers ?? []).filter((h) => !h.column?.startsWith("stock:")).map((h) => [h.header, h.column ?? ""])));
     } catch (e) {
       onError(String(e));
     } finally {
@@ -208,6 +214,53 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
             </button>
           </div>
           {preview.errors.length > 0 && <div className="banner error">Cannot be applied: {preview.errors.join("; ")}</div>}
+          {upload && preview.headers && preview.headers.length > 0 && (
+            <details open={preview.warnings.some((w) => w.includes("missing"))} style={{ marginBottom: 10 }}>
+              <summary className="note" style={{ cursor: "pointer" }}>
+                Columns of the file: {preview.headers.filter((h) => h.column).length} of {preview.headers.length} assigned
+              </summary>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "4px 14px", margin: "8px 0" }}>
+                {preview.headers.map((h) =>
+                  h.column?.startsWith("stock:") ? (
+                    <div key={h.header} className="note">
+                      <b>{h.header}</b> → {h.column}
+                    </div>
+                  ) : (
+                    <label key={h.header} className="inline" style={{ justifyContent: "space-between" }}>
+                      <span style={{ color: "var(--fg)" }}>{h.header}</span>
+                      <select value={cmap[h.header] ?? ""} onChange={(e) => setCmap({ ...cmap, [h.header]: e.target.value })}>
+                        <option value="">– ignore –</option>
+                        {(preview.columns ?? []).map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ),
+                )}
+              </div>
+              <div className="toolbar" style={{ marginBottom: 0 }}>
+                <button className="btn small" disabled={busy} onClick={() => upload && runPreview(upload, preview.mode, cmap)}>
+                  Re-read with this assignment
+                </button>
+                <input type="text" placeholder="profile name, e.g. our MB52 layout" value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)} style={{ width: 240 }} />
+                <button className="btn small" disabled={!profileName.trim()} onClick={async () => {
+                  try {
+                    await api.saveProfile(profileName.trim(), preview.table, Object.fromEntries(Object.entries(cmap)));
+                    setProfileMsg(`Profile “${profileName.trim()}” saved: files with these headings are assigned automatically.`);
+                    setProfileName("");
+                  } catch (e) {
+                    onError(String(e));
+                  }
+                }}>
+                  Save as profile
+                </button>
+                {profileMsg && <span className="note">{profileMsg}</span>}
+              </div>
+            </details>
+          )}
           {preview.warnings.length > 0 && <div className="banner">{preview.warnings.join(" · ")}</div>}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 14 }}>
             <ChangeList title="New" rows={preview.added.map((r) => preview.key.map((k) => r[k]).join(" / "))} more={preview.summary.added} />

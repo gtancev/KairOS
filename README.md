@@ -104,8 +104,14 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
   may make which material; 2 mL syringes only on the high-speed syringe line), work centre IDs on lines and equipment,
   and an SAP-like stock status per component lot (UNRESTRICTED, QUALITY, PLANNED, BLOCKED; blocked lots are never used).
 - **File connector (SAP interface tab):** per table, download the current data as Excel or CSV and upload a file. Headers
-  may be the tool's or SAP field names (`MATNR`, `CHARG`, `CLABS`/`CINSM`/`CSPEM`, `VERID`, …), German number/date
-  formats are understood. Every upload shows a **preview** (new / changed / removed, validation errors) before it is
+  may be the tool's, SAP field names (`MATNR`, `CHARG`, `CLABS`/`CINSM`/`CSPEM`, `VERID`, …), or the **column headings of
+  transaction list exports** (MB52, C223, CS12/CS13, MD63, IW38, material lists) in English or German, e.g.
+  "Material / Batch / Unrestricted / In Quality Insp. / Blocked" or "Material / Charge / Frei verwendbar /
+  Qualitätsprüfung / Gesperrt". Title lines, total lines and value columns are skipped, several lines per key are
+  added up, Windows-1252 files and the number format (1.234,5 or 1,234.5) are detected per file, and work centres are
+  mapped to lines and units. Unrecognised headings can be assigned in the preview and saved as a **profile** that is
+  used automatically next time. The heading variants are the usual SAP dictionary labels; confirm them with an
+  export from your system. Every upload shows a **preview** (new / changed / removed, validation errors) before it is
   applied as *replace* or *merge*; applied imports go to the **import log**. "All master data" downloads one workbook
   with a sheet per table and the SAP mapping.
 - **Data ownership per table:** *maintained here*, *from SAP* (read-only in the screens, changes only by import) or

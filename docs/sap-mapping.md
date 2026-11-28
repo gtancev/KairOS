@@ -1,13 +1,28 @@
 # SAP S/4HANA mapping
 
-Generated from `pharmasched/sapmap.py`, the same definition the import uses. Each master-data table of the tool,
-the S/4HANA object it comes from, and the field per column. API names must be verified against the API version
-of the target system before go-live.
+Generated from `pharmasched/sapmap.py`, the same definitions the import uses. Each master-data table of the
+tool, the S/4HANA object it comes from, and the field per column. API names must be verified against the API
+version of the target system before go-live.
 
-Today the tables are exchanged as files (Interfaces tab: templates, upload with preview, import log). Uploads may
-use the tool's column names or the SAP field names listed here (e.g. an `MCHB` extract with `MATNR`, `CHARG`,
-`CLABS`/`CINSM`/`CSPEM`); German number and date formats are understood. A future S/4HANA connector fills the
-same tables from the listed objects / APIs.
+Uploads may use the tool's column names, SAP field names (`MATNR`, `CHARG`, `CLABS`/`CINSM`/`CSPEM`, …), OData
+property names, or the column headings of transaction list exports (ALV "Export → Spreadsheet") in English or
+German. Headings are matched regardless of case, dots and spaces; title lines, total lines and columns without a
+heading are skipped; several lines for the same key (storage locations, batches, days of a month) are added up;
+the number format (1.234,5 or 1,234.5) is decided per file. Headings that are not recognised can be assigned in
+the import preview and saved as a profile.
+
+## Recognised transaction list exports
+
+| Transaction | List | Table |
+|---|---|---|
+| MB52 | warehouse stocks with batches | `lots` |
+| MB52 | warehouse stocks | `inventory` |
+| C223 | production versions | `production_versions` |
+| CS12/CS13 | BOM explosion | `bom` |
+| MD63 | planned independent requirements | `demand` |
+| IW38 | maintenance orders | `downtime` |
+
+Stock-type columns (batch stock lists): **UNRESTRICTED** ← `CLABS`, `LABST`, `Unrestricted`, `Unrestricted-Use Stock`, `Unrestricted Stock`, `Unrestr.-use stock`, `Frei verwendbar`, `Frei verwendbarer Bestand`, `Frei verw.`, `Frei verw. Bestand`; **QUALITY** ← `CINSM`, `INSME`, `In Quality Insp.`, `In quality insp.`, `Quality Inspection`, `Stock in Quality Insp.`, `Qualitätsprüfung`, `In Qualitätsprüfung`, `Qualitätsprüfbestand`, `Qual.prüfung`; **BLOCKED** ← `CSPEM`, `SPEME`, `Blocked`, `Blocked Stock`, `Blocked stock`, `Gesperrt`, `Gesperrter Bestand`, `Sperrbestand`
 
 ## Materials (`materials`)
 
@@ -15,20 +30,20 @@ same tables from the listed objects / APIs.
 - **API:** API_PRODUCT_SRV, master recipe
 - **Key:** material
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `material` | `MARA-MATNR` | material number |
-| `product_id` | `MARA-PRDHA` | product hierarchy / brand |
-| `format` | `classification (AUSP)` | VIAL, LYO or PFS |
-| `container` | `classification (AUSP)` | container size, e.g. VIAL-2ML |
-| `batch_units` | `PLKO-BMSCH / MARC-BSTFE` | batch size (recipe base quantity or fixed lot size) |
-| `inspection_h` | `PLPO-VGW0x` | standard value of the inspection phase |
-| `assembly_h` | `PLPO-VGW0x` | standard value of the assembly phase |
-| `packaging_h` | `PLPO-VGW0x` | standard value of the packaging phase |
-| `lyo_cycle_h` | `PLPO-VGW0x` | standard value of the lyophilisation phase |
-| `description` | `MAKT-MAKTX` | material description |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `material` | `MARA-MATNR` | material number | Material, Material Number, Materialnummer |
+| `product_id` | `MARA-PRDHA` | product hierarchy / brand | Product hierarchy, Prod.hierarchy, Produkthierarchie, Prod.hierarchie |
+| `format` | `classification (AUSP)` | VIAL, LYO or PFS |  |
+| `container` | `classification (AUSP)` | container size, e.g. VIAL-2ML |  |
+| `batch_units` | `PLKO-BMSCH / MARC-BSTFE` | batch size (recipe base quantity or fixed lot size) | Fixed lot size, Fixed Lot Size, Feste Losgröße, Base Quantity, Basismenge |
+| `inspection_h` | `PLPO-VGW0x` | standard value of the inspection phase |  |
+| `assembly_h` | `PLPO-VGW0x` | standard value of the assembly phase |  |
+| `packaging_h` | `PLPO-VGW0x` | standard value of the packaging phase |  |
+| `lyo_cycle_h` | `PLPO-VGW0x` | standard value of the lyophilisation phase |  |
+| `description` | `MAKT-MAKTX` | material description | Material Description, Material description, Description, Materialkurztext, Materialbezeichnung, Kurztext, Bezeichnung |
 
-Accepted SAP headers: `MATNR` → `material`, `Material` → `material`, `Product` → `material`, `MAKTX` → `description`, `ProductDescription` → `description`, `PRDHA` → `product_id`, `ProductHierarchy` → `product_id`, `BSTFE` → `batch_units`, `BMSCH` → `batch_units`
+Accepted SAP field / API names: `MATNR` → `material`, `Material` → `material`, `Product` → `material`, `MAKTX` → `description`, `ProductDescription` → `description`, `PRDHA` → `product_id`, `ProductHierarchy` → `product_id`, `BSTFE` → `batch_units`, `BMSCH` → `batch_units`
 
 ## Production versions (`production_versions`)
 
@@ -36,15 +51,15 @@ Accepted SAP headers: `MATNR` → `material`, `Material` → `material`, `Produc
 - **API:** production version API / MKAL extract
 - **Key:** material, prod_version
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `material` | `MKAL-MATNR` | material number |
-| `prod_version` | `MKAL-VERID` | production version |
-| `line_id` | `MKAL-MDV01 / recipe resource` | filling line (mapped via its work centre) |
-| `valid_from` | `MKAL-ADATU` | valid from |
-| `valid_to` | `MKAL-BDATU` | valid to |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `material` | `MKAL-MATNR` | material number | Material, Material Number, Materialnummer |
+| `prod_version` | `MKAL-VERID` | production version | Production Version, Production version, Prod. Version, Version, Ver., Fertigungsversion, FVers, Fert.version |
+| `line_id` | `MKAL-MDV01 / recipe resource` | filling line (mapped via its work centre) | Production line, Production Line, Prod. line, Fertigungslinie, Linie |
+| `valid_from` | `MKAL-ADATU` | valid from | Valid from, Valid From, Gültig ab, Gült. ab |
+| `valid_to` | `MKAL-BDATU` | valid to | Valid to, Valid To, Gültig bis, Gült. bis |
 
-Accepted SAP headers: `MATNR` → `material`, `Material` → `material`, `VERID` → `prod_version`, `ProductionVersion` → `prod_version`, `MDV01` → `line_id`, `ProductionLine` → `line_id`, `ADATU` → `valid_from`, `ValidityStartDate` → `valid_from`, `BDATU` → `valid_to`, `ValidityEndDate` → `valid_to`
+Accepted SAP field / API names: `MATNR` → `material`, `Material` → `material`, `VERID` → `prod_version`, `ProductionVersion` → `prod_version`, `MDV01` → `line_id`, `ProductionLine` → `line_id`, `ADATU` → `valid_from`, `ValidityStartDate` → `valid_from`, `BDATU` → `valid_to`, `ValidityEndDate` → `valid_to`
 
 ## Bill of materials (`bom`)
 
@@ -52,14 +67,14 @@ Accepted SAP headers: `MATNR` → `material`, `Material` → `material`, `VERID`
 - **API:** API_BILL_OF_MATERIAL_SRV
 - **Key:** material, component
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `material` | `MAST-MATNR` | header material |
-| `component` | `STPO-IDNRK` | component |
-| `qty` | `STPO-MENGE` | quantity per batch (scaled to the base quantity STKO-BMENG) |
-| `step` | `PLMZ (phase assignment)` | THAW, DISPENSING, FILLING, ASSEMBLY, PACKAGING |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `material` | `MAST-MATNR` | header material | Material, Header material, BOM header, Material Number, Materialnummer, Baugruppe, Kopfmaterial |
+| `component` | `STPO-IDNRK` | component | Component, Component number, Component Number, Komponente, Komponentennummer |
+| `qty` | `STPO-MENGE` | quantity per batch (scaled to the base quantity STKO-BMENG) | Component quantity, Component Quantity, Comp. Qty, Comp. qty (CUn), Quantity, Komponentenmenge, Menge, Komp.menge |
+| `step` | `PLMZ (phase assignment)` | THAW, DISPENSING, FILLING, ASSEMBLY, PACKAGING |  |
 
-Accepted SAP headers: `MATNR` → `material`, `Material` → `material`, `IDNRK` → `component`, `BillOfMaterialComponent` → `component`, `MENGE` → `qty`, `BillOfMaterialItemQuantity` → `qty`
+Accepted SAP field / API names: `MATNR` → `material`, `Material` → `material`, `IDNRK` → `component`, `BillOfMaterialComponent` → `component`, `MENGE` → `qty`, `BillOfMaterialItemQuantity` → `qty`
 
 ## Components (`components`)
 
@@ -67,14 +82,14 @@ Accepted SAP headers: `MATNR` → `material`, `Material` → `material`, `IDNRK`
 - **API:** API_PRODUCT_SRV
 - **Key:** component
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `component` | `MARA-MATNR` | material number |
-| `description` | `MAKT-MAKTX` | description |
-| `kind` | `MARA-MTART` | material type (raw / packaging material) |
-| `uom` | `MARA-MEINS` | base unit of measure |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `component` | `MARA-MATNR` | material number | Material, Material Number, Materialnummer |
+| `description` | `MAKT-MAKTX` | description | Material Description, Material description, Description, Materialkurztext, Materialbezeichnung |
+| `kind` | `MARA-MTART` | material type (raw / packaging material) | Material Type, Material type, MTyp, Materialart, MArt |
+| `uom` | `MARA-MEINS` | base unit of measure | Base Unit of Measure, Base unit of measure, BUn, Base Unit, Basismengeneinheit, BME, ME |
 
-Accepted SAP headers: `MATNR` → `component`, `Material` → `component`, `Product` → `component`, `MAKTX` → `description`, `ProductDescription` → `description`, `MTART` → `kind`, `ProductType` → `kind`, `MEINS` → `uom`, `BaseUnit` → `uom`
+Accepted SAP field / API names: `MATNR` → `component`, `Material` → `component`, `Product` → `component`, `MAKTX` → `description`, `ProductDescription` → `description`, `MTART` → `kind`, `ProductType` → `kind`, `MEINS` → `uom`, `BaseUnit` → `uom`
 
 ## Component lots (`lots`)
 
@@ -82,15 +97,15 @@ Accepted SAP headers: `MATNR` → `component`, `Material` → `component`, `Prod
 - **API:** API_MATERIAL_STOCK_SRV, inspection lot API
 - **Key:** component, lot
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `component` | `MCHB-MATNR` | material number |
-| `lot` | `MCHB-CHARG` | batch |
-| `qty` | `MCHB-CLABS / CINSM / CSPEM` | quantity of the stock type |
-| `release_date` | `QALS usage decision / EKET-EINDT` | release date (past) or expected release |
-| `status` | `stock type` | UNRESTRICTED, QUALITY, PLANNED or BLOCKED |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `component` | `MCHB-MATNR` | material number | Material, Material Number, Materialnummer, Matnr |
+| `lot` | `MCHB-CHARG` | batch | Batch, Charge, Batch Number, Chargennummer |
+| `qty` | `MCHB-CLABS / CINSM / CSPEM` | quantity of the stock type |  |
+| `release_date` | `QALS usage decision / EKET-EINDT` | release date (past) or expected release |  |
+| `status` | `stock type` | UNRESTRICTED, QUALITY, PLANNED or BLOCKED |  |
 
-Accepted SAP headers: `MATNR` → `component`, `Material` → `component`, `CHARG` → `lot`, `Batch` → `lot`, `MatlWrhsStkQtyInMatlBaseUnit` → `qty`, `VDATU` → `release_date`, `UsageDecisionDate` → `release_date`
+Accepted SAP field / API names: `MATNR` → `component`, `Material` → `component`, `CHARG` → `lot`, `Batch` → `lot`, `MatlWrhsStkQtyInMatlBaseUnit` → `qty`, `VDATU` → `release_date`, `UsageDecisionDate` → `release_date`
 
 ## Stock (`inventory`)
 
@@ -98,13 +113,13 @@ Accepted SAP headers: `MATNR` → `component`, `Material` → `component`, `CHAR
 - **API:** API_MATERIAL_STOCK_SRV
 - **Key:** material
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `material` | `MARD-MATNR` | material number |
-| `on_hand_units` | `MARD-LABST` | unrestricted stock (released finished goods) |
-| `safety_stock_units` | `MARC-EISBE` | safety stock |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `material` | `MARD-MATNR` | material number | Material, Material Number, Materialnummer |
+| `on_hand_units` | `MARD-LABST` | unrestricted stock (released finished goods) | Unrestricted, Unrestricted-Use Stock, Unrestricted Stock, Unrestr.-use stock, Frei verwendbar, Frei verwendbarer Bestand, Frei verw., Frei verw. Bestand |
+| `safety_stock_units` | `MARC-EISBE` | safety stock | Safety Stock, Safety stock, Sicherheitsbestand, Sich.-Bestand |
 
-Accepted SAP headers: `MATNR` → `material`, `Material` → `material`, `LABST` → `on_hand_units`, `EISBE` → `safety_stock_units`
+Accepted SAP field / API names: `MATNR` → `material`, `Material` → `material`, `LABST` → `on_hand_units`, `EISBE` → `safety_stock_units`
 
 ## Demand (`demand`)
 
@@ -112,13 +127,13 @@ Accepted SAP headers: `MATNR` → `material`, `Material` → `material`, `LABST`
 - **API:** PIR API / IBP export
 - **Key:** material, month
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `material` | `PBIM-MATNR` | material number |
-| `month` | `PBED-PDATU` | period (month) |
-| `demand_units` | `PBED-PLNMG` | planned quantity |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `material` | `PBIM-MATNR` | material number | Material, Material Number, Materialnummer |
+| `month` | `PBED-PDATU` | period (month) | Requirements date, Req. date, Reqmts date, Date, Period, Bedarfsdatum, Datum, Periode |
+| `demand_units` | `PBED-PLNMG` | planned quantity | Planned quantity, Planned Quantity, Plnd qty, Planned qty, Quantity, Planmenge, Plan-Menge, Menge |
 
-Accepted SAP headers: `MATNR` → `material`, `Material` → `material`, `PDATU` → `month`, `PLNMG` → `demand_units`, `PlannedQuantity` → `demand_units`
+Accepted SAP field / API names: `MATNR` → `material`, `Material` → `material`, `PDATU` → `month`, `PLNMG` → `demand_units`, `PlannedQuantity` → `demand_units`
 
 ## Filling lines (`lines`)
 
@@ -126,18 +141,18 @@ Accepted SAP headers: `MATNR` → `material`, `Material` → `material`, `PDATU`
 - **API:** work centre API
 - **Key:** line_id
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `line_id` | `tool` | line id used in the tool |
-| `work_center` | `CRHD-ARBPL` | SAP resource / work centre |
-| `name` | `CRTX-KTEXT` | description |
-| `line_type` | `tool / classification` | VIAL or SYRINGE |
-| `setup_h` | `PLPO-VGW0x` | set-up standard value |
-| `clean_h` | `PLPO-VGW0x` | cleaning + sterilisation |
-| `ext_clean_h` | `PLPO-VGW0x` | extended cleaning per campaign |
-| `preference_cost` | `tool` | planning preference (local) |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `line_id` | `tool` | line id used in the tool |  |
+| `work_center` | `CRHD-ARBPL` | SAP resource / work centre |  |
+| `name` | `CRTX-KTEXT` | description |  |
+| `line_type` | `tool / classification` | VIAL or SYRINGE |  |
+| `setup_h` | `PLPO-VGW0x` | set-up standard value |  |
+| `clean_h` | `PLPO-VGW0x` | cleaning + sterilisation |  |
+| `ext_clean_h` | `PLPO-VGW0x` | extended cleaning per campaign |  |
+| `preference_cost` | `tool` | planning preference (local) |  |
 
-Accepted SAP headers: `ARBPL` → `work_center`, `WorkCenter` → `work_center`, `KTEXT` → `name`
+Accepted SAP field / API names: `ARBPL` → `work_center`, `WorkCenter` → `work_center`, `KTEXT` → `name`
 
 ## Equipment (`units`)
 
@@ -145,13 +160,13 @@ Accepted SAP headers: `ARBPL` → `work_center`, `WorkCenter` → `work_center`,
 - **API:** work centre API
 - **Key:** unit_id
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `unit_id` | `tool` | unit id used in the tool |
-| `pool` | `CRHD-VERWE / resource category` | THAW, DISP, VESSEL, LYO, VI-..., ASSEMBLY, PACK-... |
-| `work_center` | `CRHD-ARBPL` | SAP resource / work centre |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `unit_id` | `tool` | unit id used in the tool |  |
+| `pool` | `CRHD-VERWE / resource category` | THAW, DISP, VESSEL, LYO, VI-..., ASSEMBLY, PACK-... |  |
+| `work_center` | `CRHD-ARBPL` | SAP resource / work centre |  |
 
-Accepted SAP headers: `ARBPL` → `work_center`, `WorkCenter` → `work_center`
+Accepted SAP field / API names: `ARBPL` → `work_center`, `WorkCenter` → `work_center`
 
 ## Downtime (`downtime`)
 
@@ -159,15 +174,15 @@ Accepted SAP headers: `ARBPL` → `work_center`, `WorkCenter` → `work_center`
 - **API:** maintenance order API
 - **Key:** resource, start
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `resource` | `work centre of the PM order (mapped)` | line, unit or SITE |
-| `start` | `AFKO-GSTRP` | basic start |
-| `end` | `AFKO-GLTRP` | basic finish |
-| `reason` | `AUFK-KTEXT` | order text |
-| `kind` | `AUFK-AUART (mapped)` | SHUTDOWN, MAINTENANCE, REQUALIFICATION, MEDIA_FILL |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `resource` | `work centre of the PM order (mapped)` | line, unit or SITE | Main work center, Main WorkCtr, Work center, Work Center, Arbeitsplatz, Verantw. Arbeitsplatz, Haupt-Arbeitsplatz |
+| `start` | `AFKO-GSTRP` | basic start | Basic start date, Bas. start date, Basic start, Eckstart, Eckstarttermin |
+| `end` | `AFKO-GLTRP` | basic finish | Basic finish date, Basic fin. date, Basic finish, Eckende, Eckendtermin |
+| `reason` | `AUFK-KTEXT` | order text | Description, Short text, Kurztext, Bezeichnung |
+| `kind` | `AUFK-AUART (mapped)` | SHUTDOWN, MAINTENANCE, REQUALIFICATION, MEDIA_FILL |  |
 
-Accepted SAP headers: `GSTRP` → `start`, `GLTRP` → `end`, `KTEXT` → `reason`
+Accepted SAP field / API names: `GSTRP` → `start`, `GLTRP` → `end`, `KTEXT` → `reason`
 
 ## Products (`products`)
 
@@ -175,14 +190,14 @@ Accepted SAP headers: `GSTRP` → `start`, `GLTRP` → `end`, `KTEXT` → `reaso
 - **API:** product hierarchy / master recipe
 - **Key:** product_id
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `product_id` | `MARA-PRDHA` | product hierarchy node / brand |
-| `name` | `hierarchy text` | brand |
-| `thaw_h` | `PLPO-VGW0x` | thawing standard value |
-| `compounding_h` | `PLPO-VGW0x` | compounding standard value |
-| `lyo_cycle_h` | `PLPO-VGW0x` | base freeze-drying cycle (5 mL fill) |
-| `substance` | `MAKT of the drug substance` | substance name |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `product_id` | `MARA-PRDHA` | product hierarchy node / brand |  |
+| `name` | `hierarchy text` | brand |  |
+| `thaw_h` | `PLPO-VGW0x` | thawing standard value |  |
+| `compounding_h` | `PLPO-VGW0x` | compounding standard value |  |
+| `lyo_cycle_h` | `PLPO-VGW0x` | base freeze-drying cycle (5 mL fill) |  |
+| `substance` | `MAKT of the drug substance` | substance name |  |
 
 ## Containers (`containers`)
 
@@ -190,26 +205,17 @@ Accepted SAP headers: `GSTRP` → `start`, `GLTRP` → `end`, `KTEXT` → `reaso
 - **API:** classification API
 - **Key:** container
 
-| Column | SAP source | Meaning |
-|---|---|---|
-| `container` | `characteristic value` | container |
-| `kind` | `tool` | VIAL or SYRINGE |
-| `volume_ml` | `characteristic value` | nominal volume |
-| `fill_speed_factor` | `tool` | fill-rate factor (local) |
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `container` | `characteristic value` | container |  |
+| `kind` | `tool` | VIAL or SYRINGE |  |
+| `volume_ml` | `characteristic value` | nominal volume |  |
+| `fill_speed_factor` | `tool` | fill-rate factor (local) |  |
 
 ## Process orders to SAP (outbox)
 
-Published schedules fill the outbox with one entry per new (`CREATE`), changed (`CHANGE`) or rejected (`CANCEL`)
-process order, in the structure of the S/4HANA process order API (A2X):
-
-| Field | Content |
-|---|---|
-| `ManufacturingOrder` | process order number (internal number range, `order_number_start`) |
-| `ManufacturingOrderType` | `order_type` (default PI01) |
-| `Material`, `ProductionPlant`, `ProductionVersion` | material, `plant`, production version of the chosen line |
-| `MfgOrderPlannedTotalQty`, `ProductionUnit` | batch size, ST |
-| `MfgOrderPlannedStart/EndDate/Time` | first step start, last step end |
-| `to_ProcessOrderOperation[]` | operations 0010 thaw … 0080 packaging with `WorkCenter` and planned start/end |
-
-Download as JSON (API structure) or CSV (one row per operation), enter or upload in SAP, then mark as exported.
-The connector will send the same payloads and set the status itself.
+Published schedules queue one entry per new (`CREATE`), changed (`CHANGE`) or rejected (`CANCEL`) process
+order in the structure of the S/4HANA process order API (A2X): header (`ManufacturingOrder`,
+`ManufacturingOrderType`, `Material`, `ProductionPlant`, `ProductionVersion`, `MfgOrderPlannedTotalQty`,
+planned start/end) and `to_ProcessOrderOperation` (operations 0010 thaw … 0080 packaging with `WorkCenter` and
+planned start/end). Download as JSON or CSV, or send with the S/4HANA connector (`server/s4_config.json`).

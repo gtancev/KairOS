@@ -233,6 +233,16 @@ class Store:
         if pid.isalnum() and f.exists():
             f.unlink()
 
+    def profiles(self) -> list:
+        f = self.root / "import_profiles.json"
+        return json.loads(f.read_text()) if f.exists() else []
+
+    def save_profile(self, profile: dict) -> list:
+        items = [p for p in self.profiles() if not (p["name"] == profile["name"] and p["table"] == profile["table"])]
+        items.append({**profile, "saved": time.time()})
+        (self.root / "import_profiles.json").write_text(json.dumps(items, indent=2))
+        return items
+
     def import_log(self, sid: str) -> list:
         return self.read_result(sid, "import_log") or []
 

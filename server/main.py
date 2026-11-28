@@ -603,6 +603,8 @@ class Upload(BaseModel):
     filename: str = Field(min_length=1, max_length=200)
     content_base64: str
     mode: str = Field("replace", pattern="^(replace|merge)$")
+    column_map: dict[str, str] | None = None  # heading -> tool column ("" = ignore), overrides the automatic match
+    profile: str | None = None  # saved column assignment to use
 
 
 @app.post("/api/scenarios/{sid}/io/{table}/preview")
@@ -612,14 +614,37 @@ def io_preview(sid: str, table: str, body: Upload):
     if table not in TABLES:
         raise HTTPException(404, "unknown table")
     from pharmasched.sapmap import TABLES as SAP, normalize
-    try:
-        raw = read_upload(body.filename, body.content_base64)
-    except Exception as e:
-        raise HTTPException(400, f"cannot read the file: {e}")
     cur = store.read_table(sid, table)
     columns = cur["columns"] or list(SAP.get(table, {}).get("columns", {}))
-    rows, warnings = normalize(table, raw, columns)
-    return _make_preview(sid, table, body.filename, body.mode, columns, cur["rows"], rows, warnings, len(raw))
+    try:
+        raw, delimiter = read_upload(body.filename, body.content_base64, table, columns)
+    except Exception as e:
+        raise HTTPException(400, f"cannot read the file: {e}")
+    # saved column assignment: the named one, or one of this table whose headings all occur in the file
+    column_map, used_profile = body.column_map, None
+    if column_map is None and raw:
+        heads = set(raw[0])
+        cands = [p for p in store.profiles() if p["table"] == table and (p["name"] == body.profile or
+                 (body.profile is None and set(p["column_map"]) <= heads))]
+        if cands:
+            used_profile = max(cands, key=lambda p: len(p["column_map"]))
+            column_map = used_profile["column_map"]
+    rows, warnings, info = normalize(table, raw, columns, column_map, delimiter)
+    if table in ("production_versions", "downtime"):  # SAP work centres -> the tool's lines / units
+        from pharmasched.data import load_dataset
+        ds = load_dataset(store.data_dir(sid))
+        wc = {l.work_center: lid for lid, l in ds.lines.items() if l.work_center}
+        wc.update({w: u for u, w in ds.unit_work_center.items() if w})
+        col = "line_id" if table == "production_versions" else "resource"
+        for r in rows:
+            r[col] = wc.get(r.get(col, ""), r.get(col, ""))
+    if info["recognized"]:
+        warnings.insert(0, f"recognised as an SAP {info['recognized']} export")
+    if used_profile:
+        warnings.insert(0, f"column assignment from profile “{used_profile['name']}”")
+    out = _make_preview(sid, table, body.filename, body.mode, columns, cur["rows"], rows, warnings, len(raw))
+    out["headers"], out["columns"] = info["headers"], columns
+    return out
 
 
 def _make_preview(sid: str, table: str, filename: str, mode: str, columns: list, current: list, rows: list,
@@ -639,6 +664,25 @@ def _make_preview(sid: str, table: str, filename: str, mode: str, columns: list,
     pid = store.save_preview(sid, preview)
     return {"id": pid, **{k: preview[k] for k in ("table", "filename", "mode", "summary", "warnings", "errors")},
             "key": d["key"], "added": d["added"][:20], "changed": d["changed"][:20], "removed": d["removed"][:20]}
+
+
+class Profile(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    table: str
+    column_map: dict[str, str]
+
+
+@app.get("/api/import-profiles")
+def list_profiles():
+    return store.profiles()
+
+
+@app.post("/api/import-profiles")
+def save_profile(body: Profile):
+    """A column assignment (heading -> column) for a layout of an SAP list export, reused automatically."""
+    if body.table not in TABLES:
+        raise HTTPException(400, "unknown table")
+    return store.save_profile(body.model_dump())
 
 
 @app.post("/api/scenarios/{sid}/io/previews/{pid}/apply")

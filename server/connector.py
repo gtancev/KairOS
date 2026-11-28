@@ -30,27 +30,60 @@ STEP_OPERATIONS = [  # tool step -> SAP operation number and text
 
 
 # --------------------------------------------------------------------------- import
-def read_upload(filename: str, content_b64: str) -> list:
-    """Rows (list of dicts) from a CSV (comma, semicolon or tab) or Excel file."""
+def read_upload(filename: str, content_b64: str, table: str | None = None, columns: list | None = None) -> tuple:
+    """(rows, delimiter) from a CSV / text (comma, semicolon, tab or |) or Excel file (delimiter None).
+    For SAP list exports the header row is found automatically (title lines above it are
+    skipped), as are columns without a heading and separator lines."""
+    from pharmasched.sapmap import header_score
+
     raw = base64.b64decode(content_b64)
     name = filename.lower()
     if name.endswith((".xlsx", ".xlsm", ".xls")):
         import pandas as pd
 
-        df = pd.read_excel(io.BytesIO(raw), dtype=str).fillna("")
-        return df.to_dict(orient="records")
-    text = raw.decode("utf-8-sig", errors="replace")
-    sample = text[:4096]
-    delim = max([",", ";", "\t"], key=sample.count)
-    return list(csv.DictReader(io.StringIO(text), delimiter=delim))
+        grid = pd.read_excel(io.BytesIO(raw), dtype=str, header=None).fillna("").values.tolist()
+        delim = None
+    else:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:  # SAP GUI exports are often Windows-1252 (ä, ö, ü, ß in German headings)
+            text = raw.decode("cp1252", errors="replace")
+        sample = text[:4096]
+        delim = max([",", ";", "\t", "|"], key=sample.count)
+        grid = list(csv.reader(io.StringIO(text), delimiter=delim))
+    grid = [[str(c).strip() for c in row] for row in grid]
+    grid = [row for row in grid if any(row) and not all(set(c) <= set("-=_ ") for c in row)]
+    if not grid:
+        return [], delim
+    h = 0
+    if table:
+        scores = [header_score(table, row, columns or []) for row in grid[:25]]
+        if max(scores) > 0:
+            h = scores.index(max(scores))
+    header = grid[h]
+    keep = [i for i, c in enumerate(header) if c]
+    seen, names = {}, []
+    for i in keep:  # duplicate headings get a suffix so no column is lost silently
+        n = header[i]
+        seen[n] = seen.get(n, 0) + 1
+        names.append(n if seen[n] == 1 else f"{n} ({seen[n]})")
+    rows = [{n: (row[i] if i < len(row) else "") for n, i in zip(names, keep)} for row in grid[h + 1:]]
+    return rows, delim
 
 
 def diff(table: str, current: list, new: list, mode: str) -> dict:
-    """Change report by key: added / changed / removed (removed only for replace)."""
+    """Change report by key: added / changed / removed (removed only for replace).
+    New rows may carry only some columns: the others keep their current value
+    (and are empty for new keys)."""
     key = TABLES.get(table, {}).get("key") or (list((current or new)[0].keys())[:1] if (current or new) else [])
     k = lambda r: tuple(str(r.get(c, "")) for c in key)
     cur = {k(r): r for r in current}
-    nw = {k(r): r for r in new}
+    cols = list(current[0].keys()) if current else list(dict.fromkeys(c for r in new for c in r))
+    nw = {}
+    for r in new:
+        kk = k(r)
+        base = cur.get(kk) or {c: "" for c in cols}
+        nw[kk] = {**base, **r}
     added = [r for kk, r in nw.items() if kk not in cur]
     def same(a, b) -> bool:  # "3.0" and "3" are the same quantity
         if str(a) == str(b):

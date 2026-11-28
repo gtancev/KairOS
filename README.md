@@ -68,6 +68,25 @@ uvicorn server.main:app --reload --port 8000     # API on :8000
 cd frontend && npm install && npm run dev       # UI on :5173, proxies /api to :8000
 ```
 
+## SAP S/4HANA readiness
+
+The tool runs standalone today; everything is structured so that S/4HANA can be connected later by adding a
+connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
+
+- **SAP keys in the data model:** plant, order type and order number range (Rules), production versions (which line
+  may make which material; 2 mL syringes only on the high-speed syringe line), work centre IDs on lines and equipment,
+  and an SAP-like stock status per component lot (UNRESTRICTED, QUALITY, PLANNED, BLOCKED; blocked lots are never used).
+- **File connector (SAP interface tab):** per table, download the current data as Excel or CSV and upload a file. Headers
+  may be the tool's or SAP field names (`MATNR`, `CHARG`, `CLABS`/`CINSM`/`CSPEM`, `VERID`, …), German number/date
+  formats are understood. Every upload shows a **preview** (new / changed / removed, validation errors) before it is
+  applied as *replace* or *merge*; applied imports go to the **import log**. "All master data" downloads one workbook
+  with a sheet per table and the SAP mapping.
+- **Data ownership per table:** *maintained here*, *from SAP* (read-only in the screens, changes only by import) or
+  *local override* (SAP data changed locally for a what-if, never written back).
+- **Outbox:** publishing a schedule queues new, changed and cancelled process orders in the structure of the S/4HANA
+  process order API (header + operations with work centres). Download as JSON or CSV, enter/upload in SAP, mark as
+  exported. A connector would later send them directly.
+
 ## Rolling planning and disruptions
 
 - **Planning time ("now"):** steps that started before it count as executed and never move; everything else
@@ -200,6 +219,7 @@ All master data is plain CSV, so an ERP extract can replace it:
 | `units.csv` | thaw units, booth, vessels, freeze dryers, inspection machines |
 | `demand.csv` | demand in units per material and month |
 | `inventory.csv` | on hand and safety stock per material |
+| `production_versions.csv` | which line may make which material (SAP production versions) |
 | `downtime.csv` | shutdowns, maintenance, requalification, media fills; `kind` column; resource `SITE` blocks everything |
 | `params.json` | hold times, campaign size, efficiency factors, cost weights |
 

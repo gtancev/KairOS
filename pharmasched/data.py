@@ -25,6 +25,10 @@ SITE = "SITE"  # a downtime row on SITE blocks every resource
 DOWNTIME_KINDS = ("SHUTDOWN", "MAINTENANCE", "MEDIA_FILL", "REQUALIFICATION")
 
 DEFAULT_PARAMS: dict = {
+    # SAP organisational data (also used without SAP, so a later connection maps 1:1)
+    "plant": "1000",
+    "order_type": "PI01",  # process order type
+    "order_number_start": 1000001,  # internal number range for process orders
     "dispensing_h": 3,
     "vessel_clean_h": 4,  # CIP/SIP of the compounding vessel after the fill
     "lyo_turnaround_h": 8,  # unload, defrost, CIP/SIP of the freeze dryer
@@ -139,11 +143,20 @@ class BomItem:
 
 @dataclass(frozen=True)
 class Lot:
-    """A component lot with its QC release date (past = released, future = expected)."""
+    """A component lot (SAP batch) with its QC release date (past = released, future = expected).
+
+    status mirrors the SAP stock type / QM state: UNRESTRICTED (released), QUALITY (in quality
+    inspection, release_date = expected usage decision), PLANNED (expected receipt + QC), BLOCKED
+    (not usable). Empty: derived from the release date."""
     component: str
     lot: str
     qty: float
     release_date: datetime
+    status: str = ""
+
+    @property
+    def usable(self) -> bool:
+        return self.status != "BLOCKED"
 
 
 @dataclass(frozen=True)
@@ -156,6 +169,7 @@ class Line:
     ext_clean_h: int  # extended cleaning after every campaign
     preference_cost: float
     rates: dict = field(hash=False, compare=False)  # format -> units per hour
+    work_center: str = ""  # SAP work centre / resource
 
     def can_fill(self, m: Material) -> bool:
         return self.line_type == m.line_type and self.rates.get(m.fmt, 0) > 0
@@ -231,6 +245,21 @@ class Dataset:
     bom: dict = field(default_factory=dict)  # material -> [BomItem]
     lots: list = field(default_factory=list)  # [Lot]
     containers: dict = field(default_factory=dict)  # container -> Container
+    prod_versions: dict = field(default_factory=dict)  # material -> {line_id: production version}
+    unit_work_center: dict = field(default_factory=dict)  # unit_id -> SAP work centre
+
+    def can_fill(self, line: "Line", m: "Material") -> bool:
+        """Technically possible and, if production versions are maintained, released for the line."""
+        if not line.can_fill(m):
+            return False
+        if not self.prod_versions or m.material not in self.prod_versions:
+            return True  # no production versions maintained: every technically suitable line
+        return line.line_id in self.prod_versions[m.material]
+
+    def work_center(self, resource: str) -> str:
+        if resource in self.lines:
+            return self.lines[resource].work_center or resource
+        return self.unit_work_center.get(resource) or resource
 
     def units_in(self, pool: str) -> list:
         return sorted(u for u, p in self.units.items() if p == pool)
@@ -322,9 +351,11 @@ def load_dataset(data_dir: str | Path) -> Dataset:
         rates = {f: float(r[f"rate_{f}"]) for f in FORMATS if r.get(f"rate_{f}")}
         lines[r["line_id"]] = Line(
             r["line_id"], r["name"], r["line_type"], int(r["setup_h"]), int(r["clean_h"]),
-            int(r["ext_clean_h"]), float(r["preference_cost"]), rates,
+            int(r["ext_clean_h"]), float(r["preference_cost"]), rates, r.get("work_center") or "",
         )
-    units = {r["unit_id"]: r["pool"] for r in _rows(d / "units.csv")}
+    unit_rows = _rows(d / "units.csv")
+    units = {r["unit_id"]: r["pool"] for r in unit_rows}
+    unit_wc = {r["unit_id"]: r.get("work_center") or "" for r in unit_rows}
     demand = {(r["material"], r["month"]): float(r["demand_units"]) for r in _rows(d / "demand.csv")}
     inventory = {
         r["material"]: (float(r["on_hand_units"]), float(r["safety_stock_units"]))
@@ -352,10 +383,15 @@ def load_dataset(data_dir: str | Path) -> Dataset:
         for r in _rows(d / "bom.csv"):
             bom.setdefault(r["material"], []).append(BomItem(r["material"], r["component"], float(r["qty"]), r["step"]))
     if (d / "lots.csv").exists():
-        lots = [Lot(r["component"], r["lot"], float(r["qty"]), datetime.fromisoformat(r["release_date"]))
+        lots = [Lot(r["component"], r["lot"], float(r["qty"]), datetime.fromisoformat(r["release_date"]),
+                    (r.get("status") or "").upper())
                 for r in _rows(d / "lots.csv")]
+    prod_versions = {}
+    if (d / "production_versions.csv").exists():
+        for r in _rows(d / "production_versions.csv"):
+            prod_versions.setdefault(r["material"], {})[r["line_id"]] = r["prod_version"]
     ds = Dataset(products, materials, lines, units, demand, inventory, downtime, params, components, bom, lots,
-                 containers)
+                 containers, prod_versions, unit_wc)
     if params.get("media_fill_after_maintenance"):
         _add_media_fills(ds)
     return ds

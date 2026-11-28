@@ -5,8 +5,9 @@ import { JobsIndicator } from "./components/JobsIndicator";
 import { PlanView } from "./views/PlanView";
 import { ScheduleView } from "./views/ScheduleView";
 import { DataView } from "./views/DataView";
+import { InterfacesView } from "./views/InterfacesView";
 
-type Tab = "plan" | "schedule" | "data";
+type Tab = "plan" | "schedule" | "data" | "io";
 
 const read = (k: string) => {
   try {
@@ -118,6 +119,7 @@ export default function App() {
             ["plan", "Tactical plan"],
             ["schedule", "Schedule"],
             ["data", "Master data"],
+            ["io", "SAP interface"],
           ] as [Tab, string][]
         ).map(([k, label]) => (
           <button key={k} className={`tab ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>
@@ -155,7 +157,11 @@ export default function App() {
             onScenario={() => loadScenarios()}
           />
         ) : (
-          <DataView scenario={scenario} onSaved={() => loadScenarios()} onError={setError} />
+          tab === "data" ? (
+            <DataView scenario={scenario} onSaved={() => loadScenarios()} onError={setError} onGoInterfaces={() => setTab("io")} />
+          ) : (
+            <InterfacesView scenario={scenario} onSaved={() => loadScenarios()} onError={setError} />
+          )
         )}
       </main>
     </>

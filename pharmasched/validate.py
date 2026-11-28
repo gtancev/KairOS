@@ -26,7 +26,7 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
             if not cond:
                 errs.append(f"{bid}: {msg}")
 
-        need(line.can_fill(mat), f"line {line.line_id} cannot fill {mat.fmt}")
+        need(ds.can_fill(line, mat), f"line {line.line_id} cannot fill {mat.material} (format or production version)")
         need(ds.units[b["thaw_unit"]] == "THAW", "thaw unit")
         need(ds.units[b["insp_unit"]] == mat.inspection_pool, "inspection pool")
         need(b["thaw_e"] - b["thaw_s"] == prod.thaw_h, "thaw duration")

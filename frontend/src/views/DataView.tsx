@@ -8,8 +8,9 @@ const TABS: [string, string, string][] = [
   ["materials", "Materials", "ERP material numbers: product, format (VIAL, LYO, PFS), container (vial / syringe size), batch size in units, visual inspection, assembly (0 = none) and packaging hours, freeze-drying cycle hours (LYO only; larger fill volumes dry longer)."],
   ["containers", "Containers", "Vial and syringe sizes. The fill speed factor scales the line's fill rate. A change of container between consecutive batches costs a changeover on the filling line and on visual inspection (hours under Rules)."],
   ["bom", "Bill of materials", "Components per batch of each material and the step that consumes them: THAW (drug substance), DISPENSING (excipients), FILLING (primary packaging), ASSEMBLY (devices), PACKAGING (cartons, leaflets, labels)."],
+  ["production_versions", "Production versions", "Which filling line may make which material (SAP production versions). Materials without a version can use every suitable line."],
   ["components", "Components", "Raw and packaging materials: kind and unit of measure."],
-  ["lots", "Component lots", "Lots with quantity and QC release date. A date before the planning start means released; a later date is the expected release. Process orders reserve lots first-in-first-out by release date."],
+  ["lots", "Component lots", "Lots (SAP batches) with quantity, QC release date and status: UNRESTRICTED (released), QUALITY (in inspection, date = expected release), PLANNED (expected receipt), BLOCKED (never used). Process orders reserve lots first-in-first-out by release date."],
   ["products", "Products", "Per product (brand): thaw hours, compounding hours, base freeze-drying cycle hours for a 5 mL fill, substance."],
   ["lines", "Filling lines", "Line type (VIAL or SYRINGE), set-up, cleaning after each batch, extended cleaning per campaign, fill rate in units/hour per format. Preference cost > 0 makes the plan avoid a line."],
   ["units", "Equipment", "Equipment units and their pool: THAW, DISP, VESSEL, LYO, VI-VIAL, VI-SYRINGE, ASSEMBLY, PACK-VIAL, PACK-SYRINGE. Add a unit to add capacity."],
@@ -21,11 +22,21 @@ interface Props {
   scenario: Scenario;
   onSaved: () => void;
   onError: (msg: string) => void;
+  onGoInterfaces?: () => void;
 }
 
-export function DataView({ scenario, onSaved, onError }: Props) {
+export function DataView({ scenario, onSaved, onError, onGoInterfaces }: Props) {
   const [tab, setTab] = useState("demand");
+  const [sources, setSources] = useState<Record<string, string>>({});
+  useEffect(() => {
+    api
+      .ioTables(scenario.id)
+      .then((t) => setSources(Object.fromEntries(t.map((x) => [x.table, x.source]))))
+      .catch(() => setSources({}));
+  }, [scenario.id]);
   const info = TABS.find((t) => t[0] === tab)!;
+  const src = sources[tab] ?? "local";
+  const readOnly = src === "sap";
   return (
     <>
       <div className="toolbar">
@@ -40,12 +51,20 @@ export function DataView({ scenario, onSaved, onError }: Props) {
         ))}
       </div>
       <p className="note">{info[2]}</p>
+      {readOnly && (
+        <div className="banner">
+          Maintained in SAP: read-only here. Import an extract on the{" "}
+          <a href="#" onClick={(e) => (e.preventDefault(), onGoInterfaces?.())}>SAP interface</a> tab, or switch the table to
+          “local override” there for a what-if.
+        </div>
+      )}
+      {src === "override" && <div className="banner">Local override of SAP data: changes stay in this scenario and are never written back.</div>}
       {tab === "demand" ? (
-        <DemandEditor key={scenario.id} scenario={scenario} onSaved={onSaved} onError={onError} />
+        <DemandEditor key={`${scenario.id}-${readOnly}`} scenario={scenario} onSaved={onSaved} onError={onError} readOnly={readOnly} />
       ) : tab === "params" ? (
         <ParamsEditor key={scenario.id} scenario={scenario} onSaved={onSaved} onError={onError} />
       ) : (
-        <TableEditor key={`${scenario.id}-${tab}`} scenario={scenario} table={tab} onSaved={onSaved} onError={onError} />
+        <TableEditor key={`${scenario.id}-${tab}-${readOnly}`} scenario={scenario} table={tab} onSaved={onSaved} onError={onError} readOnly={readOnly} />
       )}
     </>
   );
@@ -65,7 +84,7 @@ function SaveBar({ dirty, saving, onSave, onRevert, msg }: { dirty: boolean; sav
   );
 }
 
-function TableEditor({ scenario, table, onSaved, onError }: { scenario: Scenario; table: string } & Omit<Props, "scenario">) {
+function TableEditor({ scenario, table, onSaved, onError, readOnly }: { scenario: Scenario; table: string; readOnly?: boolean } & Omit<Props, "scenario">) {
   const [orig, setOrig] = useState<Table | null>(null);
   const [rows, setRows] = useState<Record<string, string>[]>([]);
   const [saving, setSaving] = useState(false);
@@ -132,13 +151,14 @@ function TableEditor({ scenario, table, onSaved, onError }: { scenario: Scenario
                   <td key={c}>
                     <input
                       value={r[c] ?? ""}
+                      readOnly={readOnly}
                       className={orig.rows[i]?.[c] !== r[c] ? "changed" : ""}
                       onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, [c]: e.target.value } : x)))}
                     />
                   </td>
                 ))}
                 <td>
-                  <button className="btn small danger" title="Delete row" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                  <button className="btn small danger" title="Delete row" disabled={readOnly} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
                     ✕
                   </button>
                 </td>
@@ -150,6 +170,7 @@ function TableEditor({ scenario, table, onSaved, onError }: { scenario: Scenario
       <div className="toolbar" style={{ marginTop: 8, marginBottom: 0 }}>
         <button
           className="btn small"
+          disabled={readOnly}
           onClick={() => setRows([...rows, Object.fromEntries(orig.columns.map((c) => [c, rows.length ? rows[rows.length - 1][c] : ""]))])}
         >
           + Add row (copy of last)
@@ -160,7 +181,7 @@ function TableEditor({ scenario, table, onSaved, onError }: { scenario: Scenario
   );
 }
 
-function DemandEditor({ scenario, onSaved, onError }: Omit<Props, "scenario"> & { scenario: Scenario }) {
+function DemandEditor({ scenario, onSaved, onError, readOnly }: Omit<Props, "scenario"> & { scenario: Scenario; readOnly?: boolean }) {
   const [orig, setOrig] = useState<Record<string, number> | null>(null);
   const [vals, setVals] = useState<Record<string, number>>({});
   const [mats, setMats] = useState<{ material: string; format: string; description: string; batch_units: number }[]>([]);
@@ -269,7 +290,7 @@ function DemandEditor({ scenario, onSaved, onError }: Omit<Props, "scenario"> & 
             ))}
           </select>
         </label>
-        <button className="btn" onClick={scale}>
+        <button className="btn" onClick={scale} disabled={readOnly}>
           Apply
         </button>
       </div>
@@ -304,6 +325,7 @@ function DemandEditor({ scenario, onSaved, onError }: Omit<Props, "scenario"> & 
                         <input
                           type="number"
                           min={0}
+                          readOnly={readOnly}
                           value={v}
                           className={v !== orig[k] ? "changed" : ""}
                           style={{ minWidth: 76, textAlign: "right" }}

@@ -111,7 +111,12 @@ export function OrderPanel({ batch, order, onChange }: Props) {
                     <div className="chipline" style={{ flexDirection: "column", alignItems: "flex-start" }}>
                       {m.lots.map((l) => (
                         <span key={l.lot} className={`lotchip ${l.released ? "" : "qc"}`} title={`${l.qty.toLocaleString()} ${m.uom}`}>
-                          {l.lot} · {l.released ? "released" : `QC → ${fmtTime(l.release_date)}`}
+                          {l.lot} ·{" "}
+                          {l.released
+                            ? "released"
+                            : l.status === "PLANNED"
+                              ? `planned receipt, release → ${fmtTime(l.release_date)}`
+                              : `in QC → ${fmtTime(l.release_date)}`}
                         </span>
                       ))}
                       {m.shortage > 0 && <span className="lotchip qc">short {m.shortage.toLocaleString()}</span>}

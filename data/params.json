@@ -1,4 +1,7 @@
 {
+  "plant": "1000",
+  "order_type": "PI01",
+  "order_number_start": 1000001,
   "dispensing_h": 3,
   "vessel_clean_h": 4,
   "lyo_turnaround_h": 8,
@@ -27,6 +30,12 @@
     "PACK-VIAL": 0.85,
     "PACK-SYRINGE": 0.85
   },
+  "shutdown_tail_h": {
+    "THAW": 72,
+    "LYO": 96,
+    "LINE": 24
+  },
+  "material_cutoff_days": 7,
   "cost_backlog_per_batch": 1000,
   "cost_ss_shortfall_per_batch": 50,
   "cost_holding_per_batch_month": 2,

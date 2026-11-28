@@ -63,6 +63,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
     iso = lambda h: res.to_datetime(h).isoformat(timespec="minutes")
     as_of = month_start(ds.months()[0])  # planning date: lots released before it are "released"
     qa_days = ds.params.get("qa_release_days", 10)
+    lot_status = {(l.component, l.lot): l.status for l in ds.lots}
     batches = []
     for b in res.batches:
         mat = ds.materials[b["material"]]
@@ -94,7 +95,9 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
                 "component": it["component"], "description": it["description"], "kind": it["kind"],
                 "step": it["step"], "qty": it["qty"], "uom": it["uom"], "shortage": it["shortage"],
                 "lots": [{"lot": u["lot"], "qty": u["qty"], "release_date": u["release_date"].isoformat(timespec="minutes"),
-                          "released": u["release_date"] <= as_of} for u in it["lots"]],
+                          "released": u["release_date"] <= as_of,
+                          "status": lot_status.get((it["component"], u["lot"])) or
+                          ("UNRESTRICTED" if u["release_date"] <= as_of else "QUALITY")} for u in it["lots"]],
                 "ready": it["ready"].isoformat(timespec="minutes") if it["ready"] and it["ready"].year > 1 else None,
                 "released": it["ready"] is not None and it["ready"] <= as_of,
                 "binding": ready_h is not None and st is not None and ready_h > res.month_start_h and st - ready_h <= 2,

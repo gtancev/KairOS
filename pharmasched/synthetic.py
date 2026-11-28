@@ -74,19 +74,22 @@ DS_G_PER_ML = {"VIAL": 0.03, "LYO": 0.02, "PFS": 0.03}  # drug substance concent
 LINES = [
     # id, name, type, setup_h, clean_h, ext_clean_h, preference_cost, rates
     # effective fill rates in units/hour (lyo: slower, partial stoppering and dryer loading)
-    ("L1", "VFL-1 legacy vial line", "VIAL", 2, 8, 24, 1.0, {"VIAL": 3000, "LYO": 2400}),
-    ("L2", "VFL-2 high-speed vial line", "VIAL", 2, 6, 24, 0.0, {"VIAL": 6000, "LYO": 4800}),
-    ("L3", "SFL-1 legacy syringe line", "SYRINGE", 2, 8, 24, 1.0, {"PFS": 3600}),
-    ("L4", "SFL-2 high-speed syringe line", "SYRINGE", 2, 6, 24, 0.0, {"PFS": 7500}),
+    ("L1", "VFL-1 legacy vial line", "VIAL", 2, 8, 24, 1.0, {"VIAL": 3000, "LYO": 2400}, "FILV01"),
+    ("L2", "VFL-2 high-speed vial line", "VIAL", 2, 6, 24, 0.0, {"VIAL": 6000, "LYO": 4800}, "FILV02"),
+    ("L3", "SFL-1 legacy syringe line", "SYRINGE", 2, 8, 24, 1.0, {"PFS": 3600}, "FILS01"),
+    ("L4", "SFL-2 high-speed syringe line", "SYRINGE", 2, 6, 24, 0.0, {"PFS": 7500}, "FILS02"),
 ]
-UNITS = [
-    ("TH1", "THAW"), ("TH2", "THAW"), ("TH3", "THAW"),
-    ("DB1", "DISP"),
-    ("V1", "VESSEL"), ("V2", "VESSEL"), ("V3", "VESSEL"),
-    ("LY1", "LYO"), ("LY2", "LYO"),
-    ("VIV1", "VI-VIAL"), ("VIS1", "VI-SYRINGE"),
-    ("ASM1", "ASSEMBLY"), ("PKV1", "PACK-VIAL"), ("PKS1", "PACK-SYRINGE"),
+UNITS = [  # unit, pool, SAP work centre / resource
+    ("TH1", "THAW", "THAW01"), ("TH2", "THAW", "THAW02"), ("TH3", "THAW", "THAW03"),
+    ("DB1", "DISP", "DISP01"),
+    ("V1", "VESSEL", "COMP01"), ("V2", "VESSEL", "COMP02"), ("V3", "VESSEL", "COMP03"),
+    ("LY1", "LYO", "LYOP01"), ("LY2", "LYO", "LYOP02"),
+    ("VIV1", "VI-VIAL", "AVIV01"), ("VIS1", "VI-SYRINGE", "AVIS01"),
+    ("ASM1", "ASSEMBLY", "ASSY01"), ("PKV1", "PACK-VIAL", "PACK01"), ("PKS1", "PACK-SYRINGE", "PACK02"),
 ]
+# production versions: which line may make which material; 2 mL syringes are only
+# validated on the high-speed syringe line (one line), everything else on both lines of its type
+SINGLE_LINE = {"SYR-2ML": "L4"}
 # excipients in kg per litre of bulk
 EXCIPIENTS = [
     ("EXC-HIS", "L-histidine buffer salts", ("VIAL", "LYO", "PFS"), 0.013),
@@ -187,10 +190,18 @@ def generate(out_dir: str | Path, start: str = "2026-12", months: int = 24, seed
     write(
         "lines.csv",
         ["line_id", "name", "line_type", "setup_h", "clean_h", "ext_clean_h", "preference_cost"]
-        + [f"rate_{f}" for f in FORMATS],
-        [l[:7] + tuple(l[7].get(f, "") for f in FORMATS) for l in LINES],
+        + [f"rate_{f}" for f in FORMATS] + ["work_center"],
+        [l[:7] + tuple(l[7].get(f, "") for f in FORMATS) + (l[8],) for l in LINES],
     )
-    write("units.csv", ["unit_id", "pool"], UNITS)
+    write("units.csv", ["unit_id", "pool", "work_center"], UNITS)
+    pv_rows = []
+    for m in mats:
+        mat, fmt, cont = m[0], m[2], m[8]
+        ltype = "SYRINGE" if fmt == "PFS" else "VIAL"
+        lines_ok = [SINGLE_LINE[cont]] if cont in SINGLE_LINE else [l[0] for l in LINES if l[2] == ltype]
+        for i, lid in enumerate(lines_ok, 1):
+            pv_rows.append((mat, f"{i:04d}", lid, start + "-01", "9999-12-31"))
+    write("production_versions.csv", ["material", "prod_version", "line_id", "valid_from", "valid_to"], pv_rows)
 
     # Demand: product mix per format, autumn seasonality, 3 %/yr growth, noise.
     weights = {}
@@ -284,7 +295,14 @@ def _write_materials(write, rng, mats, demand_rows, start, months):
                 continue  # already covered by the initial released stock
             lots.append((comp, f"{seq:07d}", _round(max(monthly * every * (1.25 if ds else 1.15), floor)), rel.isoformat()))
             seq += 1
-    write("lots.csv", ["component", "lot", "qty", "release_date"], lots)
+    # SAP-like stock status: released before the planning start; in quality inspection if expected within
+    # 6 weeks; otherwise a planned receipt (purchase order / inbound delivery, still to be tested)
+    def status(rel: str) -> str:
+        r = datetime.fromisoformat(rel)
+        if r <= t0:
+            return "UNRESTRICTED"
+        return "QUALITY" if r <= t0 + timedelta(days=42) else "PLANNED"
+    write("lots.csv", ["component", "lot", "qty", "release_date", "status"], [l + (status(l[3]),) for l in lots])
 
 
 def _round(q: float) -> float:

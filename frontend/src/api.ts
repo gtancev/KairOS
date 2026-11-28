@@ -67,6 +67,7 @@ export interface LotUse {
   qty: number;
   release_date: string;
   released: boolean;
+  status?: string;
 }
 
 export interface MaterialLink {
@@ -179,6 +180,56 @@ export interface OperationalResult {
   products: Record<string, string>;
 }
 
+export interface IoTable {
+  table: string;
+  title: string;
+  source: "local" | "sap" | "override";
+  rows: number;
+  sap_object: string;
+  api: string;
+  key: string[];
+  last_import: ImportLogEntry | null;
+}
+
+export interface ImportLogEntry {
+  at: number;
+  table: string;
+  file: string;
+  mode: string;
+  read: number;
+  added: number;
+  changed: number;
+  removed: number;
+  source: string;
+}
+
+export interface ImportPreview {
+  id: string;
+  table: string;
+  filename: string;
+  mode: "replace" | "merge";
+  summary: { read: number; added: number; changed: number; removed: number; result_rows: number };
+  warnings: string[];
+  errors: string[];
+  key: string[];
+  added: Record<string, string>[];
+  changed: { key: string[]; fields: Record<string, [string, string]> }[];
+  removed: Record<string, string>[];
+}
+
+export interface OutboxEntry {
+  id: string;
+  created: string;
+  kind: "CREATE" | "CHANGE" | "CANCEL";
+  order_no: string;
+  month: string;
+  status: "open" | "exported";
+  exported_at?: number;
+  payload: Record<string, unknown>;
+}
+
+export type SapMapping = Record<string, { title: string; sap_object: string; api: string; key: string[]; columns: Record<string, [string, string]> }>;
+
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
@@ -235,6 +286,18 @@ export const api = {
   deleteIncident: (id: string, iid: string) => call<Incident[]>("DELETE", `${s(id)}/incidents/${iid}`),
   publish: (id: string, month: string) => call<{ published_at: number }>("POST", `${s(id)}/publish/${month}`),
   published: (id: string, month: string) => call<OperationalResult>("GET", `${s(id)}/published/${month}`),
+  ioTables: (id: string) => call<IoTable[]>("GET", `${s(id)}/io/tables`),
+  setSources: (id: string, changes: Record<string, string>) => call<Record<string, string>>("PUT", `${s(id)}/io/sources`, changes),
+  preview: (id: string, table: string, filename: string, content_base64: string, mode: string) =>
+    call<ImportPreview>("POST", `${s(id)}/io/${table}/preview`, { filename, content_base64, mode }),
+  applyPreview: (id: string, pid: string) => call<Scenario>("POST", `${s(id)}/io/previews/${pid}/apply`),
+  ioLog: (id: string) => call<ImportLogEntry[]>("GET", `${s(id)}/io/log`),
+  outbox: (id: string) => call<OutboxEntry[]>("GET", `${s(id)}/outbox`),
+  markExported: (id: string, ids: string[]) => call<OutboxEntry[]>("POST", `${s(id)}/outbox/mark-exported`, { ids }),
+  sapMapping: () => call<SapMapping>("GET", "/api/sap-mapping"),
+  fileUrl: (id: string, table: string, fmt: string) => `${s(id)}/io/file/${table}?fmt=${fmt}`,
+  workbookUrl: (id: string) => `${s(id)}/io/workbook`,
+  outboxUrl: (id: string, fmt: string, status = "open") => `${s(id)}/outbox/export?fmt=${fmt}&status=${status}`,
   roll: (id: string) =>
     call<{ closed: string; first_month: string; new_month: string; batches_closed: number; job: Job }>("POST", `${s(id)}/roll`),
   jobs: (scenario?: string) => call<Job[]>("GET", `/api/jobs${scenario ? `?scenario=${scenario}` : ""}`),

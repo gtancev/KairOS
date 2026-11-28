@@ -327,11 +327,11 @@ def solve_operational(
             unscheduled.append({"order_no": o.order_no, "material": o.material,
                                 "reason": f"materials released only on {origin + timedelta(hours=late):%Y-%m-%d}"})
             continue
-        lines_ok = [l.line_id for l in ds.lines.values() if l.can_fill(mat)]
+        lines_ok = [l.line_id for l in ds.lines.values() if ds.can_fill(l, mat)]
         if fix_lines and o.planned_line in lines_ok:
             lines_ok = [o.planned_line]
         if o.pin_line:
-            if o.pin_line in lines_ok or (o.pin_line in ds.lines and ds.lines[o.pin_line].can_fill(mat)):
+            if o.pin_line in lines_ok:
                 lines_ok = [o.pin_line]
             else:
                 notes.append(f"{o.order_no}: line {o.pin_line} cannot fill {mat.fmt}, pin ignored")

@@ -14,7 +14,7 @@ from .data import Dataset
 
 def _lot_pool(ds: Dataset) -> dict:
     pool = {}
-    for lot in sorted(ds.lots, key=lambda l: (l.release_date, l.lot)):
+    for lot in sorted((l for l in ds.lots if l.usable), key=lambda l: (l.release_date, l.lot)):
         pool.setdefault(lot.component, []).append([lot.lot, lot.qty, lot.release_date])
     return pool
 

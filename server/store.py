@@ -32,12 +32,19 @@ TABLES = {
     "components": "components.csv",
     "bom": "bom.csv",
     "lots": "lots.csv",
+    "production_versions": "production_versions.csv",
 }
+SOURCES = ("local", "sap", "override")  # maintained here / from SAP (read-only) / SAP data changed locally
+
 FIRST_ORDER_NO = 1000001
 
 
 class StoreError(ValueError):
     pass
+
+
+class OwnershipError(StoreError):
+    """The table is maintained in SAP: change it by import, not in the screens."""
 
 
 def check_dataset(data_dir: Path) -> None:
@@ -52,8 +59,8 @@ def check_dataset(data_dir: Path) -> None:
             probs.append(f"material {m.material}: unknown product {m.product_id}")
         if m.fmt not in ("VIAL", "LYO", "PFS"):
             probs.append(f"material {m.material}: format must be VIAL, LYO or PFS")
-        elif not any(l.can_fill(m) for l in ds.lines.values()):
-            probs.append(f"material {m.material}: no line can fill {m.fmt}")
+        elif not any(ds.can_fill(l, m) for l in ds.lines.values()):
+            probs.append(f"material {m.material}: no line can fill it (format or production version)")
     for (mat, _month) in ds.demand:
         if mat not in ds.materials:
             probs.append(f"demand: unknown material {mat}")
@@ -83,6 +90,18 @@ def check_dataset(data_dir: Path) -> None:
         if lot.component not in ds.components:
             probs.append(f"lots: unknown component {lot.component}")
             break
+    bad = sorted({l.status for l in ds.lots if l.status not in ("", "UNRESTRICTED", "QUALITY", "PLANNED", "BLOCKED")})
+    if bad:
+        probs.append(f"lots: unknown status {', '.join(bad)} (UNRESTRICTED, QUALITY, PLANNED, BLOCKED)")
+    for mat, pv in ds.prod_versions.items():
+        if mat not in ds.materials:
+            probs.append(f"production versions: unknown material {mat}")
+            break
+        for lid in pv:
+            if lid not in ds.lines:
+                probs.append(f"production versions: unknown line {lid} for {mat}")
+            elif not ds.lines[lid].can_fill(ds.materials[mat]):
+                probs.append(f"production versions: line {lid} cannot fill {mat} ({ds.materials[mat].fmt})")
     if ds.params.get("material_policy") not in ("strict", "conditional"):
         probs.append("params: material_policy must be strict or conditional")
     known = set(ds.units) | set(ds.lines) | {"SITE"}
@@ -177,6 +196,63 @@ class Store:
         items = [it for it in self.incidents(sid) if it["id"] != iid]
         return self._save_incidents(sid, items)
 
+    # ------------------------------------------------------------------ interface: ownership, imports, outbox
+    def sources(self, sid: str) -> dict:
+        meta = self.get(sid)
+        return {t: meta.get("sources", {}).get(t, "local") for t in list(TABLES) + ["params"]}
+
+    def set_sources(self, sid: str, changes: dict) -> dict:
+        meta = self.get(sid)
+        src = meta.setdefault("sources", {})
+        for t, v in changes.items():
+            if t not in TABLES and t != "params":
+                raise StoreError(f"unknown table {t}")
+            if v not in SOURCES:
+                raise StoreError(f"source must be one of {', '.join(SOURCES)}")
+            src[t] = v
+        self._save_meta(sid, meta)
+        return self.sources(sid)
+
+    def save_preview(self, sid: str, preview: dict) -> str:
+        pid = uuid.uuid4().hex[:10]
+        d = self._dir(sid) / "results" / "previews"
+        d.mkdir(exist_ok=True)
+        (d / f"{pid}.json").write_text(json.dumps(preview))
+        return pid
+
+    def load_preview(self, sid: str, pid: str) -> dict:
+        if not pid.isalnum():
+            raise KeyError(pid)
+        f = self._dir(sid) / "results" / "previews" / f"{pid}.json"
+        if not f.exists():
+            raise KeyError(pid)
+        return json.loads(f.read_text())
+
+    def drop_preview(self, sid: str, pid: str) -> None:
+        f = self._dir(sid) / "results" / "previews" / f"{pid}.json"
+        if pid.isalnum() and f.exists():
+            f.unlink()
+
+    def import_log(self, sid: str) -> list:
+        return self.read_result(sid, "import_log") or []
+
+    def log_import(self, sid: str, entry: dict) -> None:
+        log = self.import_log(sid)
+        log.insert(0, {"at": time.time(), **entry})
+        self.write_result(sid, "import_log", log[:200])
+
+    def outbox(self, sid: str) -> list:
+        return self.read_result(sid, "outbox") or []
+
+    def save_outbox(self, sid: str, entries: list) -> None:
+        self.write_result(sid, "outbox", entries)
+
+    def outbox_state(self, sid: str) -> dict:
+        return self.read_result(sid, "outbox_state") or {}
+
+    def save_outbox_state(self, sid: str, state: dict) -> None:
+        self.write_result(sid, "outbox_state", state)
+
     def publish(self, sid: str, month: str) -> dict:
         res = self.read_result(sid, f"operational_{month}")
         if res is None:
@@ -234,8 +310,12 @@ class Store:
             r = csv.DictReader(f)
             return {"columns": r.fieldnames, "rows": list(r)}
 
-    def write_table(self, sid: str, table: str, payload) -> dict:
-        """Validate on a copy, then replace. Returns updated scenario metadata."""
+    def write_table(self, sid: str, table: str, payload, via: str = "ui", dry_run: bool = False) -> dict | None:
+        """Validate on a copy, then replace. Returns updated scenario metadata.
+        via="ui" is refused for tables maintained in SAP (import them instead)."""
+        if via == "ui" and self.sources(sid).get(table) == "sap":
+            raise OwnershipError(f"{table} is maintained in SAP: import an extract on the Interfaces tab, "
+                                 f"or switch the table to 'local override' for a what-if")
         dd = self.data_dir(sid)
         with tempfile.TemporaryDirectory() as tmp:
             trial = Path(tmp) / "data"
@@ -257,6 +337,8 @@ class Store:
             else:
                 raise KeyError(table)
             check_dataset(trial)
+            if dry_run:
+                return None
             name = "params.json" if table == "params" else TABLES[table]
             shutil.copy(trial / name, dd / name)
         meta = self.get(sid)

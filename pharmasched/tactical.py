@@ -126,7 +126,7 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
     x = {}
     for m in mats:
         for l in lines:
-            if l.can_fill(m):
+            if ds.can_fill(l, m):
                 for t in months:
                     x[m.material, l.line_id, t] = solver.IntVar(0, inf, f"x_{m.material}_{l.line_id}_{t}")
 
@@ -140,7 +140,7 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
             I = inv[m.material, t] = solver.NumVar(0, inf, "")
             B = back[m.material, t] = solver.NumVar(0, inf, "")
             S = short[m.material, t] = solver.NumVar(0, inf, "")
-            prod = sum(x[m.material, l.line_id, t] for l in lines if l.can_fill(m)) * q
+            prod = sum(x[m.material, l.line_id, t] for l in lines if ds.can_fill(l, m)) * q
             d = ds.demand.get((m.material, t), 0.0)
             solver.Add(I - B == prev_i - prev_b + prod - d)
             solver.Add(S >= ss - I)
@@ -224,7 +224,7 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
     # a lot released in the last days of a month can hardly be thawed, filled and packed in it
     cutoff = {t: month_end(t) - timedelta(days=P.get("material_cutoff_days", 7)) for t in months}
     for c in comp_use:
-        lots = [l for l in ds.lots if l.component == c]
+        lots = [l for l in ds.lots if l.component == c and l.usable]
         if not lots:
             continue
         for t in months:
@@ -278,7 +278,7 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
     service = []
     for m in mats:
         for t in months:
-            prod = sum(round(x[m.material, l.line_id, t].solution_value()) for l in lines if l.can_fill(m))
+            prod = sum(round(x[m.material, l.line_id, t].solution_value()) for l in lines if ds.can_fill(l, m))
             service.append({
                 "material": m.material, "month": t,
                 "demand": ds.demand.get((m.material, t), 0.0),

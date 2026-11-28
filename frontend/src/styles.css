@@ -192,3 +192,6 @@ tr.binding td { background: color-mix(in srgb, #e8862a 12%, transparent); }
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .rollbar .sep { width: 1px; align-self: stretch; background: var(--line); }
 .incident-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--grid); }
+a.btn { text-decoration: none; display: inline-block; color: inherit; }
+a.btn.disabled { opacity: .5; pointer-events: none; }
+code { font-size: 11px; background: var(--hover); padding: 0 4px; border-radius: 3px; }

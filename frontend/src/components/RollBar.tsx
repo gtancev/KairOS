@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Incident, OperationalResult, Scenario } from "../api";
+import { useSession } from "../session";
+import { SignDialog } from "./Login";
 import { addHours, ago, fmtTime } from "../util";
 
 interface Props {
@@ -21,6 +23,8 @@ export function RollBar({ scenario, month, res, published, incidents, onScenario
   const [form, setForm] = useState(false);
   const [inc, setInc] = useState({ resource: "", start: now, end: addHours(now, 48), reason: "" });
   const [ends, setEnds] = useState<Record<string, string>>({});
+  const [signing, setSigning] = useState(false);
+  const session = useSession();
   useEffect(() => setNowDraft(now), [now]);
 
   const setNow = async (v: string) => {
@@ -32,6 +36,10 @@ export function RollBar({ scenario, month, res, published, incidents, onScenario
     }
   };
   const publish = async () => {
+    if (session.auth_enabled) {
+      setSigning(true); // electronic signature: password + comment
+      return;
+    }
     try {
       await api.publish(scenario.id, month);
       onPublished();
@@ -73,6 +81,18 @@ export function RollBar({ scenario, month, res, published, incidents, onScenario
 
   return (
     <>
+      {signing && (
+        <SignDialog
+          title={`Publish the ${month} schedule`}
+          meaning="Approved: schedule released to the shop floor and to SAP"
+          onCancel={() => setSigning(false)}
+          onSign={async (password, comment) => {
+            await api.publish(scenario.id, month, password, comment);
+            setSigning(false);
+            onPublished();
+          }}
+        />
+      )}
       <div className="rollbar">
         <label className="inline" title="Steps that started before the planning time count as executed and stay fixed">
           Now
@@ -91,7 +111,7 @@ export function RollBar({ scenario, month, res, published, incidents, onScenario
         </button>
         <span className="note">
           {published?.published_at
-            ? `published ${ago(published.published_at)} · ${moved} order(s) moved since`
+            ? `published ${ago(published.published_at)}${published.signature ? ` by ${published.signature.name ?? published.signature.by}` : ""} · ${moved} order(s) moved since`
             : "not published yet (no frozen zone until you publish)"}
         </span>
         <span className="spacer" />

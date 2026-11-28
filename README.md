@@ -21,7 +21,7 @@ model then reports what actually fits, for example whether all batches are fille
 docker compose up -d --build
 ```
 
-Then open **http://localhost:8000**. On first start the app creates a *Baseline* scenario from the
+Then open **http://localhost:8000** and sign in as `admin` (initial password: `docker compose logs | grep "Initial login"`, see [Users, roles, audit trail](#users-roles-audit-trail)). On first start the app creates a *Baseline* scenario from the
 synthetic dataset and plans 24 months automatically (about a minute).
 
 - **Tactical plan:** capacity heatmap per resource and month, with a corner mark where maintenance or a media fill
@@ -44,8 +44,7 @@ synthetic dataset and plans 24 months automatically (about a minute).
 - **Scenarios:** duplicate a scenario, change its data, re-plan and compare. Every scenario keeps its own data and results.
 
 Solves run in a background process, so the UI stays responsive. Data lives in the Docker volume
-`scheduling-data` and survives restarts and rebuilds. The port is bound to `127.0.0.1` because the app has no
-login yet.
+`scheduling-data` and survives restarts and rebuilds. The port is bound to `127.0.0.1`; serve it behind HTTPS (reverse proxy) before opening it to other machines.
 
 | Command | Effect |
 |---|---|
@@ -68,6 +67,34 @@ uvicorn server.main:app --reload --port 8000     # API on :8000
 cd frontend && npm install && npm run dev       # UI on :5173, proxies /api to :8000
 ```
 
+## Users, roles, audit trail
+
+Sign-in is on by default (`AUTH_ENABLED=1`). On the first start an `admin` account is created. Its password is
+`ADMIN_PASSWORD` if set, otherwise a random one printed in `docker compose logs` (and in
+`/data/initial-admin-password.txt`). It must be changed at the first sign-in.
+
+| Role | May |
+|---|---|
+| Viewer | read everything |
+| Planner | schedules, process orders, pins/holds/incidents, publish (signed), advance month, outbox / send to SAP |
+| Data steward | master data, imports, data ownership, fetch from SAP, audit trail |
+| Administrator | everything, plus users |
+
+- **Passwords:** PBKDF2-SHA256 with a salt per user; minimum 10 characters with upper/lower case and a digit. New
+  users and resets must set their own password at the next sign-in; deactivated users are signed out at once.
+- **Sessions:** a random token in an HttpOnly, SameSite=Strict cookie (set `COOKIE_SECURE=1` behind HTTPS), 12 h.
+- **Audit trail (Admin tab):** every change, refused attempt and sign-in with user, role, time, action, scenario and
+  outcome. Master-data edits record old → new values; imports their summary; passwords are never logged. The table
+  is append-only (database triggers refuse updates and deletes).
+- **Electronic signature:** publishing a schedule requires password re-entry and a comment. Name, time, meaning
+  ("Approved: schedule released to the shop floor and to SAP") and comment are stored with the published version
+  and in the audit trail.
+- `AUTH_ENABLED=0` turns sign-in off for a single-user installation (everything runs as a local administrator).
+
+These are the technical controls for EU GMP Annex 11 / 21 CFR Part 11. A regulated deployment still needs
+computerised system validation, procedures (account management, backups, periodic audit-trail review) and
+qualified infrastructure.
+
 ## SAP S/4HANA readiness
 
 The tool runs standalone today; everything is structured so that S/4HANA can be connected later by adding a
@@ -85,7 +112,17 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
   *local override* (SAP data changed locally for a what-if, never written back).
 - **Outbox:** publishing a schedule queues new, changed and cancelled process orders in the structure of the S/4HANA
   process order API (header + operations with work centres). Download as JSON or CSV, enter/upload in SAP, mark as
-  exported. A connector would later send them directly.
+  exported, or send them with the connector.
+- **S/4HANA connector (OData V2):** "Fetch from SAP" reads component lots (batch stock incl. stock type),
+  finished-goods stock, production versions, BOMs and planned independent requirements into the same preview as a
+  file upload; "Send to SAP" posts the outbox (CREATE = POST, CHANGE = PATCH, CANCEL = deletion flag). Paging,
+  CSRF token handshake, basic auth and `sap-client` are handled; failed entries stay open with the error.
+  - Configure a live system with `S4_BASE_URL`, `S4_USER`, `S4_PASSWORD`, `S4_CLIENT`.
+  - Services, entity sets, field names and code values come from `server/s4_config.json`. The defaults follow common
+    S/4HANA conventions but **must be verified against the target system**; point `S4_CONFIG` to an adjusted copy.
+  - `S4_MOCK=1` (default in docker-compose) runs a built-in mock S/4HANA service seeded from the synthetic data with
+    a few differences (consumed and new batches, a usage decision, changed stock, a BOM quantity, a demand figure),
+    so the whole round trip can be tried without SAP.
 
 ## Rolling planning and disruptions
 
@@ -253,6 +290,10 @@ pharmasched/          solver core (no web dependencies)
   report.py           static HTML report (used by run.py)
 server/               FastAPI backend
   main.py             REST API + serves the built UI
+  auth.py             users, roles, sessions, audit trail
+  connector.py        file connector: uploads, change reports, workbook, outbox
+  s4.py, s4_config.json, mock_s4.py   S/4HANA OData connector, its mapping, the demo service
+  rolling.py          planning time, freeze, incidents, carry-over, roll forward
   store.py            scenarios on disk, data validation, job table (SQLite)
   jobs.py             background solves in a separate process
   serialize.py        results -> JSON for the UI
@@ -290,4 +331,4 @@ which then improves it. 15–30 s is usually enough.
 5. **Personnel:** shift calendars and a cumulative constraint on gowned operators in grade A/B.
 6. **Sequence rules:** product-family changeover matrix, potency ordering, campaign windows (media-fill validated durations).
 7. **ERP interface:** import demand and stock from SAP extracts, export planned orders.
-8. **Users:** login, roles and an audit trail, needed before it runs on a shared server.
+8. **Single sign-on:** connect the sign-in to the company directory (SAML / OpenID Connect) instead of local accounts.

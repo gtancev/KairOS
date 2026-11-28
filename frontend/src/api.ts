@@ -171,6 +171,7 @@ export interface OperationalResult {
   cancelled?: string[];
   incidents?: Incident[];
   published_at?: number | null;
+  signature?: { by: string; name?: string; at: number; meaning: string; comment: string };
   changeover_h: { filling: number; inspection: number };
   downtime: Record<string, [string, string][]>;
   downtime_events?: Record<string, { start: string; end: string; kind: string; reason: string }[]>;
@@ -225,7 +226,37 @@ export interface OutboxEntry {
   month: string;
   status: "open" | "exported";
   exported_at?: number;
+  exported_via?: string;
+  last_error?: string;
   payload: Record<string, unknown>;
+}
+
+export interface User {
+  username: string;
+  name: string;
+  role: "viewer" | "planner" | "data_steward" | "admin";
+  active: number;
+  must_change: number;
+  created: number;
+}
+
+export interface Session {
+  auth_enabled: boolean;
+  user: User | null;
+  permissions: string[];
+}
+
+export interface AuditEntry {
+  id: number;
+  ts: number;
+  username: string;
+  role: string;
+  method: string;
+  path: string;
+  action: string;
+  scenario: string | null;
+  status: number;
+  detail: Record<string, unknown>;
 }
 
 export type SapMapping = Record<string, { title: string; sap_object: string; api: string; key: string[]; columns: Record<string, [string, string]> }>;
@@ -236,6 +267,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (res.status === 401 && !url.startsWith("/api/auth/")) window.dispatchEvent(new Event("auth-required"));
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`;
     try {
@@ -258,6 +290,20 @@ export class ApiError extends Error {
 const s = (id: string) => `/api/scenarios/${id}`;
 
 export const api = {
+  me: () => call<Session>("GET", "/api/auth/me"),
+  login: (username: string, password: string) => call<Session>("POST", "/api/auth/login", { username, password }),
+  logout: () => call<{ ok: boolean }>("POST", "/api/auth/logout"),
+  changePassword: (old_password: string, new_password: string) =>
+    call<User>("POST", "/api/auth/password", { old_password, new_password }),
+  users: () => call<User[]>("GET", "/api/users"),
+  createUser: (u: { username: string; name: string; role: string; password: string }) => call<User>("POST", "/api/users", u),
+  changeUser: (username: string, c: Partial<{ name: string; role: string; active: boolean; password: string }>) =>
+    call<User>("PATCH", `/api/users/${username}`, c),
+  audit: (q: { limit?: number; before?: number; user?: string; scenario?: string; text?: string }) =>
+    call<AuditEntry[]>(
+      "GET",
+      "/api/audit?" + new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])),
+    ),
   scenarios: () => call<Scenario[]>("GET", "/api/scenarios"),
   createScenario: (name: string, copy_from?: string) =>
     call<Scenario>("POST", "/api/scenarios", { name, copy_from }),
@@ -284,7 +330,8 @@ export const api = {
   changeIncident: (id: string, iid: string, change: Partial<Omit<Incident, "id">>) =>
     call<Incident[]>("PATCH", `${s(id)}/incidents/${iid}`, change),
   deleteIncident: (id: string, iid: string) => call<Incident[]>("DELETE", `${s(id)}/incidents/${iid}`),
-  publish: (id: string, month: string) => call<{ published_at: number }>("POST", `${s(id)}/publish/${month}`),
+  publish: (id: string, month: string, password?: string, comment = "") =>
+    call<{ published_at: number }>("POST", `${s(id)}/publish/${month}`, { password, comment }),
   published: (id: string, month: string) => call<OperationalResult>("GET", `${s(id)}/published/${month}`),
   ioTables: (id: string) => call<IoTable[]>("GET", `${s(id)}/io/tables`),
   setSources: (id: string, changes: Record<string, string>) => call<Record<string, string>>("PUT", `${s(id)}/io/sources`, changes),
@@ -295,6 +342,10 @@ export const api = {
   outbox: (id: string) => call<OutboxEntry[]>("GET", `${s(id)}/outbox`),
   markExported: (id: string, ids: string[]) => call<OutboxEntry[]>("POST", `${s(id)}/outbox/mark-exported`, { ids }),
   sapMapping: () => call<SapMapping>("GET", "/api/sap-mapping"),
+  s4Status: () => call<{ mode: "mock" | "live" | "off"; base_url: string; client: string; tables: string[]; note: string }>("GET", "/api/s4/status"),
+  s4Test: () => call<{ ok: boolean; service: string; entity: string }>("POST", "/api/s4/test"),
+  s4Fetch: (id: string, table: string) => call<ImportPreview>("POST", `${s(id)}/s4/fetch/${table}`),
+  s4Send: (id: string) => call<{ sent: number; failed: number; entries: OutboxEntry[] }>("POST", `${s(id)}/s4/send`),
   fileUrl: (id: string, table: string, fmt: string) => `${s(id)}/io/file/${table}?fmt=${fmt}`,
   workbookUrl: (id: string) => `${s(id)}/io/workbook`,
   outboxUrl: (id: string, fmt: string, status = "open") => `${s(id)}/outbox/export?fmt=${fmt}&status=${status}`,

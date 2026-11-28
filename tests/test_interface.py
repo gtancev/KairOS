@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 def _app(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_DATA", str(tmp_path))
+    monkeypatch.setenv("AUTH_ENABLED", "0")
     import server.main as m
 
     m = importlib.reload(m)

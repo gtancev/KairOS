@@ -195,3 +195,7 @@ tr.binding td { background: color-mix(in srgb, #e8862a 12%, transparent); }
 a.btn { text-decoration: none; display: inline-block; color: inherit; }
 a.btn.disabled { opacity: .5; pointer-events: none; }
 code { font-size: 11px; background: var(--hover); padding: 0 4px; border-radius: 3px; }
+label.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+label.field input { font-size: 14px; color: var(--fg); }
+.modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: grid; place-items: center; z-index: 200; padding: 16px; }
+.modal { width: 440px; max-width: 100%; margin: 0; }

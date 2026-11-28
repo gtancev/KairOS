@@ -52,10 +52,18 @@ def diff(table: str, current: list, new: list, mode: str) -> dict:
     cur = {k(r): r for r in current}
     nw = {k(r): r for r in new}
     added = [r for kk, r in nw.items() if kk not in cur]
+    def same(a, b) -> bool:  # "3.0" and "3" are the same quantity
+        if str(a) == str(b):
+            return True
+        try:
+            return abs(float(a) - float(b)) < 1e-9
+        except (TypeError, ValueError):
+            return False
+
     changed = []
     for kk, r in nw.items():
         if kk in cur:
-            fields = {c: (cur[kk].get(c, ""), v) for c, v in r.items() if str(cur[kk].get(c, "")) != str(v)}
+            fields = {c: (cur[kk].get(c, ""), v) for c, v in r.items() if not same(cur[kk].get(c, ""), v)}
             if fields:
                 changed.append({"key": list(kk), "fields": fields})
     removed = [r for kk, r in cur.items() if kk not in nw] if mode == "replace" else []

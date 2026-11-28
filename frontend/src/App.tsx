@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, Job, Scenario } from "./api";
+import { api, Job, Scenario, Session } from "./api";
+import { Login } from "./components/Login";
+import { can, ROLE_LABEL, SessionContext, useSession } from "./session";
+import { AdminView } from "./views/AdminView";
 import { ScenarioBar } from "./components/ScenarioBar";
 import { JobsIndicator } from "./components/JobsIndicator";
 import { PlanView } from "./views/PlanView";
@@ -7,7 +10,7 @@ import { ScheduleView } from "./views/ScheduleView";
 import { DataView } from "./views/DataView";
 import { InterfacesView } from "./views/InterfacesView";
 
-type Tab = "plan" | "schedule" | "data" | "io";
+type Tab = "plan" | "schedule" | "data" | "io" | "admin";
 
 const read = (k: string) => {
   try {
@@ -24,7 +27,40 @@ const write = (k: string, v: string) => {
   }
 };
 
+const OPEN_SESSION: Session = { auth_enabled: false, user: null, permissions: ["read", "plan", "data", "audit", "admin"] };
+
+/** Session gate: sign-in (and forced password change) before the planning app. */
 export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [checked, setChecked] = useState(false);
+  const refreshSession = useCallback(() => {
+    api
+      .me()
+      .then(setSession)
+      .catch(() => setSession(null))
+      .finally(() => setChecked(true));
+  }, []);
+  useEffect(() => {
+    refreshSession();
+    window.addEventListener("auth-required", refreshSession);
+    return () => window.removeEventListener("auth-required", refreshSession);
+  }, [refreshSession]);
+  if (!checked) return <div className="empty">Loading…</div>;
+  if (session?.auth_enabled && (!session.user || session.user.must_change)) return <Login session={session} onDone={setSession} />;
+  return (
+    <SessionContext.Provider value={session?.auth_enabled ? session : OPEN_SESSION}>
+      <Main
+        onSignOut={async () => {
+          await api.logout().catch(() => undefined);
+          refreshSession();
+        }}
+      />
+    </SessionContext.Provider>
+  );
+}
+
+function Main({ onSignOut }: { onSignOut: () => void }) {
+  const session = useSession();
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [current, setCurrent] = useState<string | null>(read("scenario"));
   const [tab, setTab] = useState<Tab>((read("tab") as Tab) || "plan");
@@ -112,6 +148,14 @@ export default function App() {
         />
         <div className="spacer" />
         <JobsIndicator jobs={jobs} scenarios={scenarios} />
+        {session.auth_enabled && session.user && (
+          <span className="jobs" title={`signed in as ${session.user.username}`}>
+            {session.user.name} · {ROLE_LABEL[session.user.role]}
+            <button className="btn small" onClick={onSignOut}>
+              Sign out
+            </button>
+          </span>
+        )}
       </header>
       <nav className="tabs">
         {(
@@ -120,6 +164,7 @@ export default function App() {
             ["schedule", "Schedule"],
             ["data", "Master data"],
             ["io", "SAP interface"],
+            ...((can(session, "audit") || can(session, "admin") ? [["admin", session.auth_enabled ? "Admin" : "Audit trail"]] : []) as [Tab, string][]),
           ] as [Tab, string][]
         ).map(([k, label]) => (
           <button key={k} className={`tab ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>
@@ -159,6 +204,8 @@ export default function App() {
         ) : (
           tab === "data" ? (
             <DataView scenario={scenario} onSaved={() => loadScenarios()} onError={setError} onGoInterfaces={() => setTab("io")} />
+          ) : tab === "admin" ? (
+            <AdminView scenarios={scenarios} onError={setError} />
           ) : (
             <InterfacesView scenario={scenario} onSaved={() => loadScenarios()} onError={setError} />
           )

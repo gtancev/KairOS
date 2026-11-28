@@ -4,13 +4,24 @@ services:
     image: pharma-scheduling:latest
     container_name: pharma-scheduling
     ports:
-      # bound to localhost only: the app has no login yet
+      # bound to localhost: put an HTTPS reverse proxy in front before opening it to other machines
       - "127.0.0.1:8000:8000"
     volumes:
       - scheduling-data:/data
     environment:
       SOLVER_WORKERS: "1"     # solves run one at a time
       # SOLVER_THREADS: "4"   # CPU threads per solve (default: all cores)
+      AUTH_ENABLED: "1"       # sign-in, roles, audit trail ("0" = single-user, no sign-in)
+      # initial admin password; if empty a random one is printed in `docker compose logs`
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # COOKIE_SECURE: "1"    # set when served over HTTPS
+      # S/4HANA: S4_MOCK=1 runs the built-in demo service; for a live system set the others instead
+      S4_MOCK: ${S4_MOCK:-1}
+      # S4_BASE_URL: https://s4.example.com
+      # S4_USER: ...
+      # S4_PASSWORD: ...
+      # S4_CLIENT: "100"
+      # S4_CONFIG: /data/s4_config.json   # own mapping (copy server/s4_config.json and adjust)
     restart: unless-stopped
 
 volumes:

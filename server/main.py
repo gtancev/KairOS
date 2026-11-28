@@ -11,14 +11,15 @@ from pathlib import Path as FsPath
 
 from datetime import datetime
 
-from fastapi import FastAPI, HTTPException, Path
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Path, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .jobs import run_job
 from fastapi.responses import Response
 
+from .auth import PERMISSIONS, Auth, action_name, required_permission, scenario_of, summarize_body
 from .connector import diff, outbox_csv, outbox_entries, read_upload, table_file, workbook
 from .store import TABLES, OwnershipError, Store, StoreError
 
@@ -26,11 +27,15 @@ DATA_ROOT = os.environ.get("APP_DATA", "var")
 STATIC_DIR = FsPath(os.environ.get("APP_STATIC", FsPath(__file__).resolve().parent.parent / "frontend" / "dist"))
 
 store = Store(DATA_ROOT)
+auth = Auth(DATA_ROOT)
 executor: ProcessPoolExecutor | None = None
+AUTH_ENABLED = os.environ.get("AUTH_ENABLED", "1").lower() not in ("0", "false", "no")
+COOKIE = "pms_session"
+LOCAL_USER = {"username": "local", "name": "Local (sign-in disabled)", "role": "admin", "must_change": 0, "active": 1}
 
 
-def submit(sid: str, kind: str, params: dict) -> dict:
-    job = store.add_job(sid, kind, params)
+def submit(sid: str, kind: str, params: dict, by: str | None = None) -> dict:
+    job = store.add_job(sid, kind, {**params, **({"by": by} if by else {})})
     executor.submit(run_job, DATA_ROOT, job["id"])
     return job
 
@@ -41,6 +46,15 @@ async def lifespan(app: FastAPI):
     store.fail_stale_jobs()
     executor = ProcessPoolExecutor(max_workers=int(os.environ.get("SOLVER_WORKERS", "1")),
                                    mp_context=mp.get_context("spawn"))
+    if AUTH_ENABLED and not auth.has_users():  # first start: an admin who must change the password
+        import secrets
+        pw = os.environ.get("ADMIN_PASSWORD") or ("Init-" + secrets.token_urlsafe(9) + "7a")
+        auth.create_user("admin", "Administrator", "admin", pw, must_change=True)
+        if not os.environ.get("ADMIN_PASSWORD"):
+            f = FsPath(DATA_ROOT) / "initial-admin-password.txt"
+            f.write_text(pw + "\n")
+            os.chmod(f, 0o600)
+            print(f"*** Initial login: admin / {pw}  (change it at first sign-in; also in {f}) ***", flush=True)
     if not store.list():  # first start: a baseline scenario with a solved tactical plan
         s = store.create("Baseline (synthetic data)")
         submit(s["id"], "tactical", {"time_limit": 60})
@@ -49,6 +63,143 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Aseptic manufacturing scheduling", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def security(request: Request, call_next):
+    """Sign-in, role check and audit trail for every API call."""
+    path, method = request.url.path, request.method
+    if not path.startswith("/api/"):
+        return await call_next(request)
+    user = auth.session_user(request.cookies.get(COOKIE)) if AUTH_ENABLED else LOCAL_USER
+    request.state.user = user
+    body = await request.body() if method != "GET" else b""
+
+    def audit(status: int, extra: dict | None = None):
+        if method == "GET":
+            return
+        detail = summarize_body(body)
+        detail.update(extra or {})
+        who = user or {"username": (getattr(request.state, "audit", {}) or {}).get("username", "-"), "role": "-"}
+        auth.audit(who["username"], who["role"], method, path, action_name(method, path), scenario_of(path), status, detail)
+
+    perm = required_permission(method, path)
+    if perm:
+        if user is None:
+            audit(401, {"denied": "not signed in"})
+            return JSONResponse({"detail": "not signed in"}, status_code=401)
+        if user.get("must_change") and not path.startswith("/api/auth/"):
+            audit(403, {"denied": "password change required"})
+            return JSONResponse({"detail": "password change required"}, status_code=403)
+        if perm not in PERMISSIONS[user["role"]]:
+            audit(403, {"denied": f"needs {perm} permission"})
+            return JSONResponse({"detail": f"your role ({user['role']}) may not do this: {perm} permission needed"},
+                                status_code=403)
+    response = await call_next(request)
+    audit(response.status_code, getattr(request.state, "audit", None))
+    return response
+
+
+def _user(request: Request) -> dict:
+    return request.state.user or LOCAL_USER
+
+
+# ---------------------------------------------------------------------- sign-in, users, audit trail
+class Login(BaseModel):
+    username: str = Field(min_length=1, max_length=40)
+    password: str = Field(min_length=1, max_length=200)
+
+
+@app.post("/api/auth/login")
+def login(body: Login, request: Request):
+    request.state.audit = {"username": body.username}
+    token = auth.login(body.username, body.password)
+    if not token:
+        request.state.audit["result"] = "failed"
+        raise HTTPException(401, "user name or password is wrong")
+    u = auth.user(body.username)
+    request.state.audit["result"] = "signed in"
+    resp = JSONResponse({"auth_enabled": True, "user": u, "permissions": sorted(PERMISSIONS[u["role"]])})
+    resp.set_cookie(COOKIE, token, httponly=True, samesite="strict", max_age=12 * 3600,
+                    secure=os.environ.get("COOKIE_SECURE", "0") == "1")
+    return resp
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request):
+    auth.logout(request.cookies.get(COOKIE))
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(COOKIE)
+    return resp
+
+
+@app.get("/api/auth/me")
+def me(request: Request):
+    u = request.state.user
+    return {"auth_enabled": AUTH_ENABLED, "user": u, "permissions": sorted(PERMISSIONS[u["role"]]) if u else []}
+
+
+class PasswordChange(BaseModel):
+    old_password: str
+    new_password: str = Field(min_length=1, max_length=200)
+
+
+@app.post("/api/auth/password")
+def change_password(body: PasswordChange, request: Request):
+    u = request.state.user
+    if not u or not AUTH_ENABLED:
+        raise HTTPException(401, "not signed in")
+    try:
+        auth.change_password(u["username"], body.old_password, body.new_password)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return auth.user(u["username"])
+
+
+class NewUser(BaseModel):
+    username: str
+    name: str = Field(min_length=1, max_length=100)
+    role: str
+    password: str
+
+
+class UserChange(BaseModel):
+    name: str | None = None
+    role: str | None = None
+    active: bool | None = None
+    password: str | None = None  # reset; the user must change it at next sign-in
+
+
+@app.get("/api/users")
+def list_users():
+    return auth.users()
+
+
+@app.post("/api/users")
+def create_user(body: NewUser):
+    try:
+        return auth.create_user(body.username, body.name, body.role, body.password, must_change=True)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.patch("/api/users/{username}")
+def change_user(username: str, body: UserChange, request: Request):
+    if username == _user(request)["username"] and (body.active is False or (body.role and body.role != "admin")):
+        raise HTTPException(400, "you cannot deactivate yourself or remove your own admin role")
+    try:
+        return auth.update_user(username, **body.model_dump(exclude_none=True))
+    except KeyError:
+        raise HTTPException(404, "user not found")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/audit")
+def audit_trail(limit: int = 200, before: int | None = None, user: str | None = None,
+                scenario: str | None = None, text: str | None = None):
+    """Append-only: who changed what, when, with which outcome."""
+    return auth.audit_list(limit, before, user, scenario, text)
 
 
 def _scenario(sid: str) -> dict:
@@ -111,9 +262,16 @@ def read_table(sid: str, table: str):
 
 
 @app.put("/api/scenarios/{sid}/data/{table}")
-def write_table(sid: str, table: str, payload: dict):
+def write_table(sid: str, table: str, payload: dict, request: Request):
     _scenario(sid)
     try:
+        if table == "params":
+            old = store.read_table(sid, "params")
+            request.state.audit = {"changes": {k: [old.get(k), v] for k, v in payload.items() if old.get(k) != v}}
+        elif table in TABLES:
+            d = diff(table, store.read_table(sid, table)["rows"], payload.get("rows", []), "replace")
+            request.state.audit = {"added": len(d["added"]), "removed": len(d["removed"]),
+                                   "changed": d["changed"][:100], "removed_keys": [[r.get(k) for k in d["key"]] for r in d["removed"][:100]]}
         return store.write_table(sid, table, payload)
     except KeyError:
         raise HTTPException(404, "unknown table")
@@ -136,15 +294,15 @@ class OperationalSolve(BaseModel):
 
 
 @app.post("/api/scenarios/{sid}/solve/tactical")
-def solve_tactical(sid: str, body: TacticalSolve):
+def solve_tactical(sid: str, body: TacticalSolve, request: Request):
     _scenario(sid)
-    return submit(sid, "tactical", body.model_dump())
+    return submit(sid, "tactical", body.model_dump(), _user(request)["username"])
 
 
 @app.post("/api/scenarios/{sid}/solve/operational")
-def solve_operational(sid: str, body: OperationalSolve):
+def solve_operational(sid: str, body: OperationalSolve, request: Request):
     _scenario(sid)
-    return submit(sid, "operational", body.model_dump())
+    return submit(sid, "operational", body.model_dump(), _user(request)["username"])
 
 
 # ---------------------------------------------------------------------- process orders
@@ -278,15 +436,36 @@ def delete_incident(sid: str, iid: str):
     return store.delete_incident(sid, iid)
 
 
+class Signature(BaseModel):
+    password: str | None = None
+    comment: str = Field("", max_length=500)
+
+
+SIGN_MEANING = "Approved: schedule released to the shop floor and to SAP"
+
+
 @app.post("/api/scenarios/{sid}/publish/{month}")
-def publish(sid: str, month: str = Path(pattern=MONTH)):
+def publish(sid: str, request: Request, body: Signature | None = None, month: str = Path(pattern=MONTH)):
     """The current schedule becomes the version the shop floor works with (frozen zone, stability).
+    With sign-in enabled this is an electronic signature: password re-entry and a comment.
     New and changed process orders go to the outbox for SAP."""
     _scenario(sid)
+    u = _user(request)
+    body = body or Signature()
+    if AUTH_ENABLED:
+        if not body.password or not auth.verify(u["username"], body.password):
+            raise HTTPException(401, "signature failed: password is wrong")
+        if not body.comment.strip():
+            raise HTTPException(400, "signature needs a comment")
     try:
         out = store.publish(sid, month)
     except KeyError:
         raise HTTPException(404, "no schedule for this month yet")
+    sig = {"by": u["username"], "name": u.get("name"), "at": time.time(), "meaning": SIGN_MEANING, "comment": body.comment}
+    pub = store.read_result(sid, f"published_{month}")
+    pub["signature"] = sig
+    store.write_result(sid, f"published_{month}", pub)
+    request.state.audit = {"signature": {k: v for k, v in sig.items() if k != "at"}}
     from pharmasched.data import load_dataset
     ds = load_dataset(store.data_dir(sid))
     entries, state = store.outbox(sid), store.outbox_state(sid)
@@ -308,7 +487,7 @@ def get_published(sid: str, month: str = Path(pattern=MONTH)):
 
 
 @app.post("/api/scenarios/{sid}/roll")
-def roll(sid: str):
+def roll(sid: str, request: Request):
     """Close the first month (stock, lots, demand), add a new last month, and re-plan."""
     _scenario(sid)
     if any(j["status"] in ("queued", "running") for j in store.jobs(sid)):
@@ -318,7 +497,7 @@ def roll(sid: str):
         summary = roll_forward(store, sid)
     except (ValueError, StoreError) as e:
         raise HTTPException(400, str(e))
-    summary["job"] = submit(sid, "tactical", {"time_limit": 60})
+    summary["job"] = submit(sid, "tactical", {"time_limit": 60}, _user(request)["username"])
     return summary
 
 
@@ -440,7 +619,12 @@ def io_preview(sid: str, table: str, body: Upload):
     cur = store.read_table(sid, table)
     columns = cur["columns"] or list(SAP.get(table, {}).get("columns", {}))
     rows, warnings = normalize(table, raw, columns)
-    d = diff(table, cur["rows"], rows, body.mode)
+    return _make_preview(sid, table, body.filename, body.mode, columns, cur["rows"], rows, warnings, len(raw))
+
+
+def _make_preview(sid: str, table: str, filename: str, mode: str, columns: list, current: list, rows: list,
+                  warnings: list, read: int) -> dict:
+    d = diff(table, current, rows, mode)
     errors = []
     try:
         store.write_table(sid, table, {"columns": columns, "rows": d["rows"]}, via="import", dry_run=True)
@@ -448,8 +632,8 @@ def io_preview(sid: str, table: str, body: Upload):
         errors.append(str(e))
     if d["duplicates"]:
         warnings.append(f"{d['duplicates']} duplicate key(s) in the file: the last row wins")
-    preview = {"table": table, "filename": body.filename, "mode": body.mode, "columns": columns, "rows": d["rows"],
-               "summary": {"read": len(raw), "added": len(d["added"]), "changed": len(d["changed"]),
+    preview = {"table": table, "filename": filename, "mode": mode, "columns": columns, "rows": d["rows"],
+               "summary": {"read": read, "added": len(d["added"]), "changed": len(d["changed"]),
                            "removed": len(d["removed"]), "result_rows": len(d["rows"])},
                "warnings": warnings, "errors": errors}
     pid = store.save_preview(sid, preview)
@@ -458,7 +642,7 @@ def io_preview(sid: str, table: str, body: Upload):
 
 
 @app.post("/api/scenarios/{sid}/io/previews/{pid}/apply")
-def io_apply(sid: str, pid: str):
+def io_apply(sid: str, pid: str, request: Request):
     _scenario(sid)
     try:
         p = store.load_preview(sid, pid)
@@ -470,6 +654,7 @@ def io_apply(sid: str, pid: str):
         meta = store.write_table(sid, p["table"], {"columns": p["columns"], "rows": p["rows"]}, via="import")
     except StoreError as e:
         raise HTTPException(400, str(e))
+    request.state.audit = {"import": {"table": p["table"], "file": p["filename"], "mode": p["mode"], **p["summary"]}}
     store.log_import(sid, {"table": p["table"], "file": p["filename"], "mode": p["mode"], **p["summary"],
                            "source": store.sources(sid).get(p["table"], "local")})
     store.drop_preview(sid, pid)
@@ -515,6 +700,79 @@ def mark_exported(sid: str, body: MarkExported):
             e["status"], e["exported_at"] = "exported", now
     store.save_outbox(sid, entries)
     return entries
+
+
+# ---------------------------------------------------------------------- S/4HANA connector
+@app.get("/api/s4/status")
+def s4_status():
+    from .s4 import load_config, mode
+    cfg = load_config()
+    return {"mode": mode(), "base_url": os.environ.get("S4_BASE_URL", "") if mode() == "live" else "",
+            "client": os.environ.get("S4_CLIENT", ""), "tables": sorted(cfg["tables"]), "note": cfg.get("_note", "")}
+
+
+@app.post("/api/s4/test")
+def s4_test():
+    from .s4 import S4Error, connector
+    c = connector()
+    if c is None:
+        raise HTTPException(400, "no S/4HANA connection configured (S4_BASE_URL or S4_MOCK=1)")
+    try:
+        return c.test()
+    except S4Error as e:
+        raise HTTPException(502, str(e))
+
+
+@app.post("/api/scenarios/{sid}/s4/fetch/{table}")
+def s4_fetch(sid: str, table: str):
+    """Read the table from S/4HANA into an import preview (apply it like a file upload)."""
+    _scenario(sid)
+    from pharmasched.data import load_dataset
+    from .s4 import S4Error, connector, load_config, overlay
+    c = connector()
+    if c is None:
+        raise HTTPException(400, "no S/4HANA connection configured (S4_BASE_URL or S4_MOCK=1)")
+    cfg = load_config()["tables"].get(table)
+    if cfg is None:
+        raise HTTPException(400, f"{table} is not configured for S/4HANA (s4_config.json)")
+    ds = load_dataset(store.data_dir(sid))
+    known = {"components": set(ds.components), "materials": set(ds.materials)}.get(cfg.get("only_known"))
+    wc_to_line = {l.work_center: lid for lid, l in ds.lines.items() if l.work_center}
+    try:
+        fetched = c.fetch_rows(table, ds.params.get("plant", "1000"), known, wc_to_line)
+    except S4Error as e:
+        raise HTTPException(502, str(e))
+    cur = store.read_table(sid, table)
+    rows = overlay(table, cur["columns"], cur["rows"], fetched, cfg)
+    warn = [f"{len(fetched)} record(s) read from S/4HANA ({cfg['service']}/{cfg['entity']})"]
+    return _make_preview(sid, table, f"S/4HANA {cfg['entity']}", "replace", cur["columns"], cur["rows"], rows, warn,
+                         len(fetched))
+
+
+@app.post("/api/scenarios/{sid}/s4/send")
+def s4_send(sid: str, request: Request):
+    """Send the open outbox entries to S/4HANA; failed entries stay open with the error."""
+    _scenario(sid)
+    from .s4 import S4Error, connector
+    c = connector()
+    if c is None:
+        raise HTTPException(400, "no S/4HANA connection configured (S4_BASE_URL or S4_MOCK=1)")
+    entries = store.outbox(sid)
+    sent, failed = 0, 0
+    for e in entries:
+        if e["status"] != "open":
+            continue
+        try:
+            e["sap_response"] = c.send(e)
+            e["status"], e["exported_at"], e["exported_via"] = "exported", time.time(), "S/4HANA"
+            e.pop("last_error", None)
+            sent += 1
+        except S4Error as err:
+            e["last_error"] = str(err)
+            failed += 1
+    store.save_outbox(sid, entries)
+    request.state.audit = {"sent": sent, "failed": failed}
+    return {"sent": sent, "failed": failed, "entries": entries}
 
 
 # ---------------------------------------------------------------------- UI

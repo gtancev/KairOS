@@ -1,0 +1,60 @@
+{
+  "_note": "Default mapping of tool tables to S/4HANA OData V2 services. Service, entity, field names and code values follow common S/4HANA conventions but MUST be verified against the target system (API hub / transaction /IWFND/MAINT_SERVICE) before go-live. Override with S4_CONFIG=/path/to/own.json.",
+  "odata_root": "/sap/opu/odata/sap",
+  "page_size": 500,
+  "tables": {
+    "lots": {
+      "service": "API_MATERIAL_STOCK_SRV",
+      "entity": "A_MatlStkInAcctMod",
+      "filter": "Plant eq '{plant}' and Batch ne ''",
+      "fields": {"Material": "component", "Batch": "lot", "MatlWrhsStkQtyInMatlBaseUnit": "qty", "InventoryStockType": "status"},
+      "values": {"status": {"01": "UNRESTRICTED", "02": "QUALITY", "07": "BLOCKED"}},
+      "aggregate": "sum",
+      "only_known": "components",
+      "snapshot_removes": {"status": ["UNRESTRICTED", "QUALITY", "BLOCKED"]}
+    },
+    "inventory": {
+      "service": "API_MATERIAL_STOCK_SRV",
+      "entity": "A_MatlStkInAcctMod",
+      "filter": "Plant eq '{plant}' and InventoryStockType eq '01'",
+      "fields": {"Material": "material", "MatlWrhsStkQtyInMatlBaseUnit": "on_hand_units"},
+      "aggregate": "sum",
+      "only_known": "materials",
+      "zero_missing": "on_hand_units"
+    },
+    "production_versions": {
+      "service": "API_PRODUCTION_VERSION_SRV",
+      "entity": "A_ProductionVersion",
+      "filter": "Plant eq '{plant}'",
+      "fields": {"Material": "material", "ProductionVersion": "prod_version", "ProductionLine": "line_id",
+                 "ValidityStartDate": "valid_from", "ValidityEndDate": "valid_to"},
+      "work_center_columns": ["line_id"],
+      "only_known": "materials",
+      "snapshot_removes": {}
+    },
+    "bom": {
+      "service": "API_BILL_OF_MATERIAL_SRV;v=0002",
+      "entity": "MaterialBOMItem",
+      "filter": "Plant eq '{plant}'",
+      "fields": {"Material": "material", "BillOfMaterialComponent": "component", "BillOfMaterialItemQuantity": "qty"},
+      "only_known": "materials",
+      "snapshot_removes": {}
+    },
+    "demand": {
+      "service": "API_PLND_INDEP_RQMT_SRV",
+      "entity": "PlannedIndepRqmtItem",
+      "filter": "Plant eq '{plant}'",
+      "fields": {"Product": "material", "WorkingDayDate": "month", "PlannedQuantity": "demand_units"},
+      "aggregate": "sum",
+      "only_known": "materials"
+    }
+  },
+  "process_orders": {
+    "service": "API_PROCESS_ORDER_2_SRV",
+    "entity": "A_ProcessOrder_2",
+    "key_field": "ManufacturingOrder",
+    "create": "POST",
+    "change": "PATCH",
+    "cancel": {"method": "PATCH", "body": {"MfgOrderIsToBeDeleted": true}}
+  }
+}

@@ -35,6 +35,8 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [target, setTarget] = useState<string>("");
+  const [s4, setS4] = useState<{ mode: string; base_url: string; client: string; tables: string[]; note: string } | null>(null);
+  const [s4Msg, setS4Msg] = useState<string | null>(null);
 
   const load = async () => {
     try {
@@ -49,6 +51,7 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
   useEffect(() => {
     load();
     api.sapMapping().then(setMapping).catch(() => setMapping({}));
+    api.s4Status().then(setS4).catch(() => setS4(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scenario.id]);
 
@@ -107,6 +110,39 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
     }
   };
   const openEntries = outbox.filter((e) => e.status === "open");
+  const s4On = !!s4 && s4.mode !== "off";
+  const fetchS4 = async (table: string) => {
+    setBusy(true);
+    setUpload(null);
+    try {
+      setPreview(await api.s4Fetch(scenario.id, table));
+    } catch (e) {
+      onError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const testS4 = async () => {
+    try {
+      const r = await api.s4Test();
+      setS4Msg(`Connection OK (${r.service}/${r.entity})`);
+    } catch (e) {
+      setS4Msg(`Connection failed: ${e instanceof Error ? e.message : e}`);
+    }
+  };
+  const sendS4 = async () => {
+    if (!window.confirm(`Send ${openEntries.length} open process order entr${openEntries.length === 1 ? "y" : "ies"} to S/4HANA?`)) return;
+    setBusy(true);
+    try {
+      const r = await api.s4Send(scenario.id);
+      setOutbox(r.entries);
+      setS4Msg(`${r.sent} sent to S/4HANA${r.failed ? `, ${r.failed} failed (see the outbox)` : ""}`);
+    } catch (e) {
+      onError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <>
@@ -123,6 +159,28 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
       </div>
       <input ref={fileRef} type="file" accept=".csv,.txt,.xlsx,.xlsm" style={{ display: "none" }} onChange={(e) => onFile(e.target.files?.[0])} />
 
+      <div className="panel">
+        <h3>S/4HANA connection</h3>
+        <div className="toolbar" style={{ marginBottom: 4 }}>
+          {s4?.mode === "live" && <span className="lotchip">live: {s4.base_url}{s4.client ? ` · client ${s4.client}` : ""}</span>}
+          {s4?.mode === "mock" && <span className="lotchip qc">demo: built-in mock S/4HANA service</span>}
+          {(!s4 || s4.mode === "off") && <span className="pill">not configured: file exchange only</span>}
+          {s4On && (
+            <button className="btn small" onClick={testS4}>
+              Test connection
+            </button>
+          )}
+          {s4On && <span className="note">tables from SAP: {s4.tables.join(", ")}</span>}
+          {s4Msg && <span className="note">{s4Msg}</span>}
+        </div>
+        <p className="note" style={{ margin: 0 }}>
+          {s4On
+            ? "“Fetch from SAP” reads a table into the same preview as a file upload; nothing changes until you apply it. “Send to SAP” transfers the open outbox."
+            : "Set S4_BASE_URL, S4_USER, S4_PASSWORD (and S4_CLIENT) for a live system, or S4_MOCK=1 for the demo service."}{" "}
+          {s4?.note}
+        </p>
+      </div>
+
       {preview && (
         <div className="panel" style={{ borderColor: "var(--accent)" }}>
           <h3>
@@ -131,7 +189,7 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
           <div className="toolbar" style={{ marginBottom: 8 }}>
             <label className="inline">
               Mode
-              <select value={preview.mode} disabled={busy} onChange={(e) => upload && runPreview(upload, e.target.value)}>
+              <select value={preview.mode} disabled={busy || !upload} onChange={(e) => upload && runPreview(upload, e.target.value)}>
                 <option value="replace">replace the whole table</option>
                 <option value="merge">merge (add / update by key, keep the rest)</option>
               </select>
@@ -221,6 +279,14 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
                       <button className="btn small primary" disabled={busy} onClick={() => pick(t.table)}>
                         ⬆ Upload…
                       </button>
+                      {s4On && s4?.tables.includes(t.table) && (
+                        <>
+                          {" "}
+                          <button className="btn small" disabled={busy} onClick={() => fetchS4(t.table)}>
+                            ⇩ Fetch from SAP
+                          </button>
+                        </>
+                      )}
                     </td>
                   </tr>
                   {open === t.table && mapping[t.table] && (
@@ -279,6 +345,11 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
             <button className="btn small" disabled={!openEntries.length} onClick={markAll}>
               Mark open as exported
             </button>
+            {s4On && (
+              <button className="btn small primary" disabled={!openEntries.length || busy} onClick={sendS4}>
+                ⇧ Send to SAP
+              </button>
+            )}
           </div>
           <div className="table-wrap" style={{ maxHeight: 380 }}>
             <table className="grid" style={{ width: "100%" }}>
@@ -306,7 +377,13 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
                       <td>{p.ProductionVersion ?? ""}</td>
                       <td>{p.MfgOrderPlannedStartDate ? `${p.MfgOrderPlannedStartDate} ${String(p.MfgOrderPlannedStartTime).slice(0, 5)}` : ""}</td>
                       <td>{p.MfgOrderPlannedEndDate ? `${p.MfgOrderPlannedEndDate} ${String(p.MfgOrderPlannedEndTime).slice(0, 5)}` : ""}</td>
-                      <td>{e.status === "open" ? <span className="pill warn">open</span> : <span className="note">exported</span>}</td>
+                      <td title={e.last_error ?? ""}>
+                        {e.status === "open" ? (
+                          <span className="pill warn">{e.last_error ? "failed, open" : "open"}</span>
+                        ) : (
+                          <span className="note">exported{e.exported_via ? ` via ${e.exported_via}` : ""}</span>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}

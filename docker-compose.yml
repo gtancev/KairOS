@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    image: pharma-scheduling:latest
+    container_name: pharma-scheduling
+    ports:
+      # bound to localhost only: the app has no login yet
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - scheduling-data:/data
+    environment:
+      SOLVER_WORKERS: "1"     # solves run one at a time
+      # SOLVER_THREADS: "4"   # CPU threads per solve (default: all cores)
+    restart: unless-stopped
+
+volumes:
+  scheduling-data:

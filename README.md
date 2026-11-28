@@ -15,6 +15,44 @@ model then reports what actually fits, for example whether all batches are fille
 
 ![flow](docs/flow.svg)
 
+## Web app (Docker)
+
+```bash
+docker compose up -d --build
+```
+
+Then open **http://localhost:8000**. On first start the app creates a *Baseline* scenario from the
+synthetic dataset and plans 24 months automatically (about a minute).
+
+- **Tactical plan:** capacity heatmap per resource and month. Click a month for its batches by line, then schedule it.
+- **Schedule:** a Gantt chart of every batch step on every unit (thaw, dispensing, vessels, lines, freeze dryers,
+  inspection), with cleanings and downtime. Click a bar to highlight the whole batch. KPIs, rule check, utilisation.
+- **Master data:** edit demand (with a "+x % from/to" what-if tool), stock, materials, products, lines,
+  equipment, downtime and process rules. Edits are validated before they are saved.
+- **Scenarios:** duplicate a scenario, change its data, re-plan and compare. Every scenario keeps its own data and results.
+
+Solves run in a background process, so the UI stays responsive. Data lives in the Docker volume
+`scheduling-data` and survives restarts and rebuilds. The port is bound to `127.0.0.1` because the app has no
+login yet.
+
+| Command | Effect |
+|---|---|
+| `docker compose up -d --build` | build and start (rebuild after pulling new code) |
+| `docker compose logs -f` | follow the server log |
+| `docker compose down` | stop (data is kept) |
+| `docker compose down -v` | stop and **delete all scenarios** |
+
+Settings in `docker-compose.yml`: `SOLVER_WORKERS` (solves in parallel, default 1) and
+`SOLVER_THREADS` (CPU threads per solve, default all cores).
+
+### Developing without Docker
+
+```bash
+pip install -r requirements-dev.txt
+uvicorn server.main:app --reload --port 8000     # API on :8000
+cd frontend && npm install && npm run dev       # UI on :5173, proxies /api to :8000
+```
+
 ## Process model
 
 Every batch runs through:
@@ -63,10 +101,10 @@ All master data is plain CSV, so an ERP extract can replace it:
 | `downtime.csv` | maintenance and shutdowns (resource `SITE` blocks everything) |
 | `params.json` | hold times, campaign size, efficiency factors, cost weights |
 
-## Run
+## Command line
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 python run.py                 # tactical + operational for the first month, about 2 minutes
 python run.py --month 2027-09 # detail a different month
 python run.py --regen --start 2027-01 --months 24
@@ -83,15 +121,31 @@ solver model, so a modelling error shows up as a violation instead of a plausibl
 ## Code map
 
 ```
-pharmasched/
-  data.py         master data model, CSV loader, calendar/downtime arithmetic
-  synthetic.py    dataset generator
-  tactical.py     24-month MILP
-  operational.py  CP-SAT batch scheduler + utilisation KPIs
-  validate.py     independent constraint checker
-  report.py       HTML report (heatmap, bars, Gantt), no external assets
-run.py            end-to-end pipeline
+pharmasched/          solver core (no web dependencies)
+  data.py             master data model, CSV loader, calendar/downtime arithmetic
+  synthetic.py        dataset generator
+  tactical.py         24-month MILP
+  operational.py      CP-SAT batch scheduler (greedy warm start) + utilisation KPIs
+  validate.py         independent constraint checker
+  report.py           static HTML report (used by run.py)
+server/               FastAPI backend
+  main.py             REST API + serves the built UI
+  store.py            scenarios on disk, data validation, job table (SQLite)
+  jobs.py             background solves in a separate process
+  serialize.py        results -> JSON for the UI
+frontend/             React + TypeScript (Vite), Gantt with vis-timeline
+  src/views/          PlanView, ScheduleView, DataView
+run.py                command-line pipeline
+Dockerfile            two stages: build UI, then Python runtime
+docker-compose.yml    one service + data volume
 ```
+
+### Operational solver note
+
+A month's schedule has a "cliff" around shutdowns: either every batch finishes before the year-end shutdown
+or one batch spills over and the end jumps by more than a week. The scheduler therefore first builds a greedy
+schedule (place each batch at the earliest time its whole chain fits) and gives it to CP-SAT as a warm start,
+which then improves it. 15–30 s is usually enough.
 
 ## Modelling assumptions (to revisit)
 
@@ -104,10 +158,11 @@ run.py            end-to-end pipeline
 
 ## Roadmap
 
-1. **Rolling execution:** carry the operational state over between months (WIP, line counter, freeze dryer occupancy).
-2. **Feedback loop:** feed operational infeasibility or overflow back as tactical capacity cuts.
-3. **Personnel:** shift calendars and a cumulative constraint on gowned operators in grade A/B.
-4. **Sequence rules:** product-family changeover matrix, potency ordering, campaign windows (media-fill validated durations).
-5. **Scenarios:** line outage, demand shock, new freeze dryer, compared side by side.
-6. **ERP interface:** import demand and stock from SAP extracts, export planned orders.
-7. **UI:** interactive Gantt with drag-and-drop and re-optimisation.
+1. **Interactive Gantt chart:** drag a batch, pin it, re-optimise the rest around it; live rule check of manual moves.
+2. **Scenario comparison:** KPIs of two scenarios side by side.
+3. **Rolling execution:** carry the operational state over between months (WIP, line counter, freeze dryer occupancy).
+4. **Feedback loop:** feed operational infeasibility or overflow back as tactical capacity cuts.
+5. **Personnel:** shift calendars and a cumulative constraint on gowned operators in grade A/B.
+6. **Sequence rules:** product-family changeover matrix, potency ordering, campaign windows (media-fill validated durations).
+7. **ERP interface:** import demand and stock from SAP extracts, export planned orders.
+8. **Users:** login, roles and an audit trail, needed before it runs on a shared server.

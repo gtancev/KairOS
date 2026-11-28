@@ -1,0 +1,428 @@
+import { useEffect, useMemo, useState } from "react";
+import { api, Scenario, Table } from "../api";
+import { monthLabel } from "../util";
+
+const TABS: [string, string, string][] = [
+  ["demand", "Demand", "Demand in units per ERP material and month. The tactical plan converts it into whole batches."],
+  ["inventory", "Stock", "On-hand stock and safety stock per material, in units."],
+  ["materials", "Materials", "ERP material numbers: product, format (VIAL, LYO, PFS), batch size in units, visual inspection hours."],
+  ["products", "Products", "Per product: thaw hours, compounding hours, freeze-drying cycle hours (used for LYO materials)."],
+  ["lines", "Filling lines", "Line type (VIAL or SYRINGE), set-up, cleaning after each batch, extended cleaning per campaign, fill rate in units/hour per format. Preference cost > 0 makes the plan avoid a line."],
+  ["units", "Equipment", "Equipment units and their pool: THAW, DISP, VESSEL, LYO, VI-VIAL, VI-SYRINGE. Add a unit to add capacity."],
+  ["downtime", "Downtime", "Maintenance and shutdowns. Resource is a line, a unit, or SITE (blocks everything). Times as YYYY-MM-DDTHH:MM:SS."],
+  ["params", "Rules", "Hold times, campaign size, planning limits and cost weights."],
+];
+
+interface Props {
+  scenario: Scenario;
+  onSaved: () => void;
+  onError: (msg: string) => void;
+}
+
+export function DataView({ scenario, onSaved, onError }: Props) {
+  const [tab, setTab] = useState("demand");
+  const info = TABS.find((t) => t[0] === tab)!;
+  return (
+    <>
+      <div className="toolbar">
+        <h2>Master data</h2>
+        <span className="note">Changes are saved per scenario. Duplicate the scenario first to compare a what-if against the baseline.</span>
+      </div>
+      <div className="subtabs">
+        {TABS.map(([k, label]) => (
+          <button key={k} className={`chip ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="note">{info[2]}</p>
+      {tab === "demand" ? (
+        <DemandEditor key={scenario.id} scenario={scenario} onSaved={onSaved} onError={onError} />
+      ) : tab === "params" ? (
+        <ParamsEditor key={scenario.id} scenario={scenario} onSaved={onSaved} onError={onError} />
+      ) : (
+        <TableEditor key={`${scenario.id}-${tab}`} scenario={scenario} table={tab} onSaved={onSaved} onError={onError} />
+      )}
+    </>
+  );
+}
+
+function SaveBar({ dirty, saving, onSave, onRevert, msg }: { dirty: boolean; saving: boolean; onSave: () => void; onRevert: () => void; msg: string | null }) {
+  return (
+    <div className="toolbar" style={{ marginTop: 10 }}>
+      <button className="btn primary" disabled={!dirty || saving} onClick={onSave}>
+        {saving ? "Saving…" : "Save changes"}
+      </button>
+      <button className="btn" disabled={!dirty || saving} onClick={onRevert}>
+        Revert
+      </button>
+      {msg && <span className="note">{msg}</span>}
+    </div>
+  );
+}
+
+function TableEditor({ scenario, table, onSaved, onError }: { scenario: Scenario; table: string } & Omit<Props, "scenario">) {
+  const [orig, setOrig] = useState<Table | null>(null);
+  const [rows, setRows] = useState<Record<string, string>[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = () =>
+    api
+      .table(scenario.id, table)
+      .then((t) => {
+        setOrig(t);
+        setRows(t.rows.map((r) => ({ ...r })));
+      })
+      .catch((e) => onError(String(e)));
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scenario.id, table]);
+
+  if (!orig) return <div className="empty">Loading…</div>;
+  const dirty = JSON.stringify(rows) !== JSON.stringify(orig.rows);
+  const save = async () => {
+    setSaving(true);
+    setErr(null);
+    try {
+      await api.saveTable(scenario.id, table, { columns: orig.columns, rows });
+      setMsg("Saved. Re-plan to use the new data.");
+      await load();
+      onSaved();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="panel">
+      {err && <div className="banner error">Not saved: {err}</div>}
+      <div className="table-wrap">
+        <table className="grid edit" style={{ width: "100%" }}>
+          <thead>
+            <tr>
+              {orig.columns.map((c) => (
+                <th key={c}>{c}</th>
+              ))}
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                {orig.columns.map((c) => (
+                  <td key={c}>
+                    <input
+                      value={r[c] ?? ""}
+                      className={orig.rows[i]?.[c] !== r[c] ? "changed" : ""}
+                      onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, [c]: e.target.value } : x)))}
+                    />
+                  </td>
+                ))}
+                <td>
+                  <button className="btn small danger" title="Delete row" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                    ✕
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="toolbar" style={{ marginTop: 8, marginBottom: 0 }}>
+        <button
+          className="btn small"
+          onClick={() => setRows([...rows, Object.fromEntries(orig.columns.map((c) => [c, rows.length ? rows[rows.length - 1][c] : ""]))])}
+        >
+          + Add row (copy of last)
+        </button>
+        <span className="note">{rows.length} rows</span>
+      </div>
+      <SaveBar dirty={dirty} saving={saving} onSave={save} onRevert={() => (setRows(orig.rows.map((r) => ({ ...r }))), setErr(null))} msg={msg} />
+    </div>
+  );
+}
+
+function DemandEditor({ scenario, onSaved, onError }: Omit<Props, "scenario"> & { scenario: Scenario }) {
+  const [orig, setOrig] = useState<Record<string, number> | null>(null);
+  const [vals, setVals] = useState<Record<string, number>>({});
+  const [mats, setMats] = useState<{ material: string; format: string; description: string; batch_units: number }[]>([]);
+  const [fmt, setFmt] = useState("ALL");
+  const [factor, setFactor] = useState(10);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [inBatches, setInBatches] = useState(false);
+
+  const load = async () => {
+    try {
+      const [d, m] = await Promise.all([api.table(scenario.id, "demand"), api.table(scenario.id, "materials")]);
+      const o: Record<string, number> = {};
+      for (const r of d.rows) o[`${r.material}|${r.month}`] = +r.demand_units;
+      setOrig(o);
+      setVals({ ...o });
+      setMats(m.rows.map((r) => ({ material: r.material, format: r.format, description: r.description, batch_units: +r.batch_units })));
+    } catch (e) {
+      onError(String(e));
+    }
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scenario.id]);
+
+  const months = useMemo(() => [...new Set(Object.keys(orig ?? {}).map((k) => k.split("|")[1]))].sort(), [orig]);
+  useEffect(() => {
+    if (months.length) {
+      setFrom((f) => f || months[0]);
+      setTo((t) => t || months[months.length - 1]);
+    }
+  }, [months]);
+
+  if (!orig) return <div className="empty">Loading…</div>;
+  const shown = mats.filter((m) => fmt === "ALL" || m.format === fmt);
+  const dirty = Object.keys(vals).some((k) => vals[k] !== orig[k]);
+  const scale = () => {
+    const f = 1 + factor / 100;
+    const next = { ...vals };
+    for (const m of shown) for (const mo of months) if (mo >= from && mo <= to) {
+      const k = `${m.material}|${mo}`;
+      if (k in next) next[k] = Math.round(next[k] * f);
+    }
+    setVals(next);
+  };
+  const save = async () => {
+    setSaving(true);
+    setErr(null);
+    try {
+      const rows = Object.entries(vals).map(([k, v]) => {
+        const [material, month] = k.split("|");
+        return { material, month, demand_units: String(Math.max(0, Math.round(v))) };
+      });
+      await api.saveTable(scenario.id, "demand", { columns: ["material", "month", "demand_units"], rows });
+      setMsg("Saved. Re-plan to use the new demand.");
+      await load();
+      onSaved();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const totalBatches = (mo: string) =>
+    shown.reduce((a, m) => a + (vals[`${m.material}|${mo}`] ?? 0) / m.batch_units, 0);
+
+  return (
+    <div className="panel">
+      {err && <div className="banner error">Not saved: {err}</div>}
+      <div className="toolbar">
+        <label className="inline">
+          Format
+          <select value={fmt} onChange={(e) => setFmt(e.target.value)}>
+            {["ALL", "VIAL", "LYO", "PFS"].map((f) => (
+              <option key={f}>{f}</option>
+            ))}
+          </select>
+        </label>
+        <label className="inline">
+          <input type="checkbox" checked={inBatches} onChange={(e) => setInBatches(e.target.checked)} />
+          show in batches
+        </label>
+        <span className="spacer" />
+        <span className="note">What-if:</span>
+        <label className="inline">
+          change shown materials by
+          <input type="number" value={factor} onChange={(e) => setFactor(+e.target.value)} style={{ width: 70 }} />%
+        </label>
+        <label className="inline">
+          from
+          <select value={from} onChange={(e) => setFrom(e.target.value)}>
+            {months.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </label>
+        <label className="inline">
+          to
+          <select value={to} onChange={(e) => setTo(e.target.value)}>
+            {months.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </label>
+        <button className="btn" onClick={scale}>
+          Apply
+        </button>
+      </div>
+      <div className="table-wrap">
+        <table className="grid edit">
+          <thead>
+            <tr>
+              <th>Material</th>
+              <th>Description</th>
+              {months.map((m) => (
+                <th key={m} className="num">
+                  {monthLabel(m)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((m) => (
+              <tr key={m.material}>
+                <td>{m.material}</td>
+                <td>{m.description}</td>
+                {months.map((mo) => {
+                  const k = `${m.material}|${mo}`;
+                  const v = vals[k] ?? 0;
+                  return (
+                    <td key={mo}>
+                      {inBatches ? (
+                        <span style={{ padding: "0 5px", color: v !== orig[k] ? "var(--accent)" : undefined }}>
+                          {(v / m.batch_units).toFixed(1)}
+                        </span>
+                      ) : (
+                        <input
+                          type="number"
+                          min={0}
+                          value={v}
+                          className={v !== orig[k] ? "changed" : ""}
+                          style={{ minWidth: 76, textAlign: "right" }}
+                          onChange={(e) => setVals({ ...vals, [k]: +e.target.value })}
+                        />
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+            <tr>
+              <td colSpan={2}>
+                <b>Total (batch equivalents)</b>
+              </td>
+              {months.map((mo) => (
+                <td key={mo} className="num">
+                  <b>{totalBatches(mo).toFixed(1)}</b>
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <SaveBar dirty={dirty} saving={saving} onSave={save} onRevert={() => (setVals({ ...orig }), setErr(null))} msg={msg} />
+    </div>
+  );
+}
+
+const PARAM_HELP: Record<string, string> = {
+  dispensing_h: "Dispensing duration (h)",
+  vessel_clean_h: "Vessel CIP/SIP after the fill (h)",
+  lyo_turnaround_h: "Freeze dryer unload + defrost + CIP/SIP (h)",
+  max_thaw_to_dispense_h: "Max. hold: thaw end → dispensing (h)",
+  max_dispense_to_compound_h: "Max. hold: dispensing → compounding (h)",
+  max_compound_to_fill_end_h: "Max. bulk hold: compounding end → fill end (h)",
+  max_fill_to_lyo_h: "Max. hold: fill end → freeze dryer (h)",
+  campaign_size: "Batches per campaign before extended cleaning",
+  pre_thaw_h: "Thawing may start this many hours before the month",
+  cost_backlog_per_batch: "Cost weight: backlog per batch-month",
+  cost_ss_shortfall_per_batch: "Cost weight: below safety stock per batch-month",
+  cost_holding_per_batch_month: "Cost weight: stock holding per batch-month",
+};
+
+function ParamsEditor({ scenario, onSaved, onError }: Omit<Props, "scenario"> & { scenario: Scenario }) {
+  const [orig, setOrig] = useState<Record<string, unknown> | null>(null);
+  const [vals, setVals] = useState<Record<string, unknown>>({});
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = () =>
+    api
+      .params(scenario.id)
+      .then((p) => {
+        setOrig(p);
+        setVals(JSON.parse(JSON.stringify(p)));
+      })
+      .catch((e) => onError(String(e)));
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scenario.id]);
+  if (!orig) return <div className="empty">Loading…</div>;
+  const dirty = JSON.stringify(vals) !== JSON.stringify(orig);
+  const eff = (vals.tactical_efficiency ?? {}) as Record<string, number>;
+  const save = async () => {
+    setSaving(true);
+    setErr(null);
+    try {
+      await api.saveTable(scenario.id, "params", vals);
+      setMsg("Saved. Re-plan and reschedule to apply.");
+      await load();
+      onSaved();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="panel">
+      {err && <div className="banner error">Not saved: {err}</div>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: 24 }}>
+        <div>
+          <h3>Process rules</h3>
+          <table className="grid edit" style={{ width: "100%" }}>
+            <tbody>
+              {Object.entries(vals)
+                .filter(([, v]) => typeof v === "number")
+                .map(([k, v]) => (
+                  <tr key={k}>
+                    <td>{PARAM_HELP[k] ?? k}</td>
+                    <td style={{ width: 110 }}>
+                      <input
+                        type="number"
+                        value={v as number}
+                        className={orig[k] !== v ? "changed" : ""}
+                        style={{ textAlign: "right" }}
+                        onChange={(e) => setVals({ ...vals, [k]: +e.target.value })}
+                      />
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <h3>Tactical planning limits</h3>
+          <p className="note">Maximum share of available hours the 24-month plan may load per resource (keeps headroom for sequencing).</p>
+          <table className="grid edit" style={{ width: "100%" }}>
+            <tbody>
+              {Object.entries(eff).map(([k, v]) => (
+                <tr key={k}>
+                  <td>{k === "LINE" ? "Filling lines" : k}</td>
+                  <td style={{ width: 110 }}>
+                    <input
+                      type="number"
+                      step={0.01}
+                      min={0.1}
+                      max={1}
+                      value={v}
+                      className={(orig.tactical_efficiency as Record<string, number>)[k] !== v ? "changed" : ""}
+                      style={{ textAlign: "right" }}
+                      onChange={(e) => setVals({ ...vals, tactical_efficiency: { ...eff, [k]: +e.target.value } })}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <SaveBar dirty={dirty} saving={saving} onSave={save} onRevert={() => (setVals(JSON.parse(JSON.stringify(orig))), setErr(null))} msg={msg} />
+    </div>
+  );
+}

@@ -57,6 +57,110 @@ def _int_windows(ds: Dataset, resource: str, origin: datetime, horizon_h: int):
     return out
 
 
+def _greedy(ds: Dataset, mats: list, lines_ok: list, m_start_h: int, H: int, dt) -> dict | None:
+    """Serial schedule generation used as a warm start for CP-SAT.
+
+    Batches are placed one at a time (lyophilised batches first, longest cycles
+    first) at the earliest time where the whole chain fits: thaw, dispensing,
+    compounding, filling within the bulk hold, freeze dryer, inspection.
+    Returns {batch index: placement}, or None if some batch does not fit.
+    """
+    P = ds.params
+    camp = int(P["campaign_size"])
+    busy = {}
+
+    def iv(r):
+        if r not in busy:
+            busy[r] = list(dt(r))
+        return busy[r]
+
+    def earliest(u, s, dur, latest):
+        t = s
+        while t <= latest:
+            clash = [b for a, b in iv(u) if a < t + dur and t < b]
+            if not clash:
+                return t
+            t = max(clash)
+        return None
+
+    def first_free(units, s, dur, latest):
+        best = None
+        for u in units:
+            t = earliest(u, s, dur, latest)
+            if t is not None and (best is None or t < best[0]):
+                best = (t, u)
+        return best
+
+    line_state = {lid: [m_start_h, 0] for lid in ds.lines}  # next free time, batches so far
+    prods = [ds.products[m.product_id] for m in mats]
+    order = sorted(range(len(mats)), key=lambda i: (not mats[i].is_lyo,
+                                                    -(prods[i].lyo_cycle_h if mats[i].is_lyo else 0),
+                                                    -prods[i].thaw_h))
+    out = {}
+    for i in order:
+        mat, prod = mats[i], prods[i]
+        lyo_occ = prod.lyo_cycle_h + P["lyo_turnaround_h"]
+        placed, t = None, 0
+        while placed is None and t <= H:
+            th = first_free(ds.units_in("THAW"), t, prod.thaw_h, H)
+            if th is None:
+                return None
+            ts, tu = th
+            te = ts + prod.thaw_h
+            d = first_free(ds.units_in("DISP"), max(te, m_start_h), P["dispensing_h"], te + P["max_thaw_to_dispense_h"])
+            if d is not None:
+                d_s, du = d
+                de = d_s + P["dispensing_h"]
+                for cs in range(de, de + P["max_dispense_to_compound_h"] + 1):
+                    ce = cs + prod.compounding_h
+                    best = None
+                    for lid in lines_ok[i]:
+                        line = ds.lines[lid]
+                        fd = line.fill_h(mat)
+                        after = line.clean_h + (line.ext_clean_h if (line_state[lid][1] + 1) % camp == 0 else 0)
+                        fs = earliest(lid, max(ce, line_state[lid][0]), fd + after,
+                                      ce + P["max_compound_to_fill_end_h"] - fd)
+                        if fs is None:
+                            continue
+                        fe = fs + fd
+                        vessel = first_free(ds.units_in("VESSEL"), cs, fe + P["vessel_clean_h"] - cs, cs)
+                        if vessel is None:
+                            continue
+                        lyo, ready = None, fe
+                        if mat.is_lyo:
+                            lyo = first_free(ds.units_in("LYO"), fe, lyo_occ, fe + P["max_fill_to_lyo_h"])
+                            if lyo is None:
+                                continue
+                            ready = lyo[0] + prod.lyo_cycle_h
+                        insp = first_free(ds.units_in(mat.inspection_pool), ready, mat.inspection_h, H)
+                        if insp is None:
+                            continue
+                        cand = (insp[0] + mat.inspection_h, fe, lid, fs, fd, after, vessel, lyo, insp)
+                        if best is None or cand[:2] < best[:2]:
+                            best = cand
+                    if best is not None:
+                        _, fe, lid, fs, fd, after, (vs, vu), lyo, (is_, iu) = best
+                        placed = {"thaw_s": ts, "thaw_unit": tu, "disp_s": d_s, "disp_unit": du,
+                                  "comp_s": cs, "vessel_unit": vu, "fill_s": fs, "fill_d": fd,
+                                  "line_id": lid, "slot": line_state[lid][1], "insp_s": is_, "insp_unit": iu}
+                        iv(tu).append((ts, te))
+                        iv(du).append((d_s, de))
+                        iv(vu).append((cs, fe + P["vessel_clean_h"]))
+                        iv(lid).append((fs, fe + after))
+                        iv(iu).append((is_, is_ + mat.inspection_h))
+                        if lyo is not None:
+                            placed["lyo_s"], placed["lyo_unit"] = lyo
+                            iv(lyo[1]).append((lyo[0], lyo[0] + lyo_occ))
+                        line_state[lid] = [fe + after, line_state[lid][1] + 1]
+                        break
+            if placed is None:
+                t = ts + 1
+        if placed is None:
+            return None
+        out[i] = placed
+    return out
+
+
 def solve_operational(
     ds: Dataset,
     month: str,
@@ -195,6 +299,10 @@ def solve_operational(
         model.AddNoOverlap(line_ivs)
     for i, b in enumerate(batches):
         model.AddExactlyOne(a for (j, _, _), a in assign.items() if j == i)
+    # symmetry breaking: batches of the same material are interchangeable, keep them in order
+    for i in range(1, len(batches)):
+        if (batches[i]["material"], batches[i]["lines_ok"]) == (batches[i - 1]["material"], batches[i - 1]["lines_ok"]):
+            model.Add(batches[i - 1]["v"]["fill_s"] <= batches[i]["v"]["fill_s"])
 
     # ---------------------------------------------------------------- unit no-overlap
     for u, ivs in unit_intervals.items():
@@ -210,6 +318,55 @@ def solve_operational(
     # tie-breaker: prefer the high-speed lines (preference_cost 0) over legacy ones
     pref = sum(int(10 * ds.lines[lid].preference_cost) * a for (_, lid, _), a in assign.items())
     model.Minimize(200 * makespan + sum(b["v"]["insp_e"] for b in batches) + pref)
+
+    # warm start: a greedy schedule as solution hint, which CP-SAT then improves
+    mats = [ds.materials[b["material"]] for b in batches]
+    g = _greedy(ds, mats, [b["lines_ok"] for b in batches], m_start_h, H, dt)
+    notes = []
+    if g is not None:
+        # identical batches are interchangeable: hand placements out in fill order so the
+        # hint respects the symmetry-breaking constraint above
+        groups = {}
+        for i, b in enumerate(batches):
+            groups.setdefault((b["material"], tuple(b["lines_ok"])), []).append(i)
+        g2 = {}
+        for idx in groups.values():
+            for i, p in zip(idx, sorted((g[j] for j in idx), key=lambda r: r["fill_s"])):
+                g2[i] = p
+        g = g2
+        hint_end = 0
+        for i, b in enumerate(batches):
+            r, v, mat = g[i], b["v"], mats[i]
+            prod = ds.products[mat.product_id]
+            fe = r["fill_s"] + r["fill_d"]
+            vals = {"thaw_s": r["thaw_s"], "thaw_e": r["thaw_s"] + prod.thaw_h,
+                    "disp_s": r["disp_s"], "disp_e": r["disp_s"] + P["dispensing_h"],
+                    "comp_s": r["comp_s"], "comp_e": r["comp_s"] + prod.compounding_h,
+                    "fill_s": r["fill_s"], "fill_d": r["fill_d"], "fill_e": fe,
+                    "vessel_e": fe + P["vessel_clean_h"], "vessel_d": fe + P["vessel_clean_h"] - r["comp_s"],
+                    "insp_s": r["insp_s"], "insp_e": r["insp_s"] + mat.inspection_h}
+            if mat.is_lyo:
+                vals["lyo_s"] = r["lyo_s"]
+                vals["lyo_busy_e"] = r["lyo_s"] + prod.lyo_cycle_h + P["lyo_turnaround_h"]
+            for k, val in vals.items():
+                model.AddHint(v[k], val)
+            for key in b["lits"]:
+                for u, lit in b["lits"][key].items():
+                    model.AddHint(lit, u == r[f"{key}_unit"])
+            hint_end = max(hint_end, vals["insp_e"])
+        for (i, lid, k), a in assign.items():
+            model.AddHint(a, g[i]["line_id"] == lid and g[i]["slot"] == k)
+        for lid, sl in slots.items():
+            on_line = {g[i]["slot"]: i for i in g if g[i]["line_id"] == lid}
+            for k, (used, S, D, _after) in enumerate(sl):
+                model.AddHint(used, k in on_line)
+                if k in on_line:
+                    model.AddHint(S, g[on_line[k]]["fill_s"])
+                    model.AddHint(D, g[on_line[k]]["fill_d"])
+        model.AddHint(makespan, hint_end)
+        notes.append(f"greedy warm start: last inspection at h{hint_end}")
+    else:
+        notes.append("greedy warm start found no complete schedule")
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = time_limit_s
@@ -249,7 +406,7 @@ def solve_operational(
         dt(res)
     return OperationalResult(
         status, month, origin, out_batches, line_events, downtime, solver.Value(makespan),
-        m_start_h, m_end_h, solver.WallTime(), solver.ObjectiveValue(),
+        m_start_h, m_end_h, solver.WallTime(), solver.ObjectiveValue(), notes,
     )
 
 

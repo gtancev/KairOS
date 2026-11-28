@@ -2,4 +2,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 output/
+var/
 .venv/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo

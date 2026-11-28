@@ -1,0 +1,132 @@
+export interface Scenario {
+  id: string;
+  name: string;
+  created: number;
+  parent: string | null;
+  data_version: number;
+  results: { tactical: boolean; operational: string[] };
+}
+
+export interface Job {
+  id: string;
+  scenario: string;
+  kind: "tactical" | "operational";
+  params: Record<string, unknown>;
+  status: "queued" | "running" | "done" | "failed";
+  created: number;
+  started: number | null;
+  finished: number | null;
+  error: string | null;
+}
+
+export interface Table {
+  columns: string[];
+  rows: Record<string, string>[];
+}
+
+export interface TacticalResult {
+  status: string;
+  objective: number;
+  solved_at: number;
+  data_version: number;
+  months: string[];
+  resources: { id: string; label: string; kind: string; limit: number }[];
+  plan: { month: string; material: string; product_id: string; format: string; line_id: string; batches: number }[];
+  utilization: { resource: string; month: string; load_h: number; avail_h: number; utilization: number }[];
+  per_month: {
+    month: string;
+    demand_batches: number;
+    backlog_batches: number;
+    ss_shortfall_batches: number;
+    inventory_batches: number;
+  }[];
+}
+
+export interface Step {
+  step: string;
+  resource: string;
+  start: string;
+  end: string;
+}
+
+export interface Batch {
+  batch_id: string;
+  material: string;
+  product_id: string;
+  format: string;
+  description: string;
+  line_id: string;
+  planned_line: string;
+  steps: Step[];
+  fill_end: string;
+  done: string;
+  late: boolean;
+}
+
+export interface OperationalResult {
+  status: string;
+  month: string;
+  solved_at: number;
+  data_version: number;
+  solve_time_s: number;
+  window_start: string;
+  month_start: string;
+  month_end: string;
+  makespan: string;
+  makespan_days: number;
+  resources: { id: string; label: string; pool: string; title?: string }[];
+  batches: Batch[];
+  line_events: { line_id: string; kind: "fill" | "clean" | "ext_clean"; start: string; end: string; batch_id: string }[];
+  downtime: Record<string, [string, string][]>;
+  utilization: { resource: string; pool: string; busy_h: number; avail_h: number; utilization: number }[];
+  pool_utilization: Record<string, number>;
+  violations: string[];
+  products: Record<string, string>;
+}
+
+async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let msg = `${res.status} ${res.statusText}`;
+    try {
+      const j = await res.json();
+      if (j.detail) msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+    } catch {
+      /* keep status text */
+    }
+    throw new ApiError(res.status, msg);
+  }
+  return res.json() as Promise<T>;
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+const s = (id: string) => `/api/scenarios/${id}`;
+
+export const api = {
+  scenarios: () => call<Scenario[]>("GET", "/api/scenarios"),
+  createScenario: (name: string, copy_from?: string) =>
+    call<Scenario>("POST", "/api/scenarios", { name, copy_from }),
+  renameScenario: (id: string, name: string) => call<Scenario>("PATCH", s(id), { name }),
+  deleteScenario: (id: string) => call<{ ok: boolean }>("DELETE", s(id)),
+  table: (id: string, table: string) => call<Table>("GET", `${s(id)}/data/${table}`),
+  params: (id: string) => call<Record<string, unknown>>("GET", `${s(id)}/data/params`),
+  saveTable: (id: string, table: string, payload: unknown) =>
+    call<Scenario>("PUT", `${s(id)}/data/${table}`, payload),
+  solveTactical: (id: string, time_limit: number) =>
+    call<Job>("POST", `${s(id)}/solve/tactical`, { time_limit }),
+  solveOperational: (id: string, month: string, time_limit: number, fix_lines: boolean) =>
+    call<Job>("POST", `${s(id)}/solve/operational`, { month, time_limit, fix_lines }),
+  jobs: (scenario?: string) => call<Job[]>("GET", `/api/jobs${scenario ? `?scenario=${scenario}` : ""}`),
+  tactical: (id: string) => call<TacticalResult>("GET", `${s(id)}/results/tactical`),
+  operational: (id: string, month: string) =>
+    call<OperationalResult>("GET", `${s(id)}/results/operational/${month}`),
+};

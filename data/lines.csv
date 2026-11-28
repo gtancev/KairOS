@@ -1,0 +1,5 @@
+line_id,name,line_type,setup_h,clean_h,ext_clean_h,preference_cost,rate_VIAL,rate_LYO,rate_PFS
+L1,VFL-1 legacy vial line,VIAL,3,8,24,1.0,1800,1500,
+L2,VFL-2 high-speed vial line,VIAL,3,6,24,0.0,4000,3200,
+L3,SFL-1 legacy syringe line,SYRINGE,3,8,24,1.0,,,2400
+L4,SFL-2 high-speed syringe line,SYRINGE,3,6,24,0.0,,,6000

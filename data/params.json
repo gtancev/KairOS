@@ -1,0 +1,23 @@
+{
+  "dispensing_h": 4,
+  "vessel_clean_h": 4,
+  "lyo_turnaround_h": 8,
+  "max_thaw_to_dispense_h": 24,
+  "max_dispense_to_compound_h": 12,
+  "max_compound_to_fill_end_h": 36,
+  "max_fill_to_lyo_h": 2,
+  "campaign_size": 5,
+  "pre_thaw_h": 72,
+  "tactical_efficiency": {
+    "LINE": 0.85,
+    "THAW": 0.9,
+    "DISP": 0.9,
+    "VESSEL": 0.85,
+    "LYO": 0.9,
+    "VI-VIAL": 0.85,
+    "VI-SYRINGE": 0.85
+  },
+  "cost_backlog_per_batch": 1000,
+  "cost_ss_shortfall_per_batch": 50,
+  "cost_holding_per_batch_month": 2
+}

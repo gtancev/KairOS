@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="13">
+  <style>
+    .box{fill:#ffffff;stroke:#4e79a7;stroke-width:1.5}
+    .bott{fill:#fff4e6;stroke:#e8862a;stroke-width:2}
+    .lvl{fill:#eef3f9;stroke:#9db7d5}
+    .t{fill:#1d1d1f}.s{fill:#6b6b70;font-size:11px}.h{font-weight:600}
+    .a{stroke:#6b6b70;stroke-width:1.5;fill:none;marker-end:url(#arr)}
+  </style>
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6b6b70"/></marker></defs>
+  <rect width="960" height="300" fill="#fbfbfa"/>
+
+  <rect class="lvl" x="20" y="16" width="920" height="70" rx="10"/>
+  <text class="t h" x="36" y="40">Tactical plan (MILP, monthly, rolling 24 months)</text>
+  <text class="s" x="36" y="60">demand per ERP material and month + stock + capacity per pool (lines, thaw, lyo, vessels, VI) → batches per material x line x month</text>
+  <text class="s" x="36" y="76">objective: no backlog, then safety stock, then low inventory, then high-speed lines</text>
+  <path class="a" d="M480,86 L480,118"/>
+  <text class="s" x="490" y="106">batches of month m</text>
+
+  <rect class="lvl" x="20" y="120" width="920" height="164" rx="10"/>
+  <text class="t h" x="36" y="144">Operational schedule (CP-SAT, hourly) per batch, objective: max. utilisation (min. makespan)</text>
+
+  <rect class="bott" x="36" y="170" width="120" height="56" rx="8"/>
+  <text class="t h" x="96" y="194" text-anchor="middle">Thaw DS</text>
+  <text class="s" x="96" y="212" text-anchor="middle">3 units, 36–60 h</text>
+  <path class="a" d="M156,198 L180,198"/>
+  <rect class="box" x="182" y="170" width="120" height="56" rx="8"/>
+  <text class="t h" x="242" y="194" text-anchor="middle">Dispensing</text>
+  <text class="s" x="242" y="212" text-anchor="middle">booth, 4 h</text>
+  <path class="a" d="M302,198 L326,198"/>
+  <rect class="box" x="328" y="170" width="120" height="56" rx="8"/>
+  <text class="t h" x="388" y="194" text-anchor="middle">Compounding</text>
+  <text class="s" x="388" y="212" text-anchor="middle">3 vessels, 6–8 h</text>
+  <path class="a" d="M448,198 L472,198"/>
+  <rect class="box" x="474" y="170" width="120" height="56" rx="8"/>
+  <text class="t h" x="534" y="194" text-anchor="middle">Filling</text>
+  <text class="s" x="534" y="212" text-anchor="middle">2 vial + 2 syringe lines</text>
+  <path class="a" d="M594,198 L618,198"/>
+  <rect class="bott" x="620" y="170" width="140" height="56" rx="8"/>
+  <text class="t h" x="690" y="194" text-anchor="middle">Lyophilisation</text>
+  <text class="s" x="690" y="212" text-anchor="middle">2 dryers, 3–4.5 days</text>
+  <path class="a" d="M760,198 L784,198"/>
+  <rect class="box" x="786" y="170" width="140" height="56" rx="8"/>
+  <text class="t h" x="856" y="194" text-anchor="middle">Visual inspection</text>
+  <text class="s" x="856" y="212" text-anchor="middle">vial / syringe machine</text>
+  <path class="a" d="M534,226 C534,248 820,248 850,228"/>
+  <text class="s" x="620" y="262">liquid vials and syringes skip lyo</text>
+
+  <text class="s" x="36" y="248">holds: thaw→disp ≤ 24 h · disp→comp ≤ 12 h · bulk hold comp end→fill end ≤ 36 h</text>
+  <text class="s" x="36" y="266">line: clean+SIP after every batch, extended clean after every 5 · vessel held until fill end + CIP/SIP</text>
+  <text class="s" x="36" y="280"><tspan fill="#e8862a">■</tspan> bottleneck resources</text>
+</svg>

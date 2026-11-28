@@ -1,0 +1,155 @@
+"""Tactical plan: rolling 24-month capacitated lot-sizing (MILP).
+
+Decides how many whole batches of each material are produced on which line in
+which month. Capacity is checked in hours per month for every resource pool:
+filling lines (incl. cleaning and a pro-rated extended cleaning), thaw units,
+dispensing, compounding vessels, freeze dryers and visual inspection.
+
+Objective (lexicographic through weights): no backlog > keep safety stock >
+low inventory > prefer high-speed lines. Volume is fixed by demand, so at this
+level utilisation is a result; the operational scheduler is where utilisation
+is maximised.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import pandas as pd
+from ortools.linear_solver import pywraplp
+
+from .data import Dataset, month_end, month_start
+
+
+@dataclass
+class TacticalResult:
+    status: str
+    objective: float
+    plan: pd.DataFrame  # month, material, product_id, format, line_id, batches
+    utilization: pd.DataFrame  # resource, month, load_h, avail_h, utilization
+    service: pd.DataFrame  # material, month, demand, production, inventory, backlog, ss_shortfall
+
+    def batches_in(self, month: str) -> list:
+        """(material, planned_line) per batch of one month."""
+        rows = self.plan[self.plan.month == month]
+        out = []
+        for r in rows.itertuples():
+            out += [(r.material, r.line_id)] * int(r.batches)
+        return out
+
+
+def line_hours_per_batch(ds: Dataset, line, mat) -> float:
+    camp = ds.params["campaign_size"]
+    return line.fill_h(mat) + line.clean_h + line.ext_clean_h / camp
+
+
+def resource_loads(ds: Dataset, mat, line) -> dict:
+    """Hours of each capacity row consumed by one batch of `mat` on `line`."""
+    P, prod = ds.params, ds.products[mat.product_id]
+    loads = {
+        line.line_id: line_hours_per_batch(ds, line, mat),
+        "THAW": prod.thaw_h,
+        "DISP": P["dispensing_h"],
+        # vessel is held from compounding start until the fill ends + its CIP/SIP
+        "VESSEL": prod.compounding_h + line.fill_h(mat) + P["vessel_clean_h"],
+        mat.inspection_pool: mat.inspection_h,
+    }
+    if mat.is_lyo:
+        loads["LYO"] = prod.lyo_cycle_h + P["lyo_turnaround_h"]
+    return loads
+
+
+def available(ds: Dataset, resource: str, month: str) -> float:
+    s, e = month_start(month), month_end(month)
+    eff = ds.params["tactical_efficiency"]
+    if resource in ds.lines:
+        return ds.available_hours(resource, s, e) * eff["LINE"]
+    return ds.pool_available_hours(resource, s, e) * eff[resource]
+
+
+def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 60,
+                   mip_gap: float = 0.002) -> TacticalResult:
+    P = ds.params
+    months = months or ds.months()
+    solver = pywraplp.Solver.CreateSolver("SCIP")
+    solver.SetTimeLimit(time_limit_s * 1000)
+    inf = solver.infinity()
+    mats = list(ds.materials.values())
+    lines = list(ds.lines.values())
+
+    x = {}
+    for m in mats:
+        for l in lines:
+            if l.can_fill(m):
+                for t in months:
+                    x[m.material, l.line_id, t] = solver.IntVar(0, inf, f"x_{m.material}_{l.line_id}_{t}")
+
+    inv, back, short = {}, {}, {}
+    obj = solver.Objective()
+    for m in mats:
+        on_hand, ss = ds.inventory.get(m.material, (0.0, 0.0))
+        prev_i, prev_b = on_hand, 0.0
+        q = m.batch_units
+        for t in months:
+            I = inv[m.material, t] = solver.NumVar(0, inf, "")
+            B = back[m.material, t] = solver.NumVar(0, inf, "")
+            S = short[m.material, t] = solver.NumVar(0, inf, "")
+            prod = sum(x[m.material, l.line_id, t] for l in lines if l.can_fill(m)) * q
+            d = ds.demand.get((m.material, t), 0.0)
+            solver.Add(I - B == prev_i - prev_b + prod - d)
+            solver.Add(S >= ss - I)
+            obj.SetCoefficient(B, P["cost_backlog_per_batch"] / q)
+            obj.SetCoefficient(S, P["cost_ss_shortfall_per_batch"] / q)
+            obj.SetCoefficient(I, P["cost_holding_per_batch_month"] / q)
+            prev_i, prev_b = I, B
+    for (mat, lid, t), var in x.items():
+        obj.SetCoefficient(var, ds.lines[lid].preference_cost)
+    obj.SetMinimization()
+
+    load_expr = {}
+    for (mat, lid, t), var in x.items():
+        for res, h in resource_loads(ds, ds.materials[mat], ds.lines[lid]).items():
+            load_expr.setdefault((res, t), []).append(h * var)
+    avail = {}
+    for (res, t), terms in load_expr.items():
+        avail[res, t] = available(ds, res, t)
+        solver.Add(sum(terms) <= avail[res, t])
+
+    sp = pywraplp.MPSolverParameters()
+    sp.SetDoubleParam(pywraplp.MPSolverParameters.RELATIVE_MIP_GAP, mip_gap)
+    status = solver.Solve(sp)
+    name = {pywraplp.Solver.OPTIMAL: "OPTIMAL", pywraplp.Solver.FEASIBLE: "FEASIBLE"}.get(status, "NO_SOLUTION")
+    if name == "NO_SOLUTION":
+        raise RuntimeError("Tactical model found no solution")
+
+    plan = [
+        {"month": t, "material": mat, "product_id": ds.materials[mat].product_id,
+         "format": ds.materials[mat].fmt, "line_id": lid, "batches": round(v.solution_value())}
+        for (mat, lid, t), v in x.items() if v.solution_value() > 0.5
+    ]
+    plan = pd.DataFrame(plan, columns=["month", "material", "product_id", "format", "line_id", "batches"])
+
+    util = []
+    for (res, t), terms in load_expr.items():
+        load = 0.0
+        for (mat, lid, tt), var in x.items():
+            if tt == t:
+                load += resource_loads(ds, ds.materials[mat], ds.lines[lid]).get(res, 0) * round(var.solution_value())
+        raw_avail = avail[res, t] / (ds.params["tactical_efficiency"]["LINE" if res in ds.lines else res])
+        util.append({"resource": res, "month": t, "load_h": round(load, 1),
+                     "avail_h": round(raw_avail, 1),
+                     "utilization": load / raw_avail if raw_avail > 0 else 0.0})
+    util = pd.DataFrame(util).sort_values(["resource", "month"]).reset_index(drop=True)
+
+    service = []
+    for m in mats:
+        for t in months:
+            prod = sum(round(x[m.material, l.line_id, t].solution_value()) for l in lines if l.can_fill(m))
+            service.append({
+                "material": m.material, "month": t,
+                "demand": ds.demand.get((m.material, t), 0.0),
+                "production": prod * m.batch_units,
+                "inventory": inv[m.material, t].solution_value(),
+                "backlog": back[m.material, t].solution_value(),
+                "ss_shortfall": short[m.material, t].solution_value(),
+            })
+    return TacticalResult(name, solver.Objective().Value(), plan, util, pd.DataFrame(service))

@@ -460,3 +460,24 @@ table.edit td, table.edit th { white-space: nowrap; }
 }
 .unit-card { padding-top: 12px; }
 .unit-card h4 { display: flex; align-items: center; gap: 8px; }
+
+/* ==========================================================================
+   Light sidebar: low contrast, part of the page
+   ========================================================================== */
+:root { --side-bg: #fbfbfc; --side-fg: #4a5563; --side-active: var(--accent); --side-hover: #eef1f5; }
+@media (prefers-color-scheme: dark) {
+  :root { --side-bg: #141922; --side-fg: #a3adba; --side-hover: #1d2430; }
+}
+.sidebar { border-right: 1px solid var(--line); }
+.sidebar .logo { color: var(--fg); }
+.sidebar .logo small { color: var(--muted); }
+.nav-group > span { color: var(--faint); }
+.nav-item { color: var(--side-fg); }
+.nav-item svg { opacity: .7; }
+.nav-item:hover { background: var(--side-hover); color: var(--fg); }
+.nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.nav-item.active::before { background: var(--accent); }
+.sidebar .user { border-top-color: var(--line); color: var(--muted); }
+.sidebar .user b { color: var(--fg); }
+.sidebar .user button { border-color: var(--line); color: var(--side-fg); background: var(--panel); }
+.sidebar .user button:hover { color: var(--fg); border-color: var(--faint); }

@@ -424,7 +424,14 @@ def solve_operational(
     # greedy placement. With a previous schedule, batches already in process keep their old
     # placement and the greedy places all others around them (time has moved on, so the old
     # positions of not-yet-started batches are mostly outdated).
-    inproc = [i for i, p in enumerate(prepared) if p["fixed"]] if (hint and warm) else []
+    # Frozen orders still where the previous schedule had them are kept the same way.
+    def kept(p):
+        if p["fixed"]:
+            return True
+        r = hint.get(p["o"].order_no, {})
+        return p["pin_h"] is not None and r.get("fill_s") == p["pin_h"] and r.get("line_id") in p["lines_ok"] \
+            and (not p["o"].pin_line or r.get("line_id") == p["o"].pin_line)
+    inproc = [i for i, p in enumerate(prepared) if kept(p)] if (hint and warm) else []
     sub = [i for i in range(len(prepared)) if i not in inproc]
     extra, seed = {}, {}
     for i in inproc:

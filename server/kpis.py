@@ -120,7 +120,7 @@ def compute(ds: Dataset, op: dict | None, published: dict | None, orders_doc: di
     n = len(batches)
     late = [b for b in batches if b.get("tardiness_h", 0) > 0]
     pub = {b["order_no"]: b for b in (published or {}).get("batches", [])}
-    frozen_until = now + timedelta(hours=int(ds.params.get("frozen_h", 72)))
+    frozen_until = now + timedelta(hours=int(ds.params.get("frozen_h", 336)))
 
     def moved(b, p):
         return p["line_id"] != b["line_id"] or abs(_h(_t(p["fill_start"]), _t(b["fill_start"]))) > 1

@@ -91,7 +91,7 @@ def state_machine(path):
     g.box(X[0], R[0], Wb, hb, "Supply plan", ["Kinaxis: firmed planned", "orders in SAP"], "plain")
     g.box(X[1], R[0], Wb, hb, "Orders in sync", ["S/4: process orders, planned", "orders, stock, lots"], "sap")
     g.box(X[2], R[0], Wb, hb, "Draft schedule", ["window from now, 6 weeks", "(CP-SAT), planner edits"])
-    g.box(X[2], R[1], Wb, hb, "Published", ["e-signed, frozen zone 72 h"])
+    g.box(X[2], R[1], Wb, hb, "Published", ["e-signed, frozen zone 14 days"])
     g.box(X[2], R[2], Wb, hb, "Dates in SAP", ["outbox: CHANGE of dates", "and line (no new orders)"], "sap")
     g.box(X[1], R[2], Wb, hb, "Executing", ["shop floor; now line moves,", "past steps are fixed"], "sap")
     g.box(X[0], R[2], Wb, hb, "Confirmed", ["CNF / TECO: order leaves", "the schedule"], "sap")
@@ -123,7 +123,7 @@ def state_machine(path):
     g.box(X[0], R[0], Wb, hb, "Planned order", ["firmed, created by Kinaxis"], "sap")
     g.box(X[0], R[1], Wb, hb, "Created · CRTD", ["process order, due date"], "sap")
     g.box(X[1], R[1], Wb, hb, "Scheduled", ["line, sequence, times"])
-    g.box(X[1], R[2], Wb, hb, "Frozen", ["inside 72 h, kept on re-solve"])
+    g.box(X[1], R[2], Wb, hb, "Frozen", ["inside 14 days, kept on re-solve"])
     g.box(X[1], R[3], Wb, hb, "Published", ["dates sent to SAP (CHANGE)"])
     right = [("Closed · TECO", ["drops out of the plan"]), ("QA released", ["usage decision on the batch"]),
              ("Confirmed · CNF", ["actual times and yield"]), ("Partly confirmed · PCNF", ["done steps fixed in plan"]),
@@ -135,7 +135,7 @@ def state_machine(path):
     g.box(X[0], R[4], Wb, hb, "Rejected", ["flagged; planner cancels", "or replaces it in SAP"], "exc")
     g.arrow([(c(0), R[0] + hb), (c(0), R[1] - 2)]); g.label(143, R[0] + hb + 22, "planner converts (COR7/8)", "start")
     g.arrow([(232, R[1] + 28), (300, R[1] + 28)]); g.label(266, R[1] + 20, "schedule")
-    g.arrow([(c(1), R[1] + hb), (c(1), R[2] - 2)]); g.label(405, R[1] + hb + 21, "within 72 h of now", "start")
+    g.arrow([(c(1), R[1] + hb), (c(1), R[2] - 2)]); g.label(405, R[1] + hb + 21, "within 14 days of now", "start")
     g.arrow([(c(1), R[2] + hb), (c(1), R[3] - 2)]); g.label(405, R[2] + hb + 21, "e-sign", "start")
     g.arrow([(492, R[3] + 40), (566, R[4] + 14)]); g.label(500, R[4] - 2, "release (SAP)", "start")
     labs = ["TECO", "usage decision", "final confirm.", "1st confirm."]

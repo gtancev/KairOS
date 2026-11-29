@@ -196,8 +196,10 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
   starts at or after it. Set it in the bar above the schedule.
 - **Publish:** makes the current schedule the version the shop floor works with and queues the changed dates for
   SAP. Later solves report how many orders moved against it.
-- **Frozen zone (default 72 h, `frozen_h`):** published orders that fill within 72 h of now stay where they are,
-  marked 🔒. The freeze is not absolute:
+- **Frozen zone (default 14 days, `frozen_h` = 336):** published orders that fill within 14 days of now keep their
+  filling line and fill start, marked 🔒. The steps before the fill follow from the hold times; visual inspection,
+  assembly and packaging stay free, so inspection can still group formats to save changeovers. Unpublished orders
+  can be placed in free gaps of the frozen zone. The freeze is not absolute:
   - **Incident:** "L2 down from … until (expected) …". A step already running finishes, then the resource is
     blocked. Orders hit by an incident leave the freeze and can move. Update the expected end, or mark it
     "resolved now".

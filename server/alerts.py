@@ -64,7 +64,7 @@ def build_alerts(ds: Dataset, op: dict | None, published: dict | None, orders_do
                 no = n[2:].split(":")[0]
                 add(f"note|{n}", "critical", "Hold time", n[2:], "", no)
         # frozen zone hit by an incident or hold
-        frozen_until = now + timedelta(hours=int(ds.params.get("frozen_h", 72)))
+        frozen_until = now + timedelta(hours=int(ds.params.get("frozen_h", 336)))
         pub = {b["order_no"]: b for b in (published or {}).get("batches", [])}
         for b in batches:
             p = pub.get(b["order_no"])

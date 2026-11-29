@@ -42,7 +42,7 @@ def run_job(root: str, job_id: str) -> None:
             prev = store.read_result(sid, "operational")
             published = store.read_result(sid, "published")
             incidents = store.incidents(sid)
-            frozen_h = int(ds.params.get("frozen_h", 72))
+            frozen_h = int(ds.params.get("frozen_h", 336))
             warm = bool(params.get("warm", True))
             orders, frozen, affected, cancelled = build_orders(doc, published, now, frozen_h, incidents)
             origin = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=int(ds.params["pre_thaw_h"]))

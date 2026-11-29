@@ -90,7 +90,7 @@ DEFAULT_PARAMS: dict = {
     "history_days": 365,  # produced batches shown (Gantt look-back, production history)
     "shifts": [6, 14, 22],  # shift start hours (dispatch lists)
     # rolling planning
-    "frozen_h": 72,  # published orders filling within this many hours of "now" stay fixed
+    "frozen_h": 336,  # published orders filling within this many hours of "now" stay fixed (14 days)
     "stability_weight": 30,  # cost per hour of moving a published order (beyond the frozen zone)
     "slushy_months": 2,  # months after the frozen one where plan changes cost extra
     "cost_plan_change_per_batch": 20,

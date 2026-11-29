@@ -42,7 +42,7 @@ Supply planning (Kinaxis) ─ firmed planned orders ─▶ SAP ─ process order
 ![The planning cycle](images/guide-cycle.svg)
 
 **Objective, in this order:** pack every order by its due date (lateness in hours counts), then use the lines
-well, with few changeovers and on the fastest line that may make the product.
+well, with few changeovers and on the fastest line that may make the product. The mathematical formulation is in [optimization-model.md](optimization-model.md).
 
 ---
 

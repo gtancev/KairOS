@@ -134,10 +134,59 @@ def lifecycle():
     s.save(OUT / "guide-lifecycle.svg")
 
 
+def line_slots():
+    s = page(960, 420, "Filling line: positional model", "Each line is a sequence of slots; the batch assigned to slot k fills at the slot start σ(l,k)")
+    y, h, x0, px = 150, 46, 40, 9.2  # px per hour
+    below = []
+
+    def seg(x, hours, label, fill, stroke, dashed=False):
+        w = hours * px
+        d = ' stroke-dasharray="5 3"' if dashed else ""
+        s.o.append(f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{h}" fill="{fill}" stroke="{stroke}" stroke-width="1.3"{d}/>')
+        if len(label) * 6.3 + 10 < w:
+            s.text(x + w / 2, y + h / 2 + 4, label, 10.5, "middle", "bold")
+        else:
+            below.append((x + w / 2, label))
+        return x + w
+    x = x0
+    x = seg(x, 16, "fill b1", "#e8f0fb", "#2f6fb5")
+    x = seg(x, 6, "clean", "#e6e8ec", "#8a93a0")
+    idle_a = x
+    x += 4 * px
+    k_start = x
+    x = seg(x, 6, "changeover γ", "#f6e7c7", "#b8730f")
+    sig = x
+    x = seg(x, 18, "fill b2 (other container)", "#e8f0fb", "#2f6fb5")
+    x = seg(x, 6, "clean c(l)", "#e6e8ec", "#8a93a0")
+    x = seg(x, 24, "extended cleaning e(l)", "#d9dbe0", "#5b6472")
+    k_end = x
+    x += 3 * px
+    x = seg(x, 12, "maintenance / history", "#fbe6e4", "#b8423a", dashed=True)
+    for cx, label in below:
+        s.text(cx, y + h + 16, label, 10, "middle", fill="#3a4250")
+
+    def bracket(xa, xb, yy, label, up=True):
+        d = -8 if up else 8
+        s.o.append(f'<path d="M{xa:.1f},{yy - d} L{xa:.1f},{yy} L{xb:.1f},{yy} L{xb:.1f},{yy - d}" fill="none" stroke="#3a4250" stroke-width="1.2"/>')
+        s.text((xa + xb) / 2, yy - 6 if up else yy + 15, label, 10.5, "middle", "bold")
+    bracket(x0, idle_a, y - 14, "slot k−1")
+    bracket(k_start, k_end, y - 14, "slot k: occupied interval")
+    bracket(idle_a, k_start, y + h + 32, "idle allowed", up=False)
+    s.o.append(f'<line x1="{sig:.1f}" y1="{y - 4}" x2="{sig:.1f}" y2="{y + h + 52}" stroke="#2f6fb5" stroke-width="1.6"/>')
+    s.text(sig, y + h + 66, "σ(l,k) = fill start of b2", 10.5, "middle", "bold", "#2f6fb5")
+    notes = ["Occupied interval of slot k:  [ σ(l,k) − γ·ch(l,k),  σ(l,k) + D(l,k) + c(l) + e(l)·[(k + o(l)) mod n = 0] ).",
+             "D(l,k): fill time of the assigned batch on line l.  ch(l,k) = 1 if its container differs from slot k−1 (or from the line's last one).",
+             "Slots are used in order; occupied intervals, downtime and filling history never overlap.",
+             "o(l): fills since the last extended cleaning (from history), so the campaign count carries over between runs."]
+    for i, t in enumerate(notes):
+        s.text(40, 320 + i * 18, t, 10.5, fill="#3a4250")
+    s.save(OUT / "model-line-slots.svg")
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     cycle()
     timeline()
     process()
     lifecycle()
+    line_slots()
     print("written to", OUT)

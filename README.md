@@ -22,6 +22,10 @@ Kinaxis ──planned orders──▶ SAP ──process orders──▶ this too
 
 **Using the tool** (planners, shift leads, data stewards, administrators): [docs/user-guide.md](docs/user-guide.md).
 
+**How it optimises** (both models written out, with figures): [docs/optimization-model.md](docs/optimization-model.md).
+
+![Architecture](docs/architecture.svg)
+
 Live operation (state machines) and architecture, one A4 page each: [docs/diagrams-a4.pdf](docs/diagrams-a4.pdf)
 ([state machine](docs/live-state-machine.svg), [architecture](docs/architecture.svg); drawn by `python docs/make_diagrams.py`).
 
@@ -199,6 +203,8 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
 
 ## Rolling planning and disruptions
 
+![Time zones of the schedule](docs/images/guide-timeline.svg)
+
 - **Window:** from the planning time ("now") over `horizon_days` (42, the SAP opening period). Orders may finish
   up to four weeks later; the dashboard shows them as late. Firmed planned orders up to `lookahead_days` (56)
   after the window are shown, not scheduled.
@@ -258,6 +264,8 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
 ## Process model
 
 Every batch is an ERP **process order** and runs through:
+
+![The process and its hold times](docs/images/guide-process.svg)
 
 ```
 thaw DS -> dispensing -> compounding -> filling -> [lyophilisation] -> visual inspection -> [assembly] -> packaging
@@ -431,7 +439,10 @@ The scheduler builds a greedy schedule first (earliest due date first; pinned or
 earliest time its whole chain fits). On a re-optimisation, batches already in process keep their previous
 placement and the greedy places the rest around them. Because these placements cover only part of the model's
 variables, a short first phase completes them into a full assignment, which CP-SAT then improves. 60 s is the
-default; 15–30 s already gives a usable plan.
+default; 15–30 s already gives a usable plan. The full formulation (sets, variables, objective, constraints,
+fallback stages) and the line model are in [docs/optimization-model.md](docs/optimization-model.md).
+
+![Filling line: positional model](docs/images/model-line-slots.svg)
 
 ## Modelling assumptions (to revisit)
 

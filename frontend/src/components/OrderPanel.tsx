@@ -102,7 +102,14 @@ export function OrderPanel({ batch, order, onChange }: Props) {
                       </span>
                     )}
                   </td>
-                  <td>{s.resource}</td>
+                  <td>
+                    {s.resource}
+                    {s.sap_unit && (
+                      <span className="cell-sub" title="Named in the SAP process order (master recipe): the scheduler keeps it">
+                        per SAP order
+                      </span>
+                    )}
+                  </td>
                   <td className="num">
                     {fmtTime(act ? act.start : s.start)}
                     <span className="cell-sub">

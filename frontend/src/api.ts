@@ -61,6 +61,7 @@ export interface Step {
   resource: string;
   start: string;
   end: string;
+  sap_unit?: boolean; // unit named in the SAP process order (master recipe)
 }
 
 export interface LotUse {

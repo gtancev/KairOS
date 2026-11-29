@@ -96,7 +96,11 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
             steps.append(("assembly", b["asm_unit"], b["asm_s"], b["asm_e"]))
         if "pack_s" in b:
             steps.append(("packaging", b["pack_unit"], b["pack_s"], b["pack_e"]))
-        r["steps"] = [{"step": s, "resource": u, "start": iso(a), "end": iso(e)} for s, u, a, e in steps]
+        pool_of = {"thaw": "THAW", "dispensing": "DISP", "compounding": "VESSEL", "lyophilisation": "LYO",
+                   "inspection": mat.inspection_pool, "assembly": "ASSEMBLY", "packaging": mat.packaging_pool}
+        r["steps"] = [{"step": s, "resource": u, "start": iso(a), "end": iso(e),
+                       **({"sap_unit": True} if s in pool_of and ds.unit_fixed_by_sap(pool_of[s], b["order_no"]) else {})}
+                      for s, u, a, e in steps]
         start_of = {s: a for s, _u, a, _e in steps}
         # linked materials: reserved lots, release status, and whether the step waited for them
         items = res.reservations.get(b["order_no"], [])

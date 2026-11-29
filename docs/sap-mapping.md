@@ -24,6 +24,7 @@ the import preview and saved as a profile.
 | COOIS | process orders | `process_orders` |
 | MD16 | planned orders | `planned_orders` |
 | COOIS | confirmations | `confirmations` |
+| COOIS | operations | `order_operations` |
 
 Stock-type columns (batch stock lists): **UNRESTRICTED** ← `CLABS`, `LABST`, `Unrestricted`, `Unrestricted-Use Stock`, `Unrestricted Stock`, `Unrestr.-use stock`, `Frei verwendbar`, `Frei verwendbarer Bestand`, `Frei verw.`, `Frei verw. Bestand`; **QUALITY** ← `CINSM`, `INSME`, `In Quality Insp.`, `In quality insp.`, `Quality Inspection`, `Stock in Quality Insp.`, `Qualitätsprüfung`, `In Qualitätsprüfung`, `Qualitätsprüfbestand`, `Qual.prüfung`; **BLOCKED** ← `CSPEM`, `SPEME`, `Blocked`, `Blocked Stock`, `Blocked stock`, `Gesperrt`, `Gesperrter Bestand`, `Sperrbestand`
 
@@ -260,6 +261,20 @@ Accepted SAP field / API names: `PLNUM` → `planned_order`, `PlannedOrder` → 
 | `final` | `AFRU-AUERU` | final confirmation (X) | Final confirmation, Final Confirmation, Final conf., Endrückmeldung, Endrückm. |
 
 Accepted SAP field / API names: `AUFNR` → `order_no`, `OrderID` → `order_no`, `ManufacturingOrder` → `order_no`, `VORNR` → `operation`, `OrderOperation` → `operation`, `ManufacturingOrderOperation` → `operation`, `ARBPL` → `work_center`, `WorkCenter` → `work_center`, `AUERU` → `final`, `FinalConfirmationType` → `final`
+
+## Order operations (`order_operations`)
+
+- **S/4HANA:** Process order operations (AFVC, copied from the master recipe)
+- **API:** API_PROCESS_ORDER_2_SRV (A_ProcessOrderOperation_2)
+- **Key:** order_no, operation
+
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `order_no` | `AFKO-AUFNR` | process order number | Order, Process order, Auftrag, Prozessauftrag |
+| `operation` | `AFVC-VORNR` | operation (0010 thaw … 0080 packaging) | Operation, Operation/Activity, Activity, Vorgang, Phase |
+| `work_center` | `AFVC-ARBID → CRHD-ARBPL` | work centre / resource; a unit's work centre fixes the unit | Work center, Work Center, Resource, Arbeitsplatz, Ressource |
+
+Accepted SAP field / API names: `AUFNR` → `order_no`, `ManufacturingOrder` → `order_no`, `VORNR` → `operation`, `ManufacturingOrderOperation` → `operation`, `ARBPL` → `work_center`, `WorkCenter` → `work_center`
 
 ## Products (`products`)
 

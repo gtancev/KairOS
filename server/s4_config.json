@@ -158,6 +158,17 @@
         ]
       },
       "work_center_columns": []
+    },
+    "order_operations": {
+      "service": "API_PROCESS_ORDER_2_SRV",
+      "entity": "A_ProcessOrderOperation_2",
+      "filter": "Plant eq '{plant}'",
+      "fields": {
+        "ManufacturingOrder": "order_no",
+        "ManufacturingOrderOperation": "operation",
+        "WorkCenter": "work_center"
+      },
+      "work_center_columns": []
     }
   },
   "process_orders": {

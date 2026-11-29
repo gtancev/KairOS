@@ -201,6 +201,18 @@ TABLES: dict = {
                     "OrderOperation": "operation", "ManufacturingOrderOperation": "operation", "ARBPL": "work_center",
                     "WorkCenter": "work_center", "AUERU": "final", "FinalConfirmationType": "final"},
     },
+    "order_operations": {
+        "title": "Order operations", "key": ["order_no", "operation"],
+        "sap_object": "Process order operations (AFVC, copied from the master recipe)",
+        "api": "API_PROCESS_ORDER_2_SRV (A_ProcessOrderOperation_2)",
+        "columns": {
+            "order_no": ("AFKO-AUFNR", "process order number"),
+            "operation": ("AFVC-VORNR", "operation (0010 thaw … 0080 packaging)"),
+            "work_center": ("AFVC-ARBID → CRHD-ARBPL", "work centre / resource; a unit's work centre fixes the unit"),
+        },
+        "aliases": {"AUFNR": "order_no", "ManufacturingOrder": "order_no", "VORNR": "operation",
+                    "ManufacturingOrderOperation": "operation", "ARBPL": "work_center", "WorkCenter": "work_center"},
+    },
     "products": {
         "title": "Products", "key": ["product_id"],
         "sap_object": "Product hierarchy + bulk master recipe", "api": "product hierarchy / master recipe",
@@ -381,6 +393,11 @@ LABELS: dict = {
                        "Istendtermin", "Ist-Endtermin Durchf."],
         "final": ["Final confirmation", "Final Confirmation", "Final conf.", "Endrückmeldung", "Endrückm."],
     },
+    "order_operations": {  # COOIS (operations), CO03
+        "order_no": ["Order", "Process order", "Auftrag", "Prozessauftrag"],
+        "operation": ["Operation", "Operation/Activity", "Activity", "Vorgang", "Phase"],
+        "work_center": ["Work center", "Work Center", "Resource", "Arbeitsplatz", "Ressource"],
+    },
     "downtime": {  # IW38 / IW39 (maintenance order list)
         "resource": ["Main work center", "Main WorkCtr", "Work center", "Work Center", "Arbeitsplatz",
                      "Verantw. Arbeitsplatz", "Haupt-Arbeitsplatz"],
@@ -425,6 +442,7 @@ TRANSACTIONS = [  # recognised list exports: (code, what, table, columns that mu
     ("COOIS", "process orders", "process_orders", {"order_no", "material", "due_date"}),
     ("MD16", "planned orders", "planned_orders", {"planned_order", "material", "due_date"}),
     ("COOIS", "confirmations", "confirmations", {"order_no", "operation", "actual_start"}),
+    ("COOIS", "operations", "order_operations", {"order_no", "operation", "work_center"}),
 ]
 AGGREGATE = {"lots": "qty", "inventory": "on_hand_units", "demand": "demand_units"}  # several rows per key: sum
 TOTAL_MARKERS = ("*", "total", "summe", "gesamt", "subtotal", "zwischensumme")

@@ -36,6 +36,9 @@ OPERATIONS = [
     ("packaging", "0080", "Packaging"),
 ]
 STEP_OF_OPERATION = {op: step for step, op, _t in OPERATIONS}
+# the operation that occupies a unit of each equipment pool
+OPERATION_OF_POOL = {"THAW": "0010", "DISP": "0020", "VESSEL": "0030", "LYO": "0050", "VI-VIAL": "0060",
+                     "VI-SYRINGE": "0060", "ASSEMBLY": "0070", "PACK-VIAL": "0080", "PACK-SYRINGE": "0080"}
 
 DEFAULT_PARAMS: dict = {
     # SAP organisational data (also used without SAP, so a later connection maps 1:1)
@@ -318,6 +321,20 @@ class Dataset:
     process_orders: list = field(default_factory=list)  # [ProcessOrder]
     planned_orders: list = field(default_factory=list)  # [PlannedOrder]
     confirmations: list = field(default_factory=list)  # [Confirmation]
+    order_operations: dict = field(default_factory=dict)  # order_no -> {operation: SAP work centre}
+
+    def units_for(self, pool: str, order_no: str | None) -> list:
+        """Units an order may use. When the SAP process order (copied from the master recipe) names a
+        specific unit's work centre for the operation, only that unit; a general work centre (an area,
+        not a unit) or no operation data leaves the choice to the scheduler."""
+        units = self.units_in(pool)
+        wc = self.order_operations.get(order_no, {}).get(OPERATION_OF_POOL.get(pool, ""), "") if order_no else ""
+        named = [u for u in units if wc and self.unit_work_center.get(u) == wc]
+        return named or units
+
+    def unit_fixed_by_sap(self, pool: str, order_no: str | None) -> str | None:
+        units = self.units_for(pool, order_no)
+        return units[0] if len(units) == 1 and len(self.units_in(pool)) > 1 else None
 
     def can_fill(self, line: "Line", m: "Material") -> bool:
         """Technically possible and, if production versions are maintained, released for the line."""
@@ -487,8 +504,13 @@ def load_dataset(data_dir: str | Path) -> Dataset:
             confs.append(Confirmation(r["order_no"], r["operation"].zfill(4), datetime.fromisoformat(r["actual_start"].strip()),
                                       datetime.fromisoformat(end) if end else None, r.get("work_center") or "",
                                       (r.get("final") or "").strip().upper() in ("X", "1", "TRUE", "YES") or bool(end)))
+    ops = {}
+    if (d / "order_operations.csv").exists():
+        for r in _rows(d / "order_operations.csv"):
+            if (r.get("work_center") or "").strip():
+                ops.setdefault(r["order_no"].strip(), {})[r["operation"].strip().zfill(4)] = r["work_center"].strip()
     ds = Dataset(products, materials, lines, units, demand, inventory, downtime, params, components, bom, lots,
-                 containers, prod_versions, unit_wc, pos, plos, confs)
+                 containers, prod_versions, unit_wc, pos, plos, confs, ops)
     if params.get("media_fill_after_maintenance"):
         _add_media_fills(ds)
     return ds

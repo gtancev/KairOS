@@ -409,12 +409,19 @@ def simulate_sap(store, sid: str, days: float) -> dict:
     nxt = max([int(r["order_no"]) for r in po["rows"] if r["order_no"].isdigit()] + [int(ds.params.get("order_number_start", 1000001)) - 1]) + 1
     last_pl = max([int(r["planned_order"]) for r in plo["rows"] if r["planned_order"].isdigit()] or [50010000])
     rest, converted, added = [], 0, 0
+    ops_tab = store.read_table(sid, "order_operations")
+    ops_rows = list(ops_tab["rows"])
     for r in plo["rows"]:
         if datetime.fromisoformat(r["start_date"]) < new_now + timedelta(days=horizon):
             pv = sorted(ds.prod_versions.get(r["material"], {}).values()) or [""]
             po["rows"].append({"order_no": str(nxt), "material": r["material"], "qty": r["qty"], "uom": r.get("uom", "ST"),
                                "prod_version": pv[0], "due_date": r["due_date"], "status": "CRTD",
                                "planned_order": r["planned_order"]})
+            if r["material"] in ds.materials:  # SAP copies the operations from the master recipe
+                from pharmasched.synthetic import recipe_operations
+                m = ds.materials[r["material"]]
+                ops_rows += [{"order_no": str(nxt), "operation": op, "work_center": wc}
+                             for op, wc in recipe_operations(m.product_id, m.fmt)]
             nxt += 1
             converted += 1
             # the supply plan keeps rolling: a planned order for the same material ~17 weeks later
@@ -429,7 +436,8 @@ def simulate_sap(store, sid: str, days: float) -> dict:
     conf_cols = ["order_no", "operation", "work_center", "actual_start", "actual_end", "final"]
     for table, payload in (("confirmations", {"columns": conf_cols, "rows": conf_rows}),
                            ("process_orders", po), ("planned_orders", {"columns": plo["columns"], "rows": rest}),
-                           ("inventory", inv), ("lots", {"columns": lots["columns"], "rows": keep})):
+                           ("inventory", inv), ("lots", {"columns": lots["columns"], "rows": keep}),
+                           ("order_operations", {"columns": ["order_no", "operation", "work_center"], "rows": ops_rows})):
         store.write_table(sid, table, payload, via="sap")
     meta = store.get(sid)
     meta["now"] = new_now.isoformat(timespec="minutes")

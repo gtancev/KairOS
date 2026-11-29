@@ -114,7 +114,7 @@ def _int_windows(ds: Dataset, resource: str, origin: datetime, horizon_h: int):
 # --------------------------------------------------------------------------- greedy warm start
 def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, H: int, dt,
             line_start: dict | None = None, dues: list | None = None, extra_busy: dict | None = None,
-            line_seed: dict | None = None) -> dict | None:
+            line_seed: dict | None = None, order_nos: list | None = None) -> dict | None:
     """Serial schedule generation used as a warm start for CP-SAT.
 
     Orders are placed one at a time (earliest due date first, then lyophilised, longest cycles) at the
@@ -173,15 +173,17 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
     out = {}
     for i in order:
         mat, prod, lb = mats[i], prods[i], lbs[i]
+        no = order_nos[i] if order_nos else None
+        units = lambda pool: ds.units_for(pool, no)
         lyo_occ = mat.lyo_cycle_h + P["lyo_turnaround_h"]
         placed, t = None, lb.get("thaw", 0)
         while placed is None and t <= H:
-            th = first_free(ds.units_in("THAW"), t, prod.thaw_h, H)
+            th = first_free(units("THAW"), t, prod.thaw_h, H)
             if th is None:
                 return None
             ts, tu = th
             te = ts + prod.thaw_h
-            d = first_free(ds.units_in("DISP"), max(te, m_start_h, lb.get("disp", 0)), P["dispensing_h"],
+            d = first_free(units("DISP"), max(te, m_start_h, lb.get("disp", 0)), P["dispensing_h"],
                            te + P["max_thaw_to_dispense_h"])
             if d is not None:
                 d_s, du = d
@@ -201,26 +203,26 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
                             continue
                         fs = t0 + setup
                         fe = fs + fd
-                        vessel = first_free(ds.units_in("VESSEL"), cs, fe + P["vessel_clean_h"] - cs, cs)
+                        vessel = first_free(units("VESSEL"), cs, fe + P["vessel_clean_h"] - cs, cs)
                         if vessel is None:
                             continue
                         lyo, ready = None, fe
                         if mat.is_lyo:
-                            lyo = first_free(ds.units_in("LYO"), fe, lyo_occ, fe + P["max_fill_to_lyo_h"])
+                            lyo = first_free(units("LYO"), fe, lyo_occ, fe + P["max_fill_to_lyo_h"])
                             if lyo is None:
                                 continue
                             ready = lyo[0] + mat.lyo_cycle_h
-                        insp = first_free(ds.units_in(mat.inspection_pool), ready, mat.inspection_h, H, mat.container)
+                        insp = first_free(units(mat.inspection_pool), ready, mat.inspection_h, H, mat.container)
                         if insp is None:
                             continue
                         end, asm, pack = insp[0] + mat.inspection_h, None, None
                         if mat.assembly_h:
-                            asm = first_free(ds.units_in("ASSEMBLY"), max(end, lb.get("asm", 0)), mat.assembly_h, H)
+                            asm = first_free(units("ASSEMBLY"), max(end, lb.get("asm", 0)), mat.assembly_h, H)
                             if asm is None:
                                 continue
                             end = asm[0] + mat.assembly_h
                         if mat.packaging_h:
-                            pack = first_free(ds.units_in(mat.packaging_pool), max(end, lb.get("pack", 0)), mat.packaging_h, H)
+                            pack = first_free(units(mat.packaging_pool), max(end, lb.get("pack", 0)), mat.packaging_h, H)
                             if pack is None:
                                 continue
                             end = pack[0] + mat.packaging_h
@@ -472,7 +474,7 @@ def solve_operational(
                     dt, line_start,
                     # pinned (frozen) orders first, so they get their spot; then earliest due date
                     [-10 ** 6 + prepared[i]["pin_h"] if prepared[i]["pin_h"] is not None else prepared[i]["due_h"]
-                     for i in sub], extra, seed)
+                     for i in sub], extra, seed, [prepared[i]["o"].order_no for i in sub])
         if g is not None:
             g = {sub[j]: pl for j, pl in g.items()}
             groups = {}
@@ -528,9 +530,13 @@ def solve_operational(
             b = {"p": p, "v": {}, "lits": {}}
             v = b["v"]
 
-            def choose(pool, start, size, end, key, b=b, bid=bid):
+            def choose(pool, start, size, end, key, b=b, bid=bid, p=p):
                 lits = {}
-                for u in ds.units_in(pool):
+                units = ds.units_for(pool, p["o"].order_no)  # a unit named in the SAP order, or the whole pool
+                done_u = p["fixed_units"].get(key) if STEP_OF_UNIT.get(key) in p["fixed"] else None
+                if done_u and done_u not in units and done_u in ds.units:  # what already ran wins
+                    units = units + [done_u]
+                for u in units:
                     lit = model.NewBoolVar(f"{bid}_{key}_{u}")
                     unit_intervals[u].append(model.NewOptionalIntervalVar(start, size, end, lit, f"{bid}_{key}_{u}_iv"))
                     lits[u] = lit

@@ -172,6 +172,11 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
 - **Confirmations from SAP:** order, operation (0010 thaw … 0080 packaging), work centre, actual start and end, final
   confirmation; from `API_PROC_ORDER_CONFIRMATION_2_SRV` or a COOIS confirmation list (English or German headings,
   date and time in one column).
+- **Equipment from the SAP order:** the work centre of each process-order operation (COOIS operation list or
+  `A_ProcessOrderOperation_2`), copied from the master recipe. Where it is a specific unit's work centre (e.g. the
+  compounding vessel COMP02), the scheduler uses only that unit; an area work centre or no operation data leaves the
+  choice to the scheduler. Units that already ran keep what really happened. Filling lines stay governed by the
+  production versions. The order panel marks such units "per SAP order"; the demo data fix the vessel per product.
 - **Orders from SAP:** process orders (COOIS list or `API_PROCESS_ORDER_2_SRV`: order, material, quantity, production
   version, basic finish date, system status, planned order) and firmed planned orders (MD16 list or
   `API_PLANNED_ORDERS`). A status line such as "REL PCNF PRC" is reduced to the most advanced status; CNF and TECO
@@ -270,6 +275,8 @@ Constraints in the operational model:
   Running into the margin costs `hold_margin_weight` (2000) per hour, more than a missed pin (1000) or an hour
   late (500); where a plan still uses it, it says so (note, warning within 72 h), and the dispatch list shows the
   target time with the limit below it.
+- **Equipment named in the SAP order:** see SAP S/4HANA readiness; the solver, the warm start and the validator
+  restrict that operation to the named unit.
 - **Vessel occupancy:** a compounding vessel is held from compounding start until the fill ends and it is CIP/SIP'd.
 - **Filling lines:** a line fills either vials (liquid and lyo) or syringes. Batches are sequenced in positions.
   Every batch is followed by **cleaning + sterilisation**, and every 5th batch by an **extended cleaning**.

@@ -120,6 +120,9 @@ class MockS4:
             (po["service"], po["entity"]): porders,
             (t["planned_orders"]["service"], t["planned_orders"]["entity"]): plorders,
             (t["confirmations"]["service"], t["confirmations"]["entity"]): [],  # nothing produced yet
+            (t["order_operations"]["service"], t["order_operations"]["entity"]):
+                [{"ManufacturingOrder": no, "ManufacturingOrderOperation": op, "WorkCenter": wc, "Plant": plant}
+                 for no, ops in ds.order_operations.items() for op, wc in sorted(ops.items())],
         }
         self.cfg = cfg
 

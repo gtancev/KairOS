@@ -29,6 +29,14 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
         need(ds.can_fill(line, mat), f"line {line.line_id} cannot fill {mat.material} (format or production version)")
         need(ds.units[b["thaw_unit"]] == "THAW", "thaw unit")
         need(ds.units[b["insp_unit"]] == mat.inspection_pool, "inspection pool")
+        # equipment named in the SAP process order (master recipe) is respected, unless the step had already run
+        for key, pool, step in (("thaw", "THAW", "thaw_s"), ("disp", "DISP", "disp_s"), ("vessel", "VESSEL", "comp_s"),
+                                ("lyo", "LYO", "lyo_s"), ("insp", mat.inspection_pool, "insp_s"),
+                                ("asm", "ASSEMBLY", "asm_s"), ("pack", mat.packaging_pool, "pack_s")):
+            u = b.get(f"{key}_unit")
+            if u and step not in b.get("executed", []):
+                need(u in ds.units_for(pool, b.get("order_no")), f"{key} on {u}, but the SAP order names "
+                     f"{ds.units_for(pool, b.get('order_no'))[0]}")
         need(b["thaw_e"] - b["thaw_s"] == prod.thaw_h, "thaw duration")
         need(b["disp_e"] - b["disp_s"] == P["dispensing_h"], "dispensing duration")
         need(b["comp_e"] - b["comp_s"] == prod.compounding_h, "compounding duration")

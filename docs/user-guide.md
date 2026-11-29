@@ -173,6 +173,14 @@ minus margin) as the deadline, with the validated limit below it.
 
 ![The process and its hold times](images/guide-process.svg)
 
+### Equipment fixed by the master recipe
+
+If the master recipe, and so the SAP process order, names a specific unit for an operation (for example the
+compounding vessel COMP02 for a product), the scheduler uses only that unit. If it names an area (all
+compounding vessels), the scheduler picks the unit. Nothing has to be maintained in the tool: change the recipe in
+SAP, and new orders follow it. The order panel marks such units *per SAP order*. Filling lines remain governed by
+the production versions, so the scheduler can still move an order between the lines it is released for.
+
 ### Pins and holds
 
 Planners can steer the schedule:
@@ -391,6 +399,7 @@ After any of these, **re-optimise** (or wait for the hourly run), review, and **
 | Process orders | Order, material, quantity, production version, basic finish date, status | S/4HANA connection or COOIS list export |
 | Firmed planned orders | For the look-ahead | S/4HANA or MD16 list |
 | Confirmations | Actual start and end per operation | S/4HANA or COOIS confirmation list |
+| Order operations | Work centre per operation, copied from the master recipe | S/4HANA or COOIS operation list |
 | Component lots, stock, BOMs, production versions | Master and stock data | S/4HANA or list exports (MB52, CS12, C223, …) |
 
 On *SAP interface*:

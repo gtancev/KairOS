@@ -87,6 +87,24 @@ UNITS = [  # unit, pool, SAP work centre / resource
     ("VIV1", "VI-VIAL", "AVIV01"), ("VIS1", "VI-SYRINGE", "AVIS01"),
     ("ASM1", "ASSEMBLY", "ASSY01"), ("PKV1", "PACK-VIAL", "PACK01"), ("PKS1", "PACK-SYRINGE", "PACK02"),
 ]
+# master recipes (as SAP copies them into each process order): the compounding vessel is fixed per
+# product; the other operations name an area work centre, which leaves the unit to the scheduler
+RECIPE_AREA = {"0010": "THAW", "0020": "DISP", "0040": "FILL", "0050": "LYOP", "0060": "AVI", "0070": "ASSY",
+               "0080": "PACK"}
+
+
+def recipe_operations(product_id: str, fmt: str) -> list:
+    """(operation, work centre) of a process order of this product, as copied from the master recipe."""
+    vessel = f"COMP0{(int(''.join(c for c in product_id if c.isdigit()) or 1) - 1) % 3 + 1}"
+    ops = [("0010", "THAW"), ("0020", "DISP"), ("0030", vessel), ("0040", "FILL")]
+    if fmt == "LYO":
+        ops.append(("0050", "LYOP"))
+    ops.append(("0060", "AVI"))
+    if fmt == "PFS":
+        ops.append(("0070", "ASSY"))
+    return ops + [("0080", "PACK")]
+
+
 # production versions: which line may make which material; 2 mL syringes are only
 # validated on the high-speed syringe line (one line), everything else on both lines of its type
 SINGLE_LINE = {"SYR-2ML": "L4"}
@@ -374,6 +392,8 @@ def _write_orders(write, rng, mats, demand_rows, start):
                                  "planned_order"], hist_po + po)
     write("planned_orders.csv", ["planned_order", "material", "qty", "uom", "start_date", "due_date", "firmed"], plo)
     write("confirmations.csv", ["order_no", "operation", "work_center", "actual_start", "actual_end", "final"], conf)
+    write("order_operations.csv", ["order_no", "operation", "work_center"],
+          [(r[0], op, wc) for r in po for op, wc in recipe_operations(info[r[1]][1], info[r[1]][2])])
 
 
 def _write_materials(write, rng, mats, demand_rows, start, months):

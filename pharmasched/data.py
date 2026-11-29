@@ -49,6 +49,8 @@ DEFAULT_PARAMS: dict = {
     "max_dispense_to_compound_h": 12,
     "max_compound_to_fill_end_h": 36,  # bulk hold time (aseptic)
     "max_fill_to_lyo_h": 2,
+    "hold_margin_pct": 15,  # plan this share of each hold time as a safety margin (whole hours, rounded down)
+    "hold_margin_weight": 2000,  # cost per hour a plan runs into a safety margin (lateness costs 500)
     # changeover when the container (vial / syringe size) changes between consecutive batches
     "fill_changeover_h": 6,
     "inspection_changeover_h": 6,

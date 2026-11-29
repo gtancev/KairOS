@@ -59,6 +59,19 @@ def build_alerts(ds: Dataset, op: dict | None, published: dict | None, orders_do
                         add(f"hold|{b['order_no']}|{label}", "warning", "Hold time",
                             f"{b['order_no']}: {left:.1f} h left on the {label} hold",
                             f"limit {lim:.0f} h, next step planned {_fmt(z)}", b["order_no"])
+        # plans that run into the safety margin of a hold time, starting within 72 h
+        from pharmasched.operational import HOLD_LABEL, HOLD_PARAM
+        opens = {"thawhold": "thaw", "disphold": "dispensing", "bulkhold": "compounding", "lyohold": "filling"}
+        for b in batches:
+            st = {x["step"]: x for x in b["steps"]}
+            for n, h in (b.get("margin_used") or {}).items():
+                s0 = st.get(opens[n])
+                start = _t(s0["end"]) if s0 else None
+                if start and now - timedelta(hours=1) <= start <= now + timedelta(hours=72):
+                    add(f"margin|{b['order_no']}|{n}", "warning", "Hold time",
+                        f"{b['order_no']}: plan uses {h} h of the safety margin ({HOLD_LABEL[n]})",
+                        f"limit {ds.params[HOLD_PARAM[n]]} h; hold starts {_fmt(start)}. Little room for delays.",
+                        b["order_no"])
         for n in op.get("notes", []):
             if n.startswith("⚠"):
                 no = n[2:].split(":")[0]

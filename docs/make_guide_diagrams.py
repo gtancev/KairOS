@@ -68,7 +68,7 @@ def timeline():
 
 
 def process():
-    s = page(960, 400, "The process and its hold times", "Every process order runs through these steps; the scheduler never plans beyond a hold time")
+    s = page(960, 420, "The process and its hold times", "Every process order runs through these steps; the scheduler never plans beyond a hold time")
     steps = [("Thaw", ["drug substance", "36–60 h"], "tool", False), ("Dispensing", ["booth, 3 h"], "tool", False),
              ("Compounding", ["vessel, 3 h"], "tool", False), ("Filling", ["filling line"], "core", False),
              ("Freeze-drying", ["lyo vials only", "62–130 h"], "tool", True), ("Visual", ["inspection"], "tool", False),
@@ -84,9 +84,9 @@ def process():
         s.o.append(f'<path d="M{xa},{y-4} L{xa},{yb} L{xb},{yb} L{xb},{y-4}" fill="none" stroke="#b8423a" '
                    f'stroke-width="1.4" stroke-dasharray="4 3"/>')
         s.text((xa + xb) / 2, yb - 6, text, 10.5, "middle", "bold", "#b8423a")
-    bracket(xs[0] + w - 10, xs[1] + 12, 150, "≤ 24 h")
-    bracket(xs[1] + w - 10, xs[2] + 12, 150, "≤ 12 h")
-    bracket(xs[2] + w - 10, xs[3] + w - 12, 118, "bulk hold ≤ 36 h (to end of fill)")
+    bracket(xs[0] + w - 10, xs[1] + 12, 150, "≤ 24 h (plan 21)")
+    bracket(xs[1] + w - 10, xs[2] + 12, 150, "≤ 12 h (plan 11)")
+    bracket(xs[2] + w - 10, xs[3] + w - 12, 118, "bulk hold ≤ 36 h to end of fill (plan 31)")
     bracket(xs[3] + w - 10, xs[4] + 12, 150, "≤ 2 h")
     yb = y + 64
     s.o.append(f'<line x1="{xs[7] + w / 2}" y1="{yb}" x2="{xs[7] + w / 2}" y2="{yb + 34}" stroke="#3a4250" stroke-width="1.4"/>')
@@ -95,10 +95,11 @@ def process():
     notes = ["On the filling line: cleaning and sterilisation after every batch, an extended cleaning after every",
              "5th batch, and a 6 h changeover when the container size changes (also on the inspection machine).",
              "The vessel stays occupied from compounding until the fill has ended and it is cleaned.",
-             "Hold-time limits are examples: set your validated values under Master data → Rules."]
+             "Plans keep a safety margin of 15 % below each limit (whole hours). Limits are examples: set your",
+             "validated values under Master data → Rules."]
     for i, t in enumerate(notes):
         s.text(40, 300 + i * 16, t, 10.5, fill="#3a4250")
-    s.legend(H_LEG := 385, [("core", "the step the frozen zone fixes", False), ("tool", "step only for some formats", True)])
+    s.legend(402, [("core", "the step the frozen zone fixes", False), ("tool", "step only for some formats", True)])
     s.save(OUT / "guide-process.svg")
 
 

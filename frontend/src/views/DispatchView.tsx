@@ -141,7 +141,18 @@ export function DispatchView({ scenario, refresh, onOpenOrder, onError }: Props)
                         ))
                       )}
                     </td>
-                    <td>{t.deadline ? <>{t.deadline.label} <b>{dm(t.deadline.at)} {hm(t.deadline.at)}</b></> : <span className="note">–</span>}</td>
+                    <td>
+                      {t.deadline ? (
+                        <>
+                          {t.deadline.label} <b>{dm(t.deadline.at)} {hm(t.deadline.at)}</b>
+                          {t.deadline.limit && (
+                            <span className="cell-sub">limit {dm(t.deadline.limit)} {hm(t.deadline.limit)}</span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="note">–</span>
+                      )}
+                    </td>
                     <td>
                       <span className={`status ${STATUS[t.status][0]}`}>{STATUS[t.status][1]}</span>
                       {t.flags.map((f) => (

@@ -44,6 +44,7 @@ def build_dispatch(ds: Dataset, op: dict | None, meta: dict, day: str | None = N
         return {"date": d.isoformat(), "now": _iso(now), "scheduled": False, "shifts": [
             {"name": s["name"], "start": _iso(s["start"]), "end": _iso(s["end"]), "areas": []} for s in shifts]}
     P = ds.params
+    margin = lambda lim: int(int(lim) * float(P.get("hold_margin_pct", 0)) / 100)  # same rounding as the solver
     from .rolling import feedback_active
     live = feedback_active(ds)
     tasks = []
@@ -71,7 +72,9 @@ def build_dispatch(ds: Dataset, op: dict | None, meta: dict, day: str | None = N
                 "materials": [{"component": m["component"], "description": m["description"], "qty": m["qty"], "uom": m["uom"],
                                "lots": [l["lot"] for l in m["lots"]], "released": m["released"]}
                               for m in mats.get(BOM_STEP.get(s["step"], ""), [])],
-                "deadline": {"label": dl[0], "at": _iso(_t(dl[1]) + timedelta(hours=dl[2]))} if dl and dl[1] else None,
+                "deadline": {"label": dl[0], "at": _iso(_t(dl[1]) + timedelta(hours=dl[2] - margin(dl[2]))),
+                             "limit": _iso(_t(dl[1]) + timedelta(hours=dl[2])) if margin(dl[2]) else None}
+                if dl and dl[1] else None,
                 "status": ("done" if act and act["end"] else "running" if act else
                            "overdue" if (_t(s["start"]) < now and live and s["step"] in BOM_STEP | AREA) else
                            "running" if _t(s["start"]) < now < _t(s["end"]) else "done" if _t(s["end"]) <= now else "planned"),

@@ -156,6 +156,21 @@ within 24 h, and the bulk must be filled within 36 h of compounding. The tool ne
 If a batch in process has already exceeded one (for example after an incident), the tool still builds the plan,
 marks the batch and raises a critical alert, so QA can decide. The limits are set under *Master data → Rules*.
 
+**Safety margin.** To keep a delay on the shop floor from turning into a deviation, the scheduler keeps clear of
+the last 15 % of every hold time (whole hours, rounded down):
+
+| Hold time | Limit | Margin | Planned at most |
+|---|---|---|---|
+| Thawed drug substance → dispensing | 24 h | 3 h | 21 h |
+| Dispensing → compounding | 12 h | 1 h | 11 h |
+| Compounding → end of filling (bulk) | 36 h | 5 h | 31 h |
+| Filling → freeze dryer | 2 h | none (below one hour) | 2 h |
+
+The margin is a strong preference, not a rule: the scheduler would rather make an order late than plan into it.
+If it cannot avoid it (for example after an incident), it plans into the margin, never beyond the limit, and says
+so in the notes and with a warning when the hold starts within 72 h. The dispatch list shows the **target** (limit
+minus margin) as the deadline, with the validated limit below it.
+
 ![The process and its hold times](images/guide-process.svg)
 
 ### Pins and holds
@@ -231,7 +246,7 @@ Situations to act on, ranked:
 | Severity | Meaning | Examples |
 |---|---|---|
 | **Critical** | Act now | Hold time exceeded, frozen order hit by an incident or hold, order cannot be scheduled, QC release of a lot overdue, lot expiring before its planned use |
-| **Warning** | Act this shift | Hold time about to run out, order became late since publishing, QC release less than 12 h before use, step not started although planned, open incident |
+| **Warning** | Act this shift | Hold time about to run out, plan uses the safety margin of a hold, order became late since publishing, QC release less than 12 h before use, step not started although planned, open incident |
 | **Info** | Good to know | Late start of a step, SAP data changed since the last schedule |
 
 *Acknowledge* records your name and the time; *Reopen* undoes it. An alert disappears by itself when the
@@ -283,7 +298,7 @@ What each area has to do in one shift (default shifts 06–14, 14–22, 22–06)
 
 - per task: time, order, step and work centre, **materials to stage** with lots and QC status, the **hold-time
   deadline** that follows, the status (done or running from SAP confirmations, planned, not started), and a
-  sign-off box;
+  sign-off box. The deadline is the target with the safety margin; the validated limit is shown below it;
 - cleanings and changeovers on the filling lines;
 - tasks that started in the previous shift are marked *from …*.
 
@@ -407,6 +422,7 @@ materials, components, lots, products, lines, equipment, downtime (maintenance, 
 | Dispensing → compounding | 12 h | Maximum hold |
 | Compounding → end of filling | 36 h | Maximum bulk hold |
 | Filling → freeze dryer | 2 h | Maximum hold for lyophilised products |
+| Safety margin on hold times (`hold_margin_pct`) | 15 % | Last part of every hold the plans keep clear of |
 | Frozen zone (`frozen_h`) | 336 h (14 days) | Published fills that stay fixed |
 | Scheduling window (`horizon_days`) | 42 days | Orders scheduled from the planning time |
 | Shifts (`shifts`) | 6, 14, 22 | Shift start hours for the dispatch list |

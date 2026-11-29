@@ -299,7 +299,7 @@ export interface DispatchTask {
   kind: "step" | "event"; area: string; start: string; end: string; order_no: string | null; material?: string;
   description?: string; product_id?: string; step: string; resource: string; work_center?: string;
   materials: { component: string; description: string; qty: number; uom: string; lots: string[]; released: boolean }[];
-  deadline: { label: string; at: string } | null; status: "done" | "running" | "planned" | "overdue"; flags: string[];
+  deadline: { label: string; at: string; limit?: string | null } | null; status: "done" | "running" | "planned" | "overdue"; flags: string[];
   carried_over: boolean;
 }
 

@@ -278,6 +278,11 @@ def _hold_already_broken(fixed: dict, prod, mat, P: dict, now_h, lines_ok: list)
 
 
 # --------------------------------------------------------------------------- solve
+HOLD_PARAM = {"thawhold": "max_thaw_to_dispense_h", "disphold": "max_dispense_to_compound_h",
+              "bulkhold": "max_compound_to_fill_end_h", "lyohold": "max_fill_to_lyo_h"}
+HOLD_LABEL = {"thawhold": "thawed drug substance → dispensing", "disphold": "dispensing → compounding",
+              "bulkhold": "bulk hold (compounding → end of fill)", "lyohold": "filling → freeze dryer"}
+
 def solve_operational(
     ds: Dataset,
     start: datetime,
@@ -304,6 +309,10 @@ def solve_operational(
     finish up to slack_days later."""
     P = ds.params
     pre = int(P["pre_thaw_h"])  # look-back: steps that ran before the window stay visible and fixed
+    def margin_h(param):
+        """Safety margin of a hold time in whole hours: hold_margin_pct of the limit, rounded down."""
+        return int(int(P[param]) * float(P.get("hold_margin_pct", 0)) / 100)
+
     days = int(horizon_days or P.get("horizon_days", 42))
     start = start.replace(minute=0, second=0, microsecond=0)
     origin = start - timedelta(hours=pre)
@@ -536,12 +545,19 @@ def solve_operational(
             model.Add(v["disp_s"] >= v["thaw_e"])
             # maximum waits; for batches already in process they may become soft as a last resort
             def max_wait(expr, limit, name, b=b, p=p):
+                """limit = start of the hold + validated maximum. The validated limit is hard; the safety
+                margin below it is a strong preference, so a batch that runs into it is planned and
+                reported instead of making the plan infeasible."""
+                ex = 0
                 if (soft_waits and p["fixed"]) or name in p["must_soft"]:
                     ex = model.NewIntVar(0, H, f"{bid}_{name}_excess")
-                    model.Add(expr <= limit + ex)
                     b.setdefault("excess", []).append(ex)
-                else:
-                    model.Add(expr <= limit)
+                model.Add(expr <= limit + ex)
+                m = margin_h(HOLD_PARAM[name])
+                if m > 0:
+                    use = model.NewIntVar(0, m, f"{bid}_{name}_margin")
+                    model.Add(expr <= limit - m + use + ex)
+                    b.setdefault("margin", []).append((name, use))
 
             max_wait(v["disp_s"], v["thaw_e"] + P["max_thaw_to_dispense_h"], "thawhold")
             choose("DISP", v["disp_s"], P["dispensing_h"], v["disp_e"], "disp")
@@ -727,6 +743,7 @@ def solve_operational(
         devs = sum(1000 * b["dev"] for b in batches if "dev" in b)
         devs += sum(int(P.get("stability_weight", 30)) * b["drift"] for b in batches if "drift" in b)
         devs += sum(10000 * ex for b in batches for ex in b.get("excess", []))
+        devs += sum(int(P.get("hold_margin_weight", 2000)) * use for b in batches for _n, use in b.get("margin", []))
         # changeovers cost time only where they are on the critical path; a small weight
         # keeps the plan from switching container sizes for nothing
         tard = sum(int(P.get("tardiness_weight", 500)) * b["tard"] for b in batches if "tard" in b)
@@ -895,6 +912,10 @@ def solve_operational(
         r["not_before_h"] = to_h(o.not_before)
         r["hold_until_h"] = to_h(o.hold_until)
         r["executed"] = sorted(p["fixed"])
+        r["margin_used"] = {n: solver.Value(use) for n, use in b.get("margin", []) if solver.Value(use)}
+        for n, h in r["margin_used"].items():
+            notes.append(f"{o.order_no}: {HOLD_LABEL[n]} uses {h} h of its {margin_h(HOLD_PARAM[n])} h safety margin "
+                         f"(limit {P[HOLD_PARAM[n]]} h)")
         if p["pin_h"] is not None and r["fill_s"] != p["pin_h"]:
             pins_missed.append({"order_no": o.order_no, "wanted_h": p["pin_h"], "got_h": r["fill_s"]})
         out_batches.append(r)

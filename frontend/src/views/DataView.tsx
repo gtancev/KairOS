@@ -365,6 +365,8 @@ const PARAM_HELP: Record<string, string> = {
   max_dispense_to_compound_h: "Max. hold: dispensing → compounding (h)",
   max_compound_to_fill_end_h: "Max. bulk hold: compounding end → fill end (h)",
   max_fill_to_lyo_h: "Max. hold: fill end → freeze dryer (h)",
+  hold_margin_pct: "Safety margin on every hold time (% of the limit, whole hours rounded down; plans avoid it)",
+  hold_margin_weight: "Cost weight per hour a plan runs into a safety margin (lateness costs 500)",
   fill_changeover_h: "Changeover on a filling line when the container changes (h)",
   media_fill_h: "Media fill (APS) on a filling line incl. set-up and cleaning (h)",
   media_fill_max_interval_days: "Max. days between media fills on a line (warning)",

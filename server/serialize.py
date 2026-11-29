@@ -143,6 +143,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         r["h"] = {k: b[k] for k in HINT_KEYS if k in b}
         r["frozen"] = b["order_no"] in extra.get("frozen", ())
         r["affected"] = b["order_no"] in extra.get("affected", ())
+        r["margin_used"] = b.get("margin_used", {})
         r["executed"] = len(b.get("executed", []))  # steps that had started before "now"
         r["hold_until"] = iso(b["hold_until_h"]) if b.get("hold_until_h") is not None else None
         batches.append(r)

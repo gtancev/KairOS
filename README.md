@@ -263,6 +263,11 @@ Constraints in the operational model:
 - **Resources never overlap**, and never overlap downtime (maintenance, site shutdowns).
 - **Hold times:** thawed drug substance to dispensing ≤ 24 h, dispensing to compounding ≤ 12 h,
   **bulk hold** from compounding end to fill end ≤ 36 h, filled vials into the freeze dryer ≤ 2 h.
+  **Safety margin** (`hold_margin_pct`, default 15 %, whole hours rounded down: 3 h, 1 h, 5 h, 0 h): the limit
+  stays hard, and plans keep clear of the last part of it, so a delay on the shop floor does not become a deviation.
+  Running into the margin costs `hold_margin_weight` (2000) per hour, more than a missed pin (1000) or an hour
+  late (500); where a plan still uses it, it says so (note, warning within 72 h), and the dispatch list shows the
+  target time with the limit below it.
 - **Vessel occupancy:** a compounding vessel is held from compounding start until the fill ends and it is CIP/SIP'd.
 - **Filling lines:** a line fills either vials (liquid and lyo) or syringes. Batches are sequenced in positions.
   Every batch is followed by **cleaning + sterilisation**, and every 5th batch by an **extended cleaning**.

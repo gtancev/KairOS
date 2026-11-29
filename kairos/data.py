@@ -330,6 +330,13 @@ class Dataset:
     confirmations: list = field(default_factory=list)  # [Confirmation]
     order_operations: dict = field(default_factory=dict)  # order_no -> {operation: SAP work centre}
     equipment_matrix: dict = field(default_factory=dict)  # (material, pool) -> set of allowed units
+    unit_name: dict = field(default_factory=dict)  # unit_id -> readable name (optional)
+
+    def label(self, resource: str) -> str:
+        """Readable name of a line or unit, falling back to its id."""
+        if resource in self.lines:
+            return self.lines[resource].name or resource
+        return self.unit_name.get(resource) or resource
 
     def material_of(self, order_no: str | None) -> str | None:
         if not hasattr(self, "_order_material"):
@@ -549,6 +556,7 @@ def load_dataset(data_dir: str | Path) -> Dataset:
                 matrix.setdefault((r["material"].strip(), units[r["unit"].strip()]), set()).add(r["unit"].strip())
     ds = Dataset(products, materials, lines, units, demand, inventory, downtime, params, components, bom, lots,
                  containers, prod_versions, unit_wc, pos, plos, confs, ops, matrix)
+    ds.unit_name = {r["unit_id"]: (r.get("name") or "").strip() for r in unit_rows if (r.get("name") or "").strip()}
     if params.get("media_fill_after_maintenance"):
         _add_media_fills(ds)
     return ds

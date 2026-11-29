@@ -145,8 +145,9 @@ TABLES: dict = {
             "unit_id": ("tool", "unit id used in the tool"),
             "pool": ("CRHD-VERWE / resource category", "THAW, DISP, VESSEL, LYO, VI-..., ASSEMBLY, PACK-..."),
             "work_center": ("CRHD-ARBPL", "SAP resource / work centre"),
+            "name": ("CRTX-KTEXT", "readable name shown in the screens (optional)"),
         },
-        "aliases": {"ARBPL": "work_center", "WorkCenter": "work_center"},
+        "aliases": {"ARBPL": "work_center", "WorkCenter": "work_center", "KTEXT": "name", "Description": "name"},
     },
     "downtime": {
         "title": "Downtime", "key": ["resource", "start"],

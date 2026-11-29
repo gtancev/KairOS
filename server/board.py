@@ -95,7 +95,7 @@ def build_board(ds: Dataset, op: dict | None, meta: dict) -> dict:
             cur = next((x for x in occ if x[0] <= now < x[1]), None)
             d = next((x for x in down.get(u, []) if x[0] <= now < x[1]), None)
             nxt = next((x for x in occ if x[0] > now), None)
-            units.append({"unit": u, "state": "busy" if cur else (d[2].lower() if d else "idle"),
+            units.append({"unit": u, "name": ds.label(u), "state": "busy" if cur else (d[2].lower() if d else "idle"),
                           "order_no": cur[2]["order_no"] if cur else None, "step": cur[3] if cur else None,
                           "product_id": cur[2]["product_id"] if cur else None,
                           "until": _iso(cur[1] if cur else d[1] if d else None),

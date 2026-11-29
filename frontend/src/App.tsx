@@ -262,6 +262,7 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
             jobs={scenarioJobs}
             refresh={refresh}
             focus={focus}
+            onFocus={setFocus}
             onJob={onJob}
             onError={setError}
             onScenario={() => loadScenarios()}
@@ -273,6 +274,7 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
             jobs={scenarioJobs}
             refresh={refresh}
             focus={focus}
+            onFocus={setFocus}
             onJob={onJob}
             onError={setError}
             onScenario={() => loadScenarios()}

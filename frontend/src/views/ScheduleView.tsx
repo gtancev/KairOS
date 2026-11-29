@@ -17,16 +17,21 @@ interface Props {
   onError: (msg: string) => void;
   onScenario: () => void;
   mode?: "lines" | "equipment"; // Schedule tab: filling lines; Equipment tab: all other units
+  onFocus?: (orderNo: string | null) => void; // selection shared between the Schedule and Equipment tabs
 }
 
-export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, onScenario, mode = "lines" }: Props) {
+export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, onScenario, mode = "lines", onFocus }: Props) {
   const eq = mode === "equipment";
   const [res, setRes] = useState<OperationalResult | null>(null);
   const [doc, setDoc] = useState<OrdersDoc | null>(null);
   const [loading, setLoading] = useState(false);
   const [timeLimit, setTimeLimit] = useState(60);
   const [fixLines, setFixLines] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelectedLocal] = useState<string | null>(focus);
+  const setSelected = (o: string | null) => {
+    setSelectedLocal(o);
+    onFocus?.(o);
+  };
   const [menu, setMenu] = useState<{ b: Batch; x: number; y: number } | null>(null);
   const [published, setPublished] = useState<OperationalResult | null>(null);
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -38,7 +43,7 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
   }, [scenario.id, refresh, scenario.now, scenario.data_version]);
 
   useEffect(() => {
-    if (focus) setSelected(focus);
+    if (focus) setSelectedLocal(focus);
   }, [focus]);
 
   useEffect(() => {
@@ -294,6 +299,10 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
               <span>
                 <i style={{ background: "#e8862a", width: 3 }} />
                 waited for material
+              </span>
+              <span>
+                <i style={{ background: "#d6336c", width: 3 }} />
+                waited for equipment
               </span>
               <span>
                 <i style={{ background: "#7b8794", boxShadow: "inset 0 -3px 0 rgba(0,0,0,.35)" }} />

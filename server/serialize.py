@@ -111,7 +111,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
             steps.append(("packaging", b["pack_unit"], b["pack_s"], b["pack_e"]))
         pool_of = {"thaw": "THAW", "dispensing": "DISP", "compounding": "VESSEL", "filtration": "RECV", "lyophilisation": "LYO",
                    "inspection": mat.inspection_pool, "assembly": "ASSEMBLY", "packaging": mat.packaging_pool}
-        r["steps"] = [{"step": s, "resource": u, "start": iso(a), "end": iso(e),
+        r["steps"] = [{"step": s, "resource": u, "unit_name": ds.label(u), "start": iso(a), "end": iso(e),
                        **({"sap_unit": True} if s in pool_of and ds.unit_fixed_by_sap(pool_of[s], b["order_no"]) else {})}
                       for s, u, a, e in steps]
         start_of = {s: a for s, _u, a, _e in steps}
@@ -164,13 +164,16 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         r["executed"] = len(b.get("executed", []))  # steps that had started before "now"
         r["hold_until"] = iso(b["hold_until_h"]) if b.get("hold_until_h") is not None else None
         batches.append(r)
+    mark_equipment_waits(ds, batches, res.line_events, iso)
     resources = []
     for pool in ("THAW", "DISP", "VESSEL", "RECV"):
-        resources += [{"id": u, "label": f"{u} {POOL_LABEL[pool]}", "pool": pool} for u in ds.units_in(pool)]
+        resources += [{"id": u, "label": ds.unit_name.get(u) or f"{u} {POOL_LABEL[pool]}", "title": f"{u} · {POOL_LABEL[pool]}",
+                       "pool": pool} for u in ds.units_in(pool)]
     resources += [{"id": l.line_id, "label": l.name or l.line_id, "pool": "LINE",
                    "title": l.name, "line_type": l.line_type} for l in ds.lines.values()]
     for pool in ("LYO", "VI-VIAL", "VI-SYRINGE", "VI-LYO", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"):
-        resources += [{"id": u, "label": f"{u} {POOL_LABEL[pool]}", "pool": pool} for u in ds.units_in(pool)]
+        resources += [{"id": u, "label": ds.unit_name.get(u) or f"{u} {POOL_LABEL[pool]}", "title": f"{u} · {POOL_LABEL[pool]}",
+                       "pool": pool} for u in ds.units_in(pool)]
     util = utilization(ds, res)
     pools = {}
     for u in util:
@@ -222,3 +225,50 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         "changeover_h": {"filling": ds.params.get("fill_changeover_h", 0),
                          "inspection": ds.params.get("inspection_changeover_h", 0)},
     }
+
+
+# a step's predecessor in the chain of a batch (thaw has none: it waits for material or the planning time)
+PREDECESSOR = {"dispensing": ("thaw",), "compounding": ("dispensing",), "filtration": ("compounding",),
+               "filling": ("filtration", "compounding"), "lyophilisation": ("filling",),
+               "inspection": ("lyophilisation", "filling"), "assembly": ("inspection",),
+               "packaging": ("assembly", "inspection")}
+EVENT_LABEL = {"clean": "cleaning", "ext_clean": "extended cleaning", "changeover": "container changeover"}
+
+
+def mark_equipment_waits(ds: Dataset, batches: list, line_events: list, iso) -> None:
+    """Steps that start later than their predecessor ended because their unit was still occupied by another
+    batch (its step, waiting time or cleaning) or by a line cleaning / changeover: r["waits"] per batch."""
+    from datetime import datetime
+    t = datetime.fromisoformat
+    occ = {}  # resource -> [(start, end, order, what)]
+    for b in batches:
+        for st in b["steps"]:
+            occ.setdefault(st["resource"], []).append((t(st["start"]), t(st["end"]), b["order_no"], st["step"]))
+    for e in line_events:
+        if e["kind"] != "fill":
+            occ.setdefault(e["line_id"], []).append((t(iso(e["start"])), t(iso(e["end"])), e.get("batch_id"),
+                                                     EVENT_LABEL.get(e["kind"], e["kind"])))
+    for b in batches:
+        steps = {st["step"]: st for st in b["steps"]}
+        waits = []
+        for i, st in enumerate(b["steps"]):
+            pred = next((steps[p] for p in PREDECESSOR.get(st["step"], ()) if p in steps), None)
+            if pred is None or st["step"] == "filtration" and st["resource"] == steps.get("compounding", {}).get("resource"):
+                continue
+            ready, start = t(pred["end"]), t(st["start"])
+            if (start - ready).total_seconds() < 3600:
+                continue
+            blockers = sorted((o for o in occ.get(st["resource"], []) if o[2] != b["order_no"] and o[0] < start and o[1] > ready),
+                              key=lambda o: o[0])
+            # only if the unit was occupied the whole time from "ready" until the step started (1 h tolerance)
+            covered, slack = ready, 3600
+            for o in blockers:
+                if (o[0] - covered).total_seconds() > slack:
+                    break
+                covered = max(covered, o[1])
+            if not blockers or (start - covered).total_seconds() > slack:
+                continue  # it waited for something else (a hold time, the line sequence, material, the plan's choice)
+            last = max(blockers, key=lambda o: o[1])
+            waits.append({"index": i, "step": st["step"], "h": round((start - ready).total_seconds() / 3600),
+                          "unit": ds.label(st["resource"]), "by": last[2], "what": last[3]})
+        b["waits"] = waits

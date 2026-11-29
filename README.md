@@ -59,7 +59,9 @@ synthetic dataset and schedules its process orders automatically (about a minute
   look-ahead. The **Equipment** tab shows every unit, one bracket per type with its utilisation: thaw units,
   dispensing, compounding and storage vessels, filling lines, freeze dryers, inspection, assembly, packaging, with
   waiting and **cleaning** after each use (`vessel_clean_h`, `thaw_clean_h`). An optional `VI-LYO` pool (machine or
-  manual booths) takes over the inspection of lyophilised vials. Bars are labelled with the **process order number** and
+  manual booths) takes over the inspection of lyophilised vials. Clicking a batch highlights its whole chain on both tabs; steps that
+  waited because their unit was still occupied (use, waiting, cleaning, changeover) are marked, with the unit and the
+  blocking order in the tooltip and the order panel. Units and lines show the readable names from the master data. Bars are labelled with the **process order number** and
   coloured by **product**; a red edge marks an order packed after its due date; dashed rows at the bottom show the
   firmed planned orders after the window per week. Zoom to a week (View buttons or Ctrl + scroll).
   Confirmed operations are drawn with their actual times (hatched); **show produced batches** adds the completed orders of

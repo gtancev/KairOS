@@ -111,6 +111,17 @@ def allowed_vessels(material: str) -> dict:
     return {"VESSEL": [f"V{n % 3 + 1}", f"V{(n + 1) % 3 + 1}"], "RECV": [f"R{n % 4 + 1}", f"R{(n + 2) % 4 + 1}"]}
 
 
+# readable names of the units (shown in the screens; the unit id stays the key)
+UNIT_NAMES = {
+    "TH1": "Thaw unit 1", "TH2": "Thaw unit 2", "TH3": "Thaw unit 3", "DB1": "Dispensing booth",
+    "V1": "Compounding vessel 1", "V2": "Compounding vessel 2", "V3": "Compounding vessel 3",
+    "R1": "Storage vessel 1", "R2": "Storage vessel 2", "R3": "Storage vessel 3", "R4": "Storage vessel 4",
+    "LY1": "Freeze dryer 1", "LY2": "Freeze dryer 2", "VIV1": "Inspection machine vials",
+    "VIS1": "Inspection machine syringes", "ASM1": "Assembly line", "PKV1": "Packaging line vials",
+    "PKS1": "Packaging line syringes",
+}
+
+
 # production versions: which line may make which material; 2 mL syringes are only
 # validated on the high-speed syringe line (one line), everything else on both lines of its type
 SINGLE_LINE = {"SYR-2ML": "L4"}
@@ -217,7 +228,7 @@ def generate(out_dir: str | Path, start: str = "2026-12", months: int = 24, seed
         + [f"rate_{f}" for f in FORMATS] + ["work_center"],
         [l[:7] + tuple(l[7].get(f, "") for f in FORMATS) + (l[8],) for l in LINES],
     )
-    write("units.csv", ["unit_id", "pool", "work_center"], UNITS)
+    write("units.csv", ["unit_id", "pool", "work_center", "name"], [(u, p, w, UNIT_NAMES.get(u, "")) for u, p, w in UNITS])
     pv_rows = []
     for m in mats:
         mat, fmt, cont = m[0], m[2], m[8]

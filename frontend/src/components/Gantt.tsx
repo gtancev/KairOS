@@ -65,6 +65,7 @@ const isConstrained = (o?: ProcessOrder) => !!o && !!(o.pin_line || o.pin_fill_s
 
 export function Gantt({ res, history = [], orders, selected, onSelect, onContextMenu, onDrop, layout = "steps", storageKey = "gantt.hidden" }: Props) {
   const poolOf = Object.fromEntries(res.resources.map((r) => [r.id, r.pool]));
+  const nameOf = (id: string) => res.resources.find((r) => r.id === id)?.label ?? id;
   const lines = res.resources.filter((r) => r.pool === "LINE");
   const usedSteps = new Set(res.batches.flatMap((b) => b.steps.map((s) => s.step)));
   const unitsIn = (pools: string[]) => res.resources.filter((r) => pools.includes(r.pool));
@@ -151,6 +152,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
       const color = productColor(b.product_id, products);
       const fg = textOn(color);
       const waited = new Set(b.materials.filter((m) => m.binding).map((m) => BOM_STEP[m.step]));
+      const eqWait = Object.fromEntries((b.waits ?? []).map((w) => [w.index, w]));
       b.steps.forEach((s0, i) => {
         // confirmed operations are drawn with the times SAP reported
         const act = b.actual?.[s0.step];
@@ -171,6 +173,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
           b.hold_until && (!res.now || b.hold_until > res.now) ? "onhold" : "",
           b.late && i === b.steps.length - 1 ? "late" : "",
           act ? "actual" : "",
+          eqWait[i] ? "eqwait" : "",
         ].filter(Boolean).join(" ");
         const id = `${b.order_no}|${i}`;
         if (!UNLABELLED.has(s.step)) {
@@ -188,10 +191,11 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
           style: `background-color:${bg};border-color:${light || cleaning ? "transparent" : color};color:${fg}`,
           editable: fill && !done ? { updateTime: true, updateGroup: true, remove: false } : false,
           title: esc(
-            `Process order ${b.order_no} · ${b.material} · SAP ${b.status ?? ""}\n${b.description} · ${b.container}\n${s.step} on ${s.resource}\n${fmtTime(s.start)} – ${fmtTime(s.end)}` +
+            `Process order ${b.order_no} · ${b.material} · SAP ${b.status ?? ""}\n${b.description} · ${b.container}\n${s.step} on ${nameOf(s.resource)}\n${fmtTime(s.start)} – ${fmtTime(s.end)}` +
               (b.due ? `\ndue ${b.due}${b.late && b.tardiness_h ? ` · packed ${(b.tardiness_h / 24).toFixed(1)} days late` : ""}` : "") +
               (act ? `\nconfirmed in SAP: ${fmtTime(act.start)} – ${act.end ? fmtTime(act.end) : "running"}` : "") +
               (waited.has(s.step) ? "\nwaited for material release" : "") +
+              (eqWait[i] ? `\nwaited ${eqWait[i].h} h for ${eqWait[i].unit} (${eqWait[i].what}${eqWait[i].by ? ` of ${eqWait[i].by}` : ""})` : "") +
               (done ? "\nstarted before now (executed)" : "") +
               (fill && b.frozen ? "\nfrozen (published, inside the frozen zone)" : "") +
               (b.affected ? "\naffected by an incident or hold: free to move" : "") +
@@ -426,6 +430,8 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
     const b = res.batches.find((x) => x.order_no === selected);
     const ds = itemsRef.current;
     t.setSelection(b ? b.steps.map((_, i) => `${b.order_no}|${i}`).filter((id) => !ds || ds.get(id)) : []);
+    // the selected batch stands out: its bars stay, everything else fades
+    ref.current?.classList.toggle("has-selection", !!b);
   }, [selected, res]);
 
   return (

@@ -65,6 +65,19 @@ export function OrderPanel({ batch, order, onChange }: Props) {
           )}
           {waits.length > 0 && <span className="note"> · waited for {waits.map((w) => w.component).join(", ")}</span>}
         </dd>
+        <dt>Equipment</dt>
+        <dd>
+          {(batch.waits ?? []).length === 0 ? (
+            <span className="note">no wait for equipment</span>
+          ) : (
+            (batch.waits ?? []).map((w) => (
+              <div key={w.index}>
+                <span className="lotchip qc">{w.step}</span> waited {w.h} h for {w.unit}{" "}
+                <span className="note">({w.what}{w.by ? ` of ${w.by}` : ""})</span>
+              </div>
+            ))
+          )}
+        </dd>
         {order && (order.pin_line || order.pin_fill_start || order.not_before) && (
           <>
             <dt>Planner</dt>
@@ -103,7 +116,7 @@ export function OrderPanel({ batch, order, onChange }: Props) {
                     )}
                   </td>
                   <td>
-                    {s.resource}
+                    {s.unit_name ?? s.resource}
                     {s.sap_unit && (
                       <span className="cell-sub" title="Named in the SAP process order (master recipe): the scheduler keeps it">
                         per SAP order

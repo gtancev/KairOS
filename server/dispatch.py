@@ -70,7 +70,7 @@ def build_dispatch(ds: Dataset, op: dict | None, meta: dict, day: str | None = N
             tasks.append({
                 "kind": "step", "area": area, "start": _t(s["start"]), "end": _t(s["end"]), "order_no": b["order_no"],
                 "material": b["material"], "description": b["description"], "product_id": b["product_id"],
-                "step": s["step"], "resource": s["resource"], "work_center": ds.work_center(s["resource"]),
+                "step": s["step"], "resource": ds.label(s["resource"]), "work_center": ds.work_center(s["resource"]),
                 "materials": [{"component": m["component"], "description": m["description"], "qty": m["qty"], "uom": m["uom"],
                                "lots": [l["lot"] for l in m["lots"]], "released": m["released"]}
                               for m in mats.get(BOM_STEP.get(s["step"], ""), [])],

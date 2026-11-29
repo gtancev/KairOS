@@ -187,7 +187,7 @@ export function BoardView({ scenario, refresh, onOpenOrder, onError }: Props) {
             <div key={u.unit} className={`line-card unit-card ${u.state === "busy" ? "filling" : u.state === "idle" ? "" : "maintenance"}`}>
               <div className="note">{g.label}</div>
               <h4>
-                {u.unit}{" "}
+                {u.name ?? u.unit}{" "}
                 <span className={`status ${u.state === "busy" ? "ok" : u.state === "idle" ? "neutral" : "bad"}`}>{STATE[u.state] ?? u.state}</span>
               </h4>
               <div className={u.order_no ? "clickrow" : ""} onClick={() => u.order_no && onOpenOrder(u.order_no)} style={{ marginTop: 6 }}>

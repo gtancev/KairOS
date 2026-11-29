@@ -540,3 +540,10 @@ th.sign, td.sign { width: 54px; text-align: center !important; }
 .gantt .vis-foreground .vis-group.vis-nested-group { background: transparent; }
 .gantt .vis-labelset .vis-label.vis-nested-group { text-align: left; }
 .gantt .vis-labelset .vis-label.vis-nested-group .vis-inner { padding-left: 28px; }
+
+/* a selected batch: its whole chain stays in full colour, the other bars fade */
+.gantt.has-selection .vis-item.vis-range:not(.vis-selected) { opacity: 0.28; }
+.gantt.has-selection .vis-item.vis-range.vis-selected { box-shadow: 0 0 0 2px var(--accent, #1f5fbf); z-index: 2; }
+
+/* a step that waited for its equipment (unit still occupied, being cleaned or changed over) */
+.gantt .vis-item.eqwait { box-shadow: inset 4px 0 0 #d6336c; }

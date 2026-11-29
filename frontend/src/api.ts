@@ -62,6 +62,7 @@ export interface Step {
   start: string;
   end: string;
   sap_unit?: boolean; // unit named in the SAP process order (master recipe)
+  unit_name?: string; // readable name of the line or unit
 }
 
 export interface LotUse {
@@ -87,6 +88,7 @@ export interface MaterialLink {
 }
 
 export interface Batch {
+  waits?: { index: number; step: string; h: number; unit: string; by: string | null; what: string }[]; // waited for equipment
   order_no: string;
   batch_id: string;
   material: string;
@@ -296,7 +298,7 @@ export interface Board {
     media_fill: { last: string | null; next: string | null; days_since: number | null; limit_days: number };
     next_maintenance: { start: string; end: string } | null; fills_next_24h: number;
   }[];
-  equipment: { pool: string; label: string; units: { unit: string; state: string; order_no: string | null; step: string | null; product_id: string | null;
+  equipment: { pool: string; label: string; units: { unit: string; name?: string; state: string; order_no: string | null; step: string | null; product_id: string | null;
     until: string | null; reason: string | null; next: { order_no: string; step: string; start: string } | null }[] }[];
   holds: { order_no: string; description: string; product_id: string; hold: string; start: string; end: string; limit_h: number; planned_h: number;
     elapsed_h: number; remaining_h: number; active: boolean; level: "ok" | "tight" | "over" }[];

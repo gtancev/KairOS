@@ -295,6 +295,12 @@ The main planning page.
     remembers the choice; hidden brackets are only hidden for you.
   - **show produced batches** (above the chart) adds the completed orders of the last year (grey, read-only); scroll left to see
     them.
+- **Click** a bar: the whole chain of that batch stays in full colour, everything else fades, on the Schedule and
+  the Equipment tab alike (the selection is shared). Click an empty spot to clear it.
+- **Waits for equipment** are marked with a red-pink edge on the left of the bar; the tooltip says how long and
+  for which unit (e.g. "waited 3 h for Storage vessel 2 (vessel cleaning of 1000017)"). A step only counts as
+  waiting for equipment if its unit was occupied the whole time since the step could have started. The orange edge
+  marks a wait for material release.
 - **Drag** a filling bar to another time or a compatible line: the order is pinned there.
 - **Right-click** a bar or a table row:
   - *Show order, steps and linked materials*
@@ -314,7 +320,8 @@ The main planning page.
   - **Keep SAP lines** keeps the line of each order's production version in SAP.
   - **Solver time:** 60 s is recommended; shorter gives rougher plans.
 - **Order panel** (click an order): SAP data (status, due date, quantity, planned order), every step with planned
-  and actual times, the components with their reserved lots and release status, and what the order waited for.
+  and actual times and its unit, the components with their reserved lots and release status, and what the order
+  waited for: material releases and equipment.
 
   ![Process orders and the order panel with linked materials](images/guide-order-panel.png)
 

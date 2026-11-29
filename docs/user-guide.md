@@ -111,6 +111,8 @@ There are two ways to set it (planning bar):
 | **Follow real time** (switch on) | The real clock at the full hour (plant time). The schedule is rebuilt automatically every hour. | Live operation with SAP |
 | **Fixed** (switch off) | A date and time you set. Nothing moves on its own. | Demos, what-if analyses, training |
 
+![Planning bar with "follow real time" switched on](images/guide-planning-bar.png)
+
 The automatic hourly schedule is **not published**: the shop floor keeps working from the published version
 until a planner publishes again.
 
@@ -207,6 +209,8 @@ Everything else is decided by the optimiser on the next scheduling run.
 
 A read-only summary, also for supply planning and management:
 
+![Dashboard](images/guide-dashboard.png)
+
 - **Key figures:** on-time share, late orders (and days late in total), orders that cannot be scheduled,
   critical material releases, open incidents, orders moved since publishing, changeovers, line utilisation.
 - **Orders at risk:** packed after the due date or not schedulable, with the reasons.
@@ -222,6 +226,8 @@ A read-only summary, also for supply planning and management:
 
 Situations to act on, ranked:
 
+![Alerts](images/guide-alerts.png)
+
 | Severity | Meaning | Examples |
 |---|---|---|
 | **Critical** | Act now | Hold time exceeded, frozen order hit by an incident or hold, order cannot be scheduled, QC release of a lot overdue, lot expiring before its planned use |
@@ -235,11 +241,13 @@ situation is gone. Filter by category, or show acknowledged alerts.
 
 The main planning page.
 
+![Schedule: Gantt chart with frozen fills (🔒), an incident on L2 and the planning time (blue line)](images/guide-schedule.png)
+
 - **Gantt chart:** one row per line and equipment unit. Bars are labelled with the process order number and
   coloured by product. A red edge marks an order packed after its due date. Grey hatched bars are cleaning and
   changeovers; dashed rows at the bottom show firmed planned orders after the window.
   - **Zoom** with the *View* buttons or Ctrl + scroll.
-  - **show produced batches** (below the chart) adds the completed orders of the last year (grey, read-only); scroll left to see
+  - **show produced batches** (above the chart) adds the completed orders of the last year (grey, read-only); scroll left to see
     them.
 - **Drag** a filling bar to another time or a compatible line: the order is pinned there.
 - **Right-click** a bar or a table row:
@@ -251,6 +259,9 @@ The main planning page.
   - *Unfreeze* / *Freeze again*
   - *Clear all planner constraints*
   - *Re-optimise around planner constraints*
+
+  ![Right-click menu of a filling bar](images/guide-context-menu.png)
+
 - **Toolbar:**
   - **Re-optimise** rebuilds the plan around your pins, starting from the current schedule (small changes).
   - **From scratch** ignores the current schedule (can change a lot; use rarely).
@@ -258,12 +269,17 @@ The main planning page.
   - **Solver time:** 60 s is recommended; shorter gives rougher plans.
 - **Order panel** (click an order): SAP data (status, due date, quantity, planned order), every step with planned
   and actual times, the components with their reserved lots and release status, and what the order waited for.
+
+  ![Process orders and the order panel with linked materials](images/guide-order-panel.png)
+
 - **Tables** below the chart: process orders (fill start, packed, due, QA release estimate), orders that cannot
   be scheduled (with the reason), rule violations, notes, utilisation.
 
 ### Dispatch list
 
 What each area has to do in one shift (default shifts 06–14, 14–22, 22–06), from the current schedule:
+
+![Dispatch list](images/guide-dispatch.png)
 
 - per task: time, order, step and work centre, **materials to stage** with lots and QC status, the **hold-time
   deadline** that follows, the status (done or running from SAP confirmations, planned, not started), and a
@@ -278,6 +294,8 @@ what actually ran, with the times confirmed in SAP.
 
 The situation on the shop floor at the planning time:
 
+![Line board](images/guide-board.png)
+
 - per line and unit: what it does now (batch, cleaning, changeover, maintenance) and until when, the next fill,
   the campaign count since the last extended cleaning, last and next media fill and maintenance;
 - **hold-time clocks** for batches inside a hold window: elapsed time, planned time and limit (dark bar: elapsed);
@@ -286,6 +304,8 @@ The situation on the shop floor at the planning time:
 ### Stock
 
 Components (not finished goods, which stay in supply planning):
+
+![Stock](images/guide-stock.png)
 
 - **Projected balance** per component over the window (firm: scheduled orders) and the look-ahead (estimate:
   planned orders), with released stock, lots in QC and planned receipts. Status: *short*, *needs QC release*,
@@ -301,9 +321,13 @@ Current values with the change against the last published version, a trend line 
 each. A snapshot is taken after every scheduling run and every publish. KPIs that need actual data (schedule
 adherence, start delay, actual on-time delivery) appear once SAP confirmations arrive.
 
+![KPIs](images/guide-kpis.png)
+
 ### Production history
 
 Every batch packed in the last 12 months, from the completed SAP orders and their confirmations:
+
+![Production history](images/guide-history.png)
 
 - per month: batches produced, on-time share (packed by the due date), average throughput time;
 - per order: line, start, packed, due, days late, and every step with its actual times and work centre.

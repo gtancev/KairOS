@@ -12,7 +12,7 @@ from kairos.data import Dataset
 
 from .kpis import hold_phases
 
-POOL_LABEL = {"THAW": "Thawing", "DISP": "Dispensing", "VESSEL": "Vessels", "LYO": "Freeze dryers",
+POOL_LABEL = {"THAW": "Thawing", "DISP": "Dispensing", "VESSEL": "Compounding vessels", "RECV": "Storage vessels", "LYO": "Freeze dryers",
               "VI-VIAL": "Visual inspection vials", "VI-SYRINGE": "Visual inspection syringes", "ASSEMBLY": "Assembly",
               "PACK-VIAL": "Packaging vials", "PACK-SYRINGE": "Packaging syringes"}
 EVENT_LABEL = {"clean": "cleaning + sterilisation", "ext_clean": "extended cleaning", "changeover": "container changeover"}

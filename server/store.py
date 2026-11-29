@@ -38,6 +38,7 @@ TABLES = {
     "planned_orders": "planned_orders.csv",
     "confirmations": "confirmations.csv",
     "order_operations": "order_operations.csv",
+    "equipment_matrix": "equipment_matrix.csv",
 }
 SOURCES = ("local", "sap", "override")  # maintained here / from SAP (read-only) / SAP data changed locally
 
@@ -88,6 +89,17 @@ def check_dataset(data_dir: Path) -> None:
     for pool in ("THAW", "DISP", "VESSEL", "LYO", "VI-VIAL", "VI-SYRINGE"):
         if not ds.units_in(pool):
             probs.append(f"units: no unit in pool {pool}")
+    import csv as _csv
+    mfile = Path(data_dir) / "equipment_matrix.csv"
+    if mfile.exists():
+        with open(mfile, newline="") as f:
+            for r in _csv.DictReader(f):
+                if r.get("unit", "").strip() not in ds.units:
+                    probs.append(f"equipment matrix: unknown unit {r.get('unit')}")
+                    break
+                if r.get("material", "").strip() not in ds.materials:
+                    probs.append(f"equipment matrix: unknown material {r.get('material')}")
+                    break
     for m in ds.materials.values():
         if ds.containers and m.container not in ds.containers:
             probs.append(f"material {m.material}: unknown container {m.container or '(empty)'}")

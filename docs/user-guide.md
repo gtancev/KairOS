@@ -147,7 +147,7 @@ shows confirmed steps with their actual times (hatched bars).
 ### Hold times
 
 Some steps must follow each other within a maximum time, for example thawed drug substance must be dispensed
-within 24 h, and the bulk must be filled within 36 h of compounding. The tool never plans beyond these limits.
+within 24 h, the bulk must be filtered within 12 h of compounding, and the filtered bulk must be filled within 24 h. The tool never plans beyond these limits.
 If a batch in process has already exceeded one (for example after an incident), the tool still builds the plan,
 marks the batch and raises a critical alert, so QA can decide. The limits are set under *Master data → Rules*.
 
@@ -158,7 +158,8 @@ the last 15 % of every hold time (whole hours, rounded down):
 |---|---|---|---|
 | Thawed drug substance → dispensing | 24 h | 3 h | 21 h |
 | Dispensing → compounding | 12 h | 1 h | 11 h |
-| Compounding → end of filling (bulk) | 36 h | 5 h | 31 h |
+| Compounding → filtration (bioburden hold) | 12 h | 1 h | 11 h |
+| Filtration → end of filling (sterile bulk hold) | 24 h | 3 h | 21 h |
 | Filling → freeze dryer | 2 h | none (below one hour) | 2 h |
 
 The margin is a strong preference, not a rule: the scheduler would rather make an order late than plan into it.
@@ -168,12 +169,23 @@ minus margin) as the deadline, with the validated limit below it.
 
 ![The process and its hold times](images/guide-process.svg)
 
-### Equipment fixed by the master recipe
+### Filtration and vessels
 
-If the master recipe, and so the SAP process order, names a specific unit for an operation (for example the
-compounding vessel COMP02 for a product), the scheduler uses only that unit. If it names an area (all
-compounding vessels), the scheduler picks the unit. Nothing has to be maintained in the tool: change the recipe in
-SAP, and new orders follow it. The order panel marks such units *per SAP order*. Filling lines remain governed by
+After compounding, the bulk is **microbially filtered** (3 h including the filter integrity tests) from the
+compounding vessel into a **storage vessel**, where it waits for the fill. The compounding vessel is free again
+once filtration has ended and it is cleaned; the storage vessel once the fill has ended and it is cleaned.
+
+**Which vessels a material may use** is set in the manufacturing instructions. The tool decides it in this order:
+
+1. **SAP process order:** if the order (copied from the master recipe) names a specific vessel for the operation,
+   only that vessel is used. The order panel marks it *per SAP order*.
+2. **Equipment matrix** (*Master data → Equipment matrix*): one row per material number and allowed vessel, for
+   compounding and storage vessels. The scheduler picks among the allowed vessels.
+3. **Neither:** every vessel of the type may be used.
+
+If an SAP order names a vessel the matrix does not allow, the order is followed and the rule check reports the
+conflict, so the matrix or the recipe can be corrected. The matrix can be edited on the Master data page or
+imported from Excel on the SAP interface page (vessel IDs or SAP work centres). Filling lines remain governed by
 the production versions, so the scheduler can still move an order between the lines it is released for.
 
 ### Pins and holds
@@ -420,7 +432,7 @@ or cancelled in SAP.
 ### Master data
 
 *Master data* shows every table: process and planned orders (from SAP, read-only), stock, materials, bill of
-materials, components, lots, products, lines, equipment, downtime (maintenance, shutdowns, media fills) and
+materials, components, lots, products, lines, equipment, equipment matrix (allowed vessels per material), downtime (maintenance, shutdowns, media fills) and
 **Rules**. Edits are checked before they are saved and recorded in the audit trail with old and new values.
 
 ### Rules
@@ -431,7 +443,9 @@ materials, components, lots, products, lines, equipment, downtime (maintenance, 
 |---|---|---|
 | Thawed drug substance → dispensing | 24 h | Maximum hold |
 | Dispensing → compounding | 12 h | Maximum hold |
-| Compounding → end of filling | 36 h | Maximum bulk hold |
+| Compounding → filtration | 12 h | Maximum bioburden hold |
+| Filtration → end of filling | 24 h | Maximum sterile bulk hold |
+| Microbial filtration (`filtration_h`) | 3 h | Including the filter integrity tests |
 | Filling → freeze dryer | 2 h | Maximum hold for lyophilised products |
 | Safety margin on hold times (`hold_margin_pct`) | 15 % | Last part of every hold the plans keep clear of |
 | Frozen zone (`frozen_h`) | 336 h (14 days) | Published fills that stay fixed |
@@ -595,6 +609,8 @@ only the changes against the last published version go to the outbox. Every publ
 | **Campaign** | Consecutive fills on a line between two extended cleanings |
 | **Changeover** | Retooling a line or inspection machine for another container format |
 | **Confirmation** | SAP record that an operation started or finished (actual times, work centre) |
+| **Equipment matrix** | Which compounding and storage vessels each material number may use (from the manufacturing instructions) |
+| **Filtration** | Microbial filtration of the bulk from the compounding vessel into a storage vessel |
 | **Frozen zone** | The next 14 days, in which published fills keep their line and time |
 | **Hold time** | Maximum time allowed between two steps (validated) |
 | **Media fill** | Aseptic process simulation; a line needs one at regular intervals |
@@ -604,5 +620,6 @@ only the changes against the last published version go to the outbox. Every publ
 | **Production version** | SAP master data saying which line may make which material |
 | **Publish** | Releasing a schedule to the shop floor and SAP (with electronic signature) |
 | **Re-optimise** | Rebuild the schedule, starting from the current one |
+| **Storage vessel** | Vessel that holds the filtered bulk until the fill has ended |
 | **Scenario** | A copy of the data with its own schedules, for what-if analyses |
 | **Window** | The 42 days from the planning time that are scheduled |

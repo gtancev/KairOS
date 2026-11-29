@@ -83,26 +83,32 @@ UNITS = [  # unit, pool, SAP work centre / resource
     ("TH1", "THAW", "THAW01"), ("TH2", "THAW", "THAW02"), ("TH3", "THAW", "THAW03"),
     ("DB1", "DISP", "DISP01"),
     ("V1", "VESSEL", "COMP01"), ("V2", "VESSEL", "COMP02"), ("V3", "VESSEL", "COMP03"),
+    ("R1", "RECV", "STOR01"), ("R2", "RECV", "STOR02"), ("R3", "RECV", "STOR03"), ("R4", "RECV", "STOR04"),
     ("LY1", "LYO", "LYOP01"), ("LY2", "LYO", "LYOP02"),
     ("VIV1", "VI-VIAL", "AVIV01"), ("VIS1", "VI-SYRINGE", "AVIS01"),
     ("ASM1", "ASSEMBLY", "ASSY01"), ("PKV1", "PACK-VIAL", "PACK01"), ("PKS1", "PACK-SYRINGE", "PACK02"),
 ]
-# master recipes (as SAP copies them into each process order): the compounding vessel is fixed per
-# product; the other operations name an area work centre, which leaves the unit to the scheduler
-RECIPE_AREA = {"0010": "THAW", "0020": "DISP", "0040": "FILL", "0050": "LYOP", "0060": "AVI", "0070": "ASSY",
-               "0080": "PACK"}
+# master recipes (as SAP copies them into each process order): every operation names an area work
+# centre; which compounding and storage vessels a material may use comes from the equipment matrix
+# (from the manufacturing instructions), and the scheduler picks among them
 
 
 def recipe_operations(product_id: str, fmt: str) -> list:
     """(operation, work centre) of a process order of this product, as copied from the master recipe."""
-    vessel = f"COMP0{(int(''.join(c for c in product_id if c.isdigit()) or 1) - 1) % 3 + 1}"
-    ops = [("0010", "THAW"), ("0020", "DISP"), ("0030", vessel), ("0040", "FILL")]
+    ops = [("0010", "THAW"), ("0020", "DISP"), ("0030", "COMP"), ("0035", "STOR"), ("0040", "FILL")]
     if fmt == "LYO":
         ops.append(("0050", "LYOP"))
     ops.append(("0060", "AVI"))
     if fmt == "PFS":
         ops.append(("0070", "ASSY"))
     return ops + [("0080", "PACK")]
+
+
+def allowed_vessels(material: str) -> dict:
+    """Equipment matrix of the demo plant: two of three compounding vessels and two of four storage vessels
+    per material number."""
+    n = int("".join(c for c in material if c.isdigit()) or 0)
+    return {"VESSEL": [f"V{n % 3 + 1}", f"V{(n + 1) % 3 + 1}"], "RECV": [f"R{n % 4 + 1}", f"R{(n + 2) % 4 + 1}"]}
 
 
 # production versions: which line may make which material; 2 mL syringes are only
@@ -288,29 +294,32 @@ def _history(rng, mats, now):
         ltype = "SYRINGE" if fmt == "PFS" else "VIAL"
         lines = [l for l in LINES if l[2] == ltype and (container not in SINGLE_LINE or l[0] == SINGLE_LINE[container])]
         fill_of = {l[0]: math.ceil(l[3] + units / (l[7][fmt] * cont[container][3])) for l in lines}
-        lead = thaw_h + 3 + comp_h + 2  # thaw -> fill start, without waiting
+        lead = thaw_h + 3 + comp_h + 3 + 2  # thaw -> fill start, without waiting
+        allowed = allowed_vessels(mat)
         best = None
         for l in lines:
             co = h(6) if line_state[l[0]][1] not in (None, container) else h(0)
             fs = max(target + h(lead), free[l[0]] + co)
             for _ in range(200):  # move later until thaw unit, booth and vessel are free for the chain
-                cs = fs - h(comp_h + rng.choice((0, 1, 2)))
+                fl = fs - h(3 + rng.choice((0, 1, 2)))  # filtration start
+                cs = fl - h(comp_h + rng.choice((0, 1)))
                 ds = cs - h(3 + rng.choice((0, 1, 2)))
                 te = ds - h(rng.choice((0, 2, 4, 6)))
                 ts = te - h(thaw_h)
                 tu = min(pool["THAW"], key=lambda u: free[u])
-                vu = min(pool["VESSEL"], key=lambda u: free[u])
-                late = max(free[tu] - ts, free["DB1"] - ds, free[vu] - cs, timedelta(0))
+                vu = min(allowed["VESSEL"], key=lambda u: free[u])
+                ru = min(allowed["RECV"], key=lambda u: free[u])
+                late = max(free[tu] - ts, free["DB1"] - ds, free[vu] - cs, free[ru] - fl, timedelta(0))
                 if late == timedelta(0):
                     break
                 fs += late
-            cand = (fs, l, ts, te, ds, cs, tu, vu, co)
+            cand = (fs, l, ts, te, ds, cs, tu, vu, co, fl, ru)
             if best is None or cand[0] < best[0]:
                 best = cand
-        fs, l, ts, te, ds, cs, tu, vu, co = best
+        fs, l, ts, te, ds, cs, tu, vu, co, fl, ru = best
         fe = fs + h(fill_of[l[0]])
         ops = [("0010", tu, ts, te), ("0020", "DB1", ds, ds + h(3)), ("0030", vu, cs, cs + h(comp_h)),
-               ("0040", l[0], fs, fe)]
+               ("0035", ru, fl, fl + h(3)), ("0040", l[0], fs, fe)]
         ready = fe
         if fmt == "LYO":
             lu = min(pool["LYO"], key=lambda u: free[u])
@@ -333,7 +342,7 @@ def _history(rng, mats, now):
         free[pk] = packed = p_ + h(pack_h)
         if packed >= now - timedelta(hours=12):
             continue  # would still be running at the demo start
-        free[tu], free["DB1"], free[vu] = te, ds + h(3), fe + h(4)
+        free[tu], free["DB1"], free[vu], free[ru] = te, ds + h(3), fl + h(3 + 4), fe + h(4)
         cnt = line_state[l[0]][0] + 1
         after = l[4] + (l[5] if cnt % 5 == 0 else 0)
         line_state[l[0]] = [cnt % 5, container]
@@ -392,6 +401,8 @@ def _write_orders(write, rng, mats, demand_rows, start):
                                  "planned_order"], hist_po + po)
     write("planned_orders.csv", ["planned_order", "material", "qty", "uom", "start_date", "due_date", "firmed"], plo)
     write("confirmations.csv", ["order_no", "operation", "work_center", "actual_start", "actual_end", "final"], conf)
+    write("equipment_matrix.csv", ["material", "unit"],
+          [(m[0], u) for m in mats for pool_units in allowed_vessels(m[0]).values() for u in pool_units])
     write("order_operations.csv", ["order_no", "operation", "work_center"],
           [(r[0], op, wc) for r in po for op, wc in recipe_operations(info[r[1]][1], info[r[1]][2])])
 

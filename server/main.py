@@ -783,12 +783,12 @@ def io_preview(sid: str, table: str, body: Upload):
             used_profile = max(cands, key=lambda p: len(p["column_map"]))
             column_map = used_profile["column_map"]
     rows, warnings, info = normalize(table, raw, columns, column_map, delimiter)
-    if table in ("production_versions", "downtime"):  # SAP work centres -> the tool's lines / units
+    if table in ("production_versions", "downtime", "equipment_matrix"):  # SAP work centres -> the tool's lines / units
         from kairos.data import load_dataset
         ds = load_dataset(store.data_dir(sid))
         wc = {l.work_center: lid for lid, l in ds.lines.items() if l.work_center}
         wc.update({w: u for u, w in ds.unit_work_center.items() if w})
-        col = "line_id" if table == "production_versions" else "resource"
+        col = {"production_versions": "line_id", "downtime": "resource", "equipment_matrix": "unit"}[table]
         for r in rows:
             r[col] = wc.get(r.get(col, ""), r.get(col, ""))
     if info["recognized"]:

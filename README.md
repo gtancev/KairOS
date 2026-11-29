@@ -68,7 +68,8 @@ synthetic dataset and schedules its process orders automatically (about a minute
 - **Line board:** what each line and equipment unit does at the planning time (batch, cleaning, changeover,
   maintenance) and until when, the next fill, the campaign count since the last extended cleaning, last and next
   media fill and maintenance, **hold-time clocks** for batches in a hold window (thawed drug substance, dispensed
-  material, bulk until fill end, filled vials to the freeze dryer: elapsed, planned, limit) and the work in progress.
+  material, bulk until filtration (bioburden), filtered bulk until fill end (sterile bulk), filled vials to the freeze
+  dryer: elapsed, planned, limit) and the work in progress.
   Until SAP confirmations are read, it shows the schedule at the planning time.
 - **Stock (components):** projected balance per component over the window (firm: scheduled orders at the start of the
   step that consumes them) and the look-ahead (estimate: firmed planned orders), with released stock, lots in QC and
@@ -91,7 +92,7 @@ synthetic dataset and schedules its process orders automatically (about a minute
 - **Capacity check** (optional): does the supply plan (monthly demand) fit over 24 months? Heatmap per resource and
   month with maintenance and media-fill marks. It creates no orders.
 - **Master data:** process orders and planned orders (from SAP, read-only), stock, materials, bill of materials,
-  components, lots, products, lines, equipment, downtime and rules. Edits are validated before they are saved.
+  components, lots, products, lines, equipment, equipment matrix, downtime and rules. Edits are validated before they are saved.
 - **Scenarios:** duplicate a scenario, change its data, reschedule and compare.
 
 Solves run in a background process, so the UI stays responsive. Data lives in the Docker volume
@@ -175,7 +176,7 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
   with a sheet per table and the SAP mapping.
 - **Data ownership per table:** *maintained here*, *from SAP* (read-only in the screens, changes only by import) or
   *local override* (SAP data changed locally for a what-if, never written back).
-- **Confirmations from SAP:** order, operation (0010 thaw … 0080 packaging), work centre, actual start and end, final
+- **Confirmations from SAP:** order, operation (0010 thaw, 0020 dispensing, 0030 compounding, 0035 filtration, 0040 filling … 0080 packaging), work centre, actual start and end, final
   confirmation; from `API_PROC_ORDER_CONFIRMATION_2_SRV` or a COOIS confirmation list (English or German headings,
   date and time in one column).
 - **Equipment from the SAP order:** the work centre of each process-order operation (COOIS operation list or
@@ -269,22 +270,31 @@ Every batch is an ERP **process order** and runs through:
 
 ![The process and its hold times](docs/images/guide-process.svg)
 
-Equipment per step: thaw unit, dispensing booth, compounding vessel, filling line, freeze dryer (lyophilised
-products), visual inspection machine, assembly (syringes), vial or syringe packaging line.
+Equipment per step: thaw unit, dispensing booth, compounding vessel, microbial filtration into a storage vessel,
+filling line, freeze dryer (lyophilised products), visual inspection machine, assembly (syringes), vial or syringe
+packaging line.
 
 Constraints in the operational model:
 
 - **Resources never overlap**, and never overlap downtime (maintenance, site shutdowns).
 - **Hold times:** thawed drug substance to dispensing ≤ 24 h, dispensing to compounding ≤ 12 h,
-  **bulk hold** from compounding end to fill end ≤ 36 h, filled vials into the freeze dryer ≤ 2 h.
-  **Safety margin** (`hold_margin_pct`, default 15 %, whole hours rounded down: 3 h, 1 h, 5 h, 0 h): the limit
+  **bioburden hold** from compounding end to filtration start ≤ 12 h (`max_compound_to_filter_h`), **sterile bulk
+  hold** from filtration end to fill end ≤ 24 h (`max_filter_to_fill_end_h`), filled vials into the freeze dryer ≤ 2 h.
+  **Safety margin** (`hold_margin_pct`, default 15 %, whole hours rounded down: 3 h, 1 h, 1 h, 3 h, 0 h): the limit
   stays hard, and plans keep clear of the last part of it, so a delay on the shop floor does not become a deviation.
   Running into the margin costs `hold_margin_weight` (2000) per hour, more than a missed pin (1000) or an hour
   late (500); where a plan still uses it, it says so (note, warning within 72 h), and the dispatch list shows the
   target time with the limit below it.
-- **Equipment named in the SAP order:** see SAP S/4HANA readiness; the solver, the warm start and the validator
-  restrict that operation to the named unit.
-- **Vessel occupancy:** a compounding vessel is held from compounding start until the fill ends and it is CIP/SIP'd.
+- **Microbial filtration** (`filtration_h`, 3 h incl. filter integrity tests) moves the bulk from the compounding
+  vessel into a **storage vessel** (pool `RECV`). The compounding vessel is held from compounding start until
+  filtration has ended and it is CIP/SIP'd (`vessel_clean_h`); the storage vessel from filtration start until the
+  fill has ended and it is cleaned. Data without storage vessels keeps the bulk in the compounding vessel until the
+  fill ends (as before filtration was modelled).
+- **Allowed vessels (equipment matrix):** which compounding and storage vessels a material number may use comes
+  from the manufacturing instructions, as an **equipment matrix** (Master data → Equipment matrix: material ×
+  allowed unit; editable, importable from Excel, SAP work centres are translated to units). A unit named in the SAP
+  process order takes precedence (it is the executable instruction); a conflict with the matrix is reported by the
+  rule check. Materials without matrix rows may use the whole pool.
 - **Filling lines:** a line fills either vials (liquid and lyo) or syringes. Batches are sequenced in positions.
   Every batch is followed by **cleaning + sterilisation**, and every 5th batch by an **extended cleaning**.
 - **Containers:** each material has a container: vials of 2, 5 or 10 mL, syringes of 1 or 2 mL. The container sets
@@ -333,10 +343,10 @@ settings under *Master data → Rules* (`data/params.json`); the values given ar
 
 ### Motivation
 
-- **Why optimise at all.** A batch occupies six to eight pieces of equipment in a fixed order (thaw unit, dispensing booth, vessel,
-  filling line, freeze dryer for lyophilised products, inspection, assembly for syringes, packaging), and the steps are
-  tied together by validated hold times: a thawed drug substance must be dispensed within 24 h, the bulk filled
-  within 36 h of compounding, filled vials loaded into the freeze dryer within 2 h. A decision on one line (which
+- **Why optimise at all.** A batch occupies seven to nine pieces of equipment in a fixed order (thaw unit, dispensing booth, compounding vessel,
+  storage vessel, filling line, freeze dryer for lyophilised products, inspection, assembly for syringes, packaging), and the steps are
+  tied together by validated hold times: a thawed drug substance must be dispensed within 24 h, the bulk filtered
+  within 12 h of compounding and filled within 24 h of filtration, filled vials loaded into the freeze dryer within 2 h. A decision on one line (which
   batch next, which container) moves vessels, freeze dryers and inspection, and through the hold times also the
   thawing a day or two earlier. Finding a plan that respects all of this by hand is possible; finding one that also
   packs as many orders as possible by their due date, with few changeovers, and re-planning it within a minute after
@@ -374,14 +384,14 @@ The steps and hold times are those of the figure in [Process model](#process-mod
 | Symbol | Meaning |
 |---|---|
 | $`b \in \mathcal{B}`$ | batches = open SAP process orders in the window |
-| $`s \in \mathcal{S}_b`$ | steps of batch $`b`$: thaw `th`, dispensing `dp`, compounding `cp`, filling `fl`, freeze-drying `ly` (lyophilised products), visual inspection `vi`, assembly `as` (syringes), packaging `pk` |
+| $`s \in \mathcal{S}_b`$ | steps of batch $`b`$: thaw `th`, dispensing `dp`, compounding `cp`, microbial filtration `ft`, filling `fl`, freeze-drying `ly` (lyophilised products), visual inspection `vi`, assembly `as` (syringes), packaging `pk` |
 | $`\ell \in \mathcal{L}`$ | filling lines |
 | $`\mathcal{L}_b \subseteq \mathcal{L}`$ | lines batch $`b`$ may use: format, SAP production version, planner's line pin |
-| $`u \in \mathcal{U}`$ | equipment units (thaw units, dispensing booth, vessels, freeze dryers, inspection machines, assembly, packaging lines) |
-| $`\mathcal{U}_{b,s} \subseteq \mathcal{U}`$ | units step $`s`$ of batch $`b`$ may use: the unit named in the SAP process order (master recipe), otherwise the whole pool |
+| $`u \in \mathcal{U}`$ | equipment units (thaw units, dispensing booth, compounding and storage vessels, freeze dryers, inspection machines, assembly, packaging lines) |
+| $`\mathcal{U}_{b,s} \subseteq \mathcal{U}`$ | units step $`s`$ of batch $`b`$ may use: the unit named in the SAP process order (master recipe); otherwise the units the equipment matrix allows for the material; otherwise the whole pool |
 | $`k \in \mathcal{K}_\ell = \{1,\dots,\lvert\mathcal{B}_\ell\rvert\}`$ | positions ("slots") on line $`\ell`$, $`\mathcal{B}_\ell = \{b : \ell \in \mathcal{L}_b\}`$ |
 | $`c \in \mathcal{C}`$ | container types (vials 2/5/10 mL, syringes 1/2 mL) |
-| $`j \in \mathcal{J}`$ | hold times: `th→dp`, `dp→cp`, bulk `cp→fl`, `fl→ly` |
+| $`j \in \mathcal{J}`$ | hold times: `th→dp`, `dp→cp`, bioburden `cp→ft`, sterile bulk `ft→fl`, `fl→ly` |
 | $`\mathcal{W}_r`$ | blocked windows of resource $`r`$: maintenance, shutdowns, media fills, incidents, filling history |
 
 #### 1.2 Parameters
@@ -392,13 +402,13 @@ The steps and hold times are those of the figure in [Process model](#process-mod
 | $`f_{b,\ell}`$ | fill time of $`b`$ on line $`\ell`$ (batch size / fill rate) | master data |
 | $`r_{b,s}`$ | earliest start: planning time, release of the components the step consumes (QC), end of a hold, "fill not before" | data, planner |
 | $`\delta_b`$ | due time: end of the SAP basic finish date | SAP |
-| $`\bar h_j`$ | validated hold-time limit | 24, 12, 36, 2 h |
-| $`\mu_j = \lfloor \bar h_j \cdot \eta / 100 \rfloor`$ | safety margin, $`\eta`$ = `hold_margin_pct` | 15 % → 3, 1, 5, 0 h |
+| $`\bar h_j`$ | validated hold-time limit | 24, 12, 12, 24, 2 h |
+| $`\mu_j = \lfloor \bar h_j \cdot \eta / 100 \rfloor`$ | safety margin, $`\eta`$ = `hold_margin_pct` | 15 % → 3, 1, 1, 3, 0 h |
 | $`c_\ell,\; e_\ell`$ | cleaning after every fill; extended cleaning after every $`n`$-th fill | per line |
 | $`n`$ | campaign size `campaign_size` | 5 |
 | $`o_\ell`$ | fills since the last extended cleaning (from history) | data |
 | $`\gamma,\; \gamma^{\mathrm{vi}}`$ | container changeover on a filling line / inspection machine | 6 h, 6 h |
-| $`\tau^{\mathrm{v}},\; \tau^{\mathrm{ly}}`$ | vessel CIP/SIP after the fill; freeze-dryer turnaround | 4 h, 8 h |
+| $`\tau^{\mathrm{v}},\; \tau^{\mathrm{ly}}`$ | vessel CIP/SIP once it is empty; freeze-dryer turnaround | 4 h, 8 h |
 | $`\kappa_\ell`$ | line preference cost (legacy lines 1, high-speed 0) | per line |
 | $`\hat S_{b,s},\; \hat u_{b,s}`$ | start and unit of steps that started before "now" (SAP confirmations or the last plan) | history |
 | $`\pi^{\mathrm{pin}}_b`$ | pinned fill start (planner, or frozen zone: published fill within `frozen_h` = 336 h) | planner, publish |
@@ -463,7 +473,7 @@ much as moving a published order by about 17 hours.
 
 ```math
 \begin{aligned}
-& S_{b,\mathrm{dp}} \ge E_{b,\mathrm{th}}, \quad S_{b,\mathrm{cp}} \ge E_{b,\mathrm{dp}}, \quad S_{b,\mathrm{f\kern0.03em l}} \ge E_{b,\mathrm{cp}}, \\
+& S_{b,\mathrm{dp}} \ge E_{b,\mathrm{th}}, \quad S_{b,\mathrm{cp}} \ge E_{b,\mathrm{dp}}, \quad S_{b,\mathrm{ft}} \ge E_{b,\mathrm{cp}}, \quad S_{b,\mathrm{f\kern0.03em l}} \ge E_{b,\mathrm{ft}}, \\
 & S_{b,\mathrm{ly}} \ge E_{b,\mathrm{f\kern0.03em l}} \;\;\text{(lyophilised)}, \qquad
   S_{b,\mathrm{vi}} \ge \begin{cases} S_{b,\mathrm{ly}} + p_{b,\mathrm{ly}} & \text{lyophilised} \\ E_{b,\mathrm{f\kern0.03em l}} & \text{otherwise} \end{cases} \\
 & S_{b,\mathrm{as}} \ge E_{b,\mathrm{vi}} \;\;\text{(syringes)}, \qquad S_{b,\mathrm{pk}} \ge E_{b,\mathrm{as}} \text{ or } E_{b,\mathrm{vi}}, \\
@@ -471,9 +481,10 @@ much as moving a published order by about 17 hours.
 \end{aligned}
 ```
 
-**(2) Hold times with safety margin.** With the four hold intervals
-$`g_{b,1} = S_{b,\mathrm{dp}} - E_{b,\mathrm{th}}`$, $`g_{b,2} = S_{b,\mathrm{cp}} - E_{b,\mathrm{dp}}`$, $`g_{b,3} = E_{b,\mathrm{f\kern0.03em l}} - E_{b,\mathrm{cp}}`$ (bulk hold, to the
-end of the fill) and $`g_{b,4} = S_{b,\mathrm{ly}} - E_{b,\mathrm{f\kern0.03em l}}`$:
+**(2) Hold times with safety margin.** With the five hold intervals
+$`g_{b,1} = S_{b,\mathrm{dp}} - E_{b,\mathrm{th}}`$, $`g_{b,2} = S_{b,\mathrm{cp}} - E_{b,\mathrm{dp}}`$,
+$`g_{b,3} = S_{b,\mathrm{ft}} - E_{b,\mathrm{cp}}`$ (bioburden hold), $`g_{b,4} = E_{b,\mathrm{f\kern0.03em l}} - E_{b,\mathrm{ft}}`$ (sterile
+bulk hold, to the end of the fill) and $`g_{b,5} = S_{b,\mathrm{ly}} - E_{b,\mathrm{f\kern0.03em l}}`$:
 
 ```math
 g_{b,j} \le \bar h_j + \varepsilon_{b,j}, \qquad
@@ -495,7 +506,8 @@ Each step occupies its unit for an interval $`I_{b,s}`$:
 | Step | Occupied interval |
 |---|---|
 | thaw, dispensing, inspection, assembly, packaging | $`[S_{b,s},\, E_{b,s})`$ |
-| compounding (vessel) | $`[S_{b,\mathrm{cp}},\, E_{b,\mathrm{f\kern0.03em l}} + \tau^{\mathrm{v}})`$: the bulk stays in the vessel until the fill has ended, then CIP/SIP |
+| compounding (compounding vessel) | $`[S_{b,\mathrm{cp}},\, E_{b,\mathrm{ft}} + \tau^{\mathrm{v}})`$: the bulk stays until filtration has ended, then CIP/SIP |
+| filtration (storage vessel) | $`[S_{b,\mathrm{ft}},\, E_{b,\mathrm{f\kern0.03em l}} + \tau^{\mathrm{v}})`$: the filtered bulk waits until the fill has ended, then CIP/SIP |
 | freeze-drying | $`[S_{b,\mathrm{ly}},\, S_{b,\mathrm{ly}} + p_{b,\mathrm{ly}} + \tau^{\mathrm{ly}})`$ |
 
 On every unit, the intervals of the steps assigned to it and its blocked windows do not overlap
@@ -672,7 +684,8 @@ Where the model sits in the system: [architecture](docs/architecture.svg) · liv
 - About **21 batches per month, ~500 in 24 months**, with seasonality (autumn peak), 3 %/yr growth and noise;
   finished-goods stock starts at 1.3–1.9 months of demand
 - **4 filling lines:** VFL-1 legacy vial, VFL-2 high-speed vial, SFL-1 legacy syringe, SFL-2 high-speed syringe
-- 3 thaw units (36–60 h thaw), 1 dispensing booth, 3 compounding vessels, 2 freeze dryers,
+- 3 thaw units (36–60 h thaw), 1 dispensing booth, 3 compounding vessels, 4 storage vessels (each material may use
+  two of each, from the equipment matrix), 2 freeze dryers,
   1 vial and 1 syringe inspection machine, 1 syringe assembly line, 1 vial and 1 syringe packaging line
 
 ### Step times
@@ -690,6 +703,7 @@ AQL sampling and reconciliation. The data is calibrated to typical batch duratio
 |---|---|---|
 | Dispensing | fixed | 3 h |
 | Compounding | per product | 2–4 h |
+| Microbial filtration (incl. filter integrity tests) | `filtration_h` | 3 h |
 | Filling, high-speed lines | 2 h + units / 6,000 per h (lyo 4,800, syringes 7,500); × container speed factor | 5–7 h |
 | Filling, legacy lines | 2 h + units / 3,000 per h (lyo 2,400, syringes 3,600) | 7–11 h |
 | Visual inspection | 1.5 h + units / 3,000 per h (lyo cake 2,400, syringes 3,500) | 5–12 h, ~8 h typical |

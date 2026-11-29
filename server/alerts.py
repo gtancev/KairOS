@@ -61,7 +61,8 @@ def build_alerts(ds: Dataset, op: dict | None, published: dict | None, orders_do
                             f"limit {lim:.0f} h, next step planned {_fmt(z)}", b["order_no"])
         # plans that run into the safety margin of a hold time, starting within 72 h
         from kairos.operational import HOLD_LABEL, HOLD_PARAM
-        opens = {"thawhold": "thaw", "disphold": "dispensing", "bulkhold": "compounding", "lyohold": "filling"}
+        opens = {"thawhold": "thaw", "disphold": "dispensing", "biohold": "compounding", "sterilehold": "filtration",
+                 "lyohold": "filling"}
         for b in batches:
             st = {x["step"]: x for x in b["steps"]}
             for n, h in (b.get("margin_used") or {}).items():
@@ -90,7 +91,7 @@ def build_alerts(ds: Dataset, op: dict | None, published: dict | None, orders_do
             add(f"unsched|{u['order_no']}", "critical", "Delivery", f"{u['order_no']}: cannot be scheduled", u["reason"], u["order_no"])
         for b in batches:
             p = pub.get(b["order_no"])
-            if b.get("late") and (not p or not p.get("late")):
+            if published and b.get("late") and (not p or not p.get("late")):  # compared with the published plan
                 add(f"late|{b['order_no']}", "warning", "Delivery",
                     f"{b['order_no']}: now packed after its due date",
                     f"due {b.get('due')}, packed {_fmt(b['packed'])} ({b.get('tardiness_h', 0) / 24:.1f} days late)", b["order_no"])

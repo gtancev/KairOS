@@ -31,12 +31,13 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
         need(ds.units[b["insp_unit"]] == mat.inspection_pool, "inspection pool")
         # equipment named in the SAP process order (master recipe) is respected, unless the step had already run
         for key, pool, step in (("thaw", "THAW", "thaw_s"), ("disp", "DISP", "disp_s"), ("vessel", "VESSEL", "comp_s"),
+                                ("recv", "RECV", "filt_s"),
                                 ("lyo", "LYO", "lyo_s"), ("insp", mat.inspection_pool, "insp_s"),
                                 ("asm", "ASSEMBLY", "asm_s"), ("pack", mat.packaging_pool, "pack_s")):
             u = b.get(f"{key}_unit")
             if u and step not in b.get("executed", []):
-                need(u in ds.units_for(pool, b.get("order_no")), f"{key} on {u}, but the SAP order names "
-                     f"{ds.units_for(pool, b.get('order_no'))[0]}")
+                need(u in ds.units_for(pool, b.get("order_no")), f"{key} on {u}, not allowed for this order "
+                     f"(SAP order / equipment matrix: {', '.join(ds.units_for(pool, b.get('order_no')))})")
         need(b["thaw_e"] - b["thaw_s"] == prod.thaw_h, "thaw duration")
         need(b["disp_e"] - b["disp_s"] == P["dispensing_h"], "dispensing duration")
         need(b["comp_e"] - b["comp_s"] == prod.compounding_h, "compounding duration")
@@ -44,12 +45,18 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
         need(b["insp_e"] - b["insp_s"] == mat.inspection_h, "inspection duration")
         need(0 <= b["disp_s"] - b["thaw_e"] <= P["max_thaw_to_dispense_h"], "thaw->dispense hold")
         need(0 <= b["comp_s"] - b["disp_e"] <= P["max_dispense_to_compound_h"], "dispense->compound hold")
-        need(b["fill_s"] >= b["comp_e"], "fill before compounding end")
-        need(b["fill_e"] - b["comp_e"] <= P["max_compound_to_fill_end_h"], "bulk hold time exceeded")
+        need(b["filt_e"] - b["filt_s"] == P["filtration_h"], "filtration duration")
+        need(0 <= b["filt_s"] - b["comp_e"] <= P["max_compound_to_filter_h"], "compounding->filtration (bioburden) hold")
+        need(b["fill_s"] >= b["filt_e"], "fill before filtration end")
+        need(b["fill_e"] - b["filt_e"] <= P["max_filter_to_fill_end_h"], "sterile bulk hold time exceeded")
         need(b["fill_s"] >= res.month_start_h or "fill_s" in b.get("executed", []), "fill before window start")
         occupy(b["thaw_unit"], b["thaw_s"], b["thaw_e"], bid)
         occupy(b["disp_unit"], b["disp_s"], b["disp_e"], bid)
-        occupy(b["vessel_unit"], b["comp_s"], b["fill_e"] + P["vessel_clean_h"], bid)
+        if b.get("recv_unit"):  # compounding vessel until filtration ends, storage vessel until the fill ends
+            occupy(b["vessel_unit"], b["comp_s"], b["filt_e"] + P["vessel_clean_h"], bid)
+            occupy(b["recv_unit"], b["filt_s"], b["fill_e"] + P["vessel_clean_h"], bid)
+        else:
+            occupy(b["vessel_unit"], b["comp_s"], b["fill_e"] + P["vessel_clean_h"], bid)
         if mat.is_lyo:
             need("lyo_s" in b, "lyo step missing")
             need(0 <= b["lyo_s"] - b["fill_e"] <= P["max_fill_to_lyo_h"], "fill->lyo hold")

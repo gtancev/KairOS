@@ -4,7 +4,7 @@ import { Batch, HistoryOrder, OperationalResult, ProcessOrder } from "../api";
 import { fmtTime, productColor, toLocalIso } from "../util";
 
 // bars carry the process order number (when it fits at the current zoom); colour = product
-const UNLABELLED = new Set(["vessel hold", "dryer turnaround"]);
+const UNLABELLED = new Set(["vessel hold", "storage hold", "dryer turnaround"]);
 const CHAR_PX = 6.1;
 const textOn = (hex: string) => {
   const n = parseInt(hex.slice(1, 7), 16);
@@ -29,15 +29,15 @@ interface Props {
 
 // areas for the row picker: which equipment a person wants to see
 const AREAS: [string, string][] = [
-  ["THAW", "Thawing"], ["DISP", "Dispensing"], ["VESSEL", "Compounding vessels"], ["LINE", "Filling lines"],
+  ["THAW", "Thawing"], ["DISP", "Dispensing"], ["VESSEL", "Compounding vessels"], ["RECV", "Storage vessels"], ["LINE", "Filling lines"],
   ["LYO", "Freeze dryers"], ["VI-VIAL", "Visual inspection vials"], ["VI-SYRINGE", "Visual inspection syringes"],
   ["ASSEMBLY", "Assembly"], ["PACK-VIAL", "Packaging vials"], ["PACK-SYRINGE", "Packaging syringes"],
   ["LOOK", "Look-ahead (planned orders)"],
 ];
 const PRESETS: [string, string[]][] = [
   ["All", AREAS.map(([a]) => a)],
-  ["Filling", ["VESSEL", "LINE", "LYO"]],
-  ["Upstream", ["THAW", "DISP", "VESSEL"]],
+  ["Filling", ["VESSEL", "RECV", "LINE", "LYO"]],
+  ["Upstream", ["THAW", "DISP", "VESSEL", "RECV"]],
   ["Downstream", ["LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"]],
 ];
 const HIDDEN_KEY = "gantt.hidden";
@@ -118,7 +118,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         // confirmed operations are drawn with the times SAP reported
         const act = b.actual?.[s0.step];
         const s = act ? { ...s0, start: act.start, end: act.end ?? s0.end } : s0;
-        const light = s.step === "vessel hold" || s.step === "dryer turnaround";
+        const light = s.step === "vessel hold" || s.step === "storage hold" || s.step === "dryer turnaround";
         const bg = s.step === "dryer turnaround" ? "#9a9aa0" : light ? `${color}55` : color;
         const fill = s.step === "filling";
         const done = nowMs !== null && new Date(s.start).getTime() < nowMs;

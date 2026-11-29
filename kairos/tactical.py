@@ -52,10 +52,13 @@ def resource_loads(ds: Dataset, mat, line) -> dict:
         line.line_id: line_hours_per_batch(ds, line, mat),
         "THAW": prod.thaw_h,
         "DISP": P["dispensing_h"],
-        # vessel is held from compounding start until the fill ends + its CIP/SIP
-        "VESSEL": prod.compounding_h + line.fill_h(mat) + P["vessel_clean_h"],
         mat.inspection_pool: mat.inspection_h,
     }
+    if ds.units_in("RECV"):  # compounding vessel until filtration ends; storage vessel from filtration to fill end
+        loads["VESSEL"] = prod.compounding_h + P["filtration_h"] + P["vessel_clean_h"]
+        loads["RECV"] = P["filtration_h"] + line.fill_h(mat) + P["vessel_clean_h"]
+    else:  # the bulk stays in the compounding vessel until the fill has ended
+        loads["VESSEL"] = prod.compounding_h + P["filtration_h"] + line.fill_h(mat) + P["vessel_clean_h"]
     if mat.is_lyo:
         loads["LYO"] = mat.lyo_cycle_h + P["lyo_turnaround_h"]
     if mat.assembly_h:
@@ -106,7 +109,7 @@ def available(ds: Dataset, resource: str, month: str) -> float:
         return (ds.available_hours(resource, s, e) - shutdown_tail_hours(ds, month, tail.get("LINE", 0))) * eff["LINE"]
     units = len(ds.units_in(resource))
     lost = shutdown_tail_hours(ds, month, tail.get(resource, 0)) * units
-    return max(0.0, ds.pool_available_hours(resource, s, e) - lost) * eff[resource]
+    return max(0.0, ds.pool_available_hours(resource, s, e) - lost) * eff.get(resource, 0.85)
 
 
 def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 60,

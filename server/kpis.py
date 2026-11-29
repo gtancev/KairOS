@@ -52,7 +52,8 @@ NOT_YET = [
 ]
 HOLDS = [("thaw", "dispensing", "max_thaw_to_dispense_h", "start", "thawed drug substance"),
          ("dispensing", "compounding", "max_dispense_to_compound_h", "start", "dispensed material"),
-         ("compounding", "filling", "max_compound_to_fill_end_h", "end", "bulk (to fill end)"),
+         ("compounding", "filtration", "max_compound_to_filter_h", "start", "bioburden (to filtration)"),
+         ("filtration", "filling", "max_filter_to_fill_end_h", "end", "sterile bulk (to fill end)"),
          ("filling", "lyophilisation", "max_fill_to_lyo_h", "start", "filled vials → freeze dryer")]
 
 

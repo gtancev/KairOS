@@ -84,6 +84,19 @@ Accepted SAP field / API names: `MATNR` → `material`, `Material` → `material
 
 Accepted SAP field / API names: `MATNR` → `material`, `Material` → `material`, `VERID` → `prod_version`, `ProductionVersion` → `prod_version`, `MDV01` → `line_id`, `ProductionLine` → `line_id`, `ADATU` → `valid_from`, `ValidityStartDate` → `valid_from`, `BDATU` → `valid_to`, `ValidityEndDate` → `valid_to`
 
+## Equipment matrix (`equipment_matrix`)
+
+- **S/4HANA:** Manufacturing instructions: allowed compounding and storage vessels per material
+- **API:** maintained in the tool or imported from Excel (not a standard SAP table)
+- **Key:** material, unit
+
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `material` | `MATNR` | material number | Material, Material Number, Material number, Materialnummer |
+| `unit` | `CRHD-ARBPL / unit id` | allowed unit (e.g. compounding vessel V2, storage vessel R3) | Unit, Vessel, Equipment, Behälter, Anlage, Work center, Arbeitsplatz |
+
+Accepted SAP field / API names: `MATNR` → `material`, `Material` → `material`, `Vessel` → `unit`, `Unit` → `unit`, `Equipment` → `unit`
+
 ## Bill of materials (`bom`)
 
 - **S/4HANA:** BOM (MAST/STKO/STPO) + material-to-phase assignment (PLMZ)

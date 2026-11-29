@@ -10,15 +10,15 @@ from kairos.materials import all_released
 from kairos.operational import OperationalResult, utilization
 from kairos.tactical import TacticalResult
 
-POOL_LABEL = {"THAW": "Thaw", "DISP": "Dispensing", "VESSEL": "Vessel", "LYO": "Freeze dryer",
+POOL_LABEL = {"THAW": "Thaw", "DISP": "Dispensing", "VESSEL": "Compounding vessel", "RECV": "Storage vessel", "LYO": "Freeze dryer",
               "VI-VIAL": "Visual insp. vials", "VI-SYRINGE": "Visual insp. syringes", "LINE": "Filling line",
               "ASSEMBLY": "Assembly", "PACK-VIAL": "Packaging vials", "PACK-SYRINGE": "Packaging syringes"}
-TACTICAL_ORDER = ["THAW", "LYO", "DISP", "VESSEL", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"]
+TACTICAL_ORDER = ["THAW", "LYO", "DISP", "VESSEL", "RECV", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"]
 STEP_OF_BOM = {"THAW": "thaw", "DISPENSING": "dispensing", "FILLING": "filling",
                "ASSEMBLY": "assembly", "PACKAGING": "packaging"}
 # raw schedule values kept per order so a re-optimisation can warm-start from them
-HINT_KEYS = ("thaw_s", "disp_s", "comp_s", "fill_s", "fill_d", "lyo_s", "insp_s", "asm_s", "pack_s",
-             "thaw_unit", "disp_unit", "vessel_unit", "lyo_unit", "insp_unit", "asm_unit", "pack_unit",
+HINT_KEYS = ("thaw_s", "disp_s", "comp_s", "filt_s", "fill_s", "fill_d", "lyo_s", "insp_s", "asm_s", "pack_s",
+             "thaw_unit", "disp_unit", "vessel_unit", "recv_unit", "lyo_unit", "insp_unit", "asm_unit", "pack_unit",
              "line_id", "line_slot")
 
 
@@ -39,7 +39,7 @@ def tactical_json(ds: Dataset, tr: TacticalResult, data_version: float) -> dict:
     resources = [{"id": l.line_id, "label": l.name, "kind": "LINE",
                   "limit": ds.params["tactical_efficiency"]["LINE"]} for l in ds.lines.values()]
     resources += [{"id": p, "label": POOL_LABEL[p], "kind": p,
-                   "limit": ds.params["tactical_efficiency"][p]} for p in TACTICAL_ORDER if ds.units_in(p)]
+                   "limit": ds.params["tactical_efficiency"].get(p, 0.85)} for p in TACTICAL_ORDER if ds.units_in(p)]
     return {
         "kind": "tactical",
         "status": tr.status,
@@ -86,8 +86,13 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         steps = [("thaw", b["thaw_unit"], b["thaw_s"], b["thaw_e"]),
                  ("dispensing", b["disp_unit"], b["disp_s"], b["disp_e"]),
                  ("compounding", b["vessel_unit"], b["comp_s"], b["comp_e"]),
-                 ("vessel hold", b["vessel_unit"], b["comp_e"], b["vessel_e"]),
-                 ("filling", b["line_id"], b["fill_s"], b["fill_e"])]
+                 ("vessel hold", b["vessel_unit"], b["comp_e"], b["vessel_e"])]
+        if b.get("recv_unit"):  # filtration into the storage vessel, which holds the bulk until the fill has ended
+            steps.append(("filtration", b["recv_unit"], b["filt_s"], b["filt_e"]))
+            steps.append(("storage hold", b["recv_unit"], b["filt_e"], b["recv_e"]))
+        else:  # no storage vessels in the data: filtration from and back into the compounding vessel
+            steps.append(("filtration", b["vessel_unit"], b["filt_s"], b["filt_e"]))
+        steps.append(("filling", b["line_id"], b["fill_s"], b["fill_e"]))
         if "lyo_s" in b:
             steps.append(("lyophilisation", b["lyo_unit"], b["lyo_s"], b["lyo_e"]))
             steps.append(("dryer turnaround", b["lyo_unit"], b["lyo_e"], b["lyo_busy_e"]))
@@ -96,7 +101,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
             steps.append(("assembly", b["asm_unit"], b["asm_s"], b["asm_e"]))
         if "pack_s" in b:
             steps.append(("packaging", b["pack_unit"], b["pack_s"], b["pack_e"]))
-        pool_of = {"thaw": "THAW", "dispensing": "DISP", "compounding": "VESSEL", "lyophilisation": "LYO",
+        pool_of = {"thaw": "THAW", "dispensing": "DISP", "compounding": "VESSEL", "filtration": "RECV", "lyophilisation": "LYO",
                    "inspection": mat.inspection_pool, "assembly": "ASSEMBLY", "packaging": mat.packaging_pool}
         r["steps"] = [{"step": s, "resource": u, "start": iso(a), "end": iso(e),
                        **({"sap_unit": True} if s in pool_of and ds.unit_fixed_by_sap(pool_of[s], b["order_no"]) else {})}
@@ -152,7 +157,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         r["hold_until"] = iso(b["hold_until_h"]) if b.get("hold_until_h") is not None else None
         batches.append(r)
     resources = []
-    for pool in ("THAW", "DISP", "VESSEL"):
+    for pool in ("THAW", "DISP", "VESSEL", "RECV"):
         resources += [{"id": u, "label": f"{u} {POOL_LABEL[pool]}", "pool": pool} for u in ds.units_in(pool)]
     resources += [{"id": l.line_id, "label": f"{l.line_id} {l.name.split(' ')[0]}", "pool": "LINE",
                    "title": l.name, "line_type": l.line_type} for l in ds.lines.values()]

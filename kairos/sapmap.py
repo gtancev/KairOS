@@ -51,6 +51,16 @@ TABLES: dict = {
                     "ADATU": "valid_from", "ValidityStartDate": "valid_from", "BDATU": "valid_to",
                     "ValidityEndDate": "valid_to"},
     },
+    "equipment_matrix": {
+        "title": "Equipment matrix", "key": ["material", "unit"],
+        "sap_object": "Manufacturing instructions: allowed compounding and storage vessels per material",
+        "api": "maintained in the tool or imported from Excel (not a standard SAP table)",
+        "columns": {
+            "material": ("MATNR", "material number"),
+            "unit": ("CRHD-ARBPL / unit id", "allowed unit (e.g. compounding vessel V2, storage vessel R3)"),
+        },
+        "aliases": {"MATNR": "material", "Material": "material", "Vessel": "unit", "Unit": "unit", "Equipment": "unit"},
+    },
     "bom": {
         "title": "Bill of materials", "key": ["material", "component"],
         "sap_object": "BOM (MAST/STKO/STPO) + material-to-phase assignment (PLMZ)", "api": "API_BILL_OF_MATERIAL_SRV",
@@ -338,6 +348,10 @@ LABELS: dict = {
         "description": ["Material Description", "Material description", "Description", "Materialkurztext", "Materialbezeichnung"],
         "kind": ["Material Type", "Material type", "MTyp", "Materialart", "MArt"],
         "uom": ["Base Unit of Measure", "Base unit of measure", "BUn", "Base Unit", "Basismengeneinheit", "BME", "ME"],
+    },
+    "equipment_matrix": {  # own Excel list from the manufacturing instructions
+        "material": ["Material", "Material Number", "Material number", "Materialnummer"],
+        "unit": ["Unit", "Vessel", "Equipment", "Behälter", "Anlage", "Work center", "Arbeitsplatz"],
     },
     "production_versions": {  # C223 (production versions), SE16N on MKAL
         "material": ["Material", "Material Number", "Materialnummer"],

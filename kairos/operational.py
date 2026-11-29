@@ -2,17 +2,18 @@
 
 Every process order (one batch) runs
 
-    thaw -> dispensing -> compounding -> filling -> [lyophilisation] -> visual inspection
+    thaw -> dispensing -> compounding -> filtration -> filling -> [lyophilisation] -> visual inspection
          -> [assembly, prefilled syringes only] -> packaging
 
 and each step is an interval on an explicit resource unit.
 
 Constraints:
 * resource units never overlap, and never overlap downtime (maintenance, shutdowns)
-* hold times: thawed drug substance, dispensed material, bulk (compounding end to
-  fill end), filled vials to freeze dryer
-* compounding vessel is occupied from compounding start until the fill ends and the
-  vessel is cleaned
+* hold times: thawed drug substance, dispensed material, bioburden (compounding end to
+  filtration), sterile bulk (filtration end to fill end), filled vials to freeze dryer
+* compounding vessel is occupied from compounding start until filtration has ended and
+  it is cleaned; the storage vessel from filtration until the fill has ended and it is
+  cleaned (allowed vessels: SAP order, else the equipment matrix, else the pool)
 * filling lines: orders are sequenced in positions; every batch is followed by a
   cleaning/sterilisation, every `campaign_size`-th batch by an extended cleaning
 * freeze dryer is occupied for the cycle plus its turnaround
@@ -60,10 +61,10 @@ class Order:
 
 # schedule values per order: start times and assigned units, used for warm starts and to
 # keep steps that already started (before "now") exactly where they are
-STEP_KEYS = ("thaw_s", "disp_s", "comp_s", "fill_s", "lyo_s", "insp_s", "asm_s", "pack_s")
-UNIT_KEYS = {"thaw": "thaw_unit", "disp": "disp_unit", "vessel": "vessel_unit", "lyo": "lyo_unit",
+STEP_KEYS = ("thaw_s", "disp_s", "comp_s", "filt_s", "fill_s", "lyo_s", "insp_s", "asm_s", "pack_s")
+UNIT_KEYS = {"thaw": "thaw_unit", "disp": "disp_unit", "vessel": "vessel_unit", "recv": "recv_unit", "lyo": "lyo_unit",
              "insp": "insp_unit", "asm": "asm_unit", "pack": "pack_unit"}
-STEP_OF_UNIT = {"thaw": "thaw_s", "disp": "disp_s", "vessel": "comp_s", "lyo": "lyo_s", "insp": "insp_s",
+STEP_OF_UNIT = {"thaw": "thaw_s", "disp": "disp_s", "vessel": "comp_s", "recv": "filt_s", "lyo": "lyo_s", "insp": "insp_s",
                 "asm": "asm_s", "pack": "pack_s"}
 LB_OF_STEP = {"thaw_s": "thaw", "disp_s": "disp", "fill_s": "fill", "insp_s": "insp", "asm_s": "asm", "pack_s": "pack"}
 
@@ -123,6 +124,7 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
     """
     P = ds.params
     camp = int(P["campaign_size"])
+    has_recv = bool(ds.units_in("RECV"))  # data without storage vessels: the bulk stays in the compounding vessel
     busy = {}
 
     co_fill = int(P.get("fill_changeover_h", 0))
@@ -190,6 +192,7 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
                 de = d_s + P["dispensing_h"]
                 for cs in range(de, de + P["max_dispense_to_compound_h"] + 1):
                     ce = cs + prod.compounding_h
+                    fl_s, fl_e = ce, ce + P["filtration_h"]  # filtration straight after compounding
                     best = None
                     for lid in lines_ok[i]:
                         line = ds.lines[lid]
@@ -197,15 +200,21 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
                         after = line.clean_h + (line.ext_clean_h if (line_state[lid][1] + 1) % camp == 0 else 0)
                         last_c = line_state[lid][2]
                         setup = co_fill if last_c and last_c != mat.container else 0
-                        t0 = earliest(lid, max(ce, line_state[lid][0] + setup, lb.get("fill", 0)) - setup,
-                                      fd + after + setup, ce + P["max_compound_to_fill_end_h"] - fd - setup)
+                        t0 = earliest(lid, max(fl_e, line_state[lid][0] + setup, lb.get("fill", 0)) - setup,
+                                      fd + after + setup, fl_e + P["max_filter_to_fill_end_h"] - fd - setup)
                         if t0 is None:
                             continue
                         fs = t0 + setup
                         fe = fs + fd
-                        vessel = first_free(units("VESSEL"), cs, fe + P["vessel_clean_h"] - cs, cs)
+                        v_end = (fl_e if has_recv else fe) + P["vessel_clean_h"]  # compounding vessel free again
+                        vessel = first_free(units("VESSEL"), cs, v_end - cs, cs)
                         if vessel is None:
                             continue
+                        recv = None
+                        if has_recv:  # the filtered bulk waits in a storage vessel until the fill has ended
+                            recv = first_free(units("RECV"), fl_s, fe + P["vessel_clean_h"] - fl_s, fl_s)
+                            if recv is None:
+                                continue
                         lyo, ready = None, fe
                         if mat.is_lyo:
                             lyo = first_free(units("LYO"), fe, lyo_occ, fe + P["max_fill_to_lyo_h"])
@@ -226,17 +235,20 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
                             if pack is None:
                                 continue
                             end = pack[0] + mat.packaging_h
-                        cand = (end, fe, lid, fs, fd, after, vessel, lyo, insp, asm, pack, setup)
+                        cand = (end, fe, lid, fs, fd, after, vessel, lyo, insp, asm, pack, setup, recv, v_end)
                         if best is None or cand[:2] < best[:2]:
                             best = cand
                     if best is not None:
-                        _, fe, lid, fs, fd, after, (vs, vu), lyo, (is_, iu), asm, pack, setup = best
+                        _, fe, lid, fs, fd, after, (vs, vu), lyo, (is_, iu), asm, pack, setup, recv, v_end = best
                         placed = {"thaw_s": ts, "thaw_unit": tu, "disp_s": d_s, "disp_unit": du,
-                                  "comp_s": cs, "vessel_unit": vu, "fill_s": fs, "fill_d": fd,
+                                  "comp_s": cs, "vessel_unit": vu, "filt_s": fl_s, "fill_s": fs, "fill_d": fd,
                                   "line_id": lid, "slot": line_state[lid][1], "insp_s": is_, "insp_unit": iu}
                         iv(tu).append((ts, te, None))
                         iv(du).append((d_s, de, None))
-                        iv(vu).append((cs, fe + P["vessel_clean_h"], None))
+                        iv(vu).append((cs, v_end, None))
+                        if recv is not None:
+                            placed["recv_unit"] = recv[1]
+                            iv(recv[1]).append((fl_s, fe + P["vessel_clean_h"], None))
                         iv(lid).append((fs - setup, fe + after, None))
                         iv(iu).append((is_, is_ + mat.inspection_h, mat.container))
                         if lyo is not None:
@@ -274,16 +286,20 @@ def _hold_already_broken(fixed: dict, prod, mat, P: dict, now_h, lines_ok: list)
         out.add("thawhold")
     if "disp_s" in fixed and "comp_s" not in fixed and fixed["disp_s"] + P["dispensing_h"] + P["max_dispense_to_compound_h"] < now_h:
         out.add("disphold")
-    if "comp_s" in fixed and "fill_s" not in fixed and fixed["comp_s"] + prod.compounding_h + P["max_compound_to_fill_end_h"] < now_h + 1:
-        out.add("bulkhold")
+    if "comp_s" in fixed and "filt_s" not in fixed and fixed["comp_s"] + prod.compounding_h + P["max_compound_to_filter_h"] < now_h:
+        out.add("biohold")
+    if "filt_s" in fixed and "fill_s" not in fixed and fixed["filt_s"] + P["filtration_h"] + P["max_filter_to_fill_end_h"] < now_h + 1:
+        out.add("sterilehold")
     return out
 
 
 # --------------------------------------------------------------------------- solve
 HOLD_PARAM = {"thawhold": "max_thaw_to_dispense_h", "disphold": "max_dispense_to_compound_h",
-              "bulkhold": "max_compound_to_fill_end_h", "lyohold": "max_fill_to_lyo_h"}
+              "biohold": "max_compound_to_filter_h", "sterilehold": "max_filter_to_fill_end_h",
+              "lyohold": "max_fill_to_lyo_h"}
 HOLD_LABEL = {"thawhold": "thawed drug substance → dispensing", "disphold": "dispensing → compounding",
-              "bulkhold": "bulk hold (compounding → end of fill)", "lyohold": "filling → freeze dryer"}
+              "biohold": "bioburden hold (compounding → filtration)",
+              "sterilehold": "sterile bulk hold (filtration → end of fill)", "lyohold": "filling → freeze dryer"}
 
 def solve_operational(
     ds: Dataset,
@@ -311,6 +327,8 @@ def solve_operational(
     finish up to slack_days later."""
     P = ds.params
     pre = int(P["pre_thaw_h"])  # look-back: steps that ran before the window stay visible and fixed
+    has_recv = bool(ds.units_in("RECV"))  # data without storage vessels: the bulk stays in the compounding vessel
+
     def margin_h(param):
         """Safety margin of a hold time in whole hours: hold_margin_pct of the limit, rounded down."""
         return int(int(P[param]) * float(P.get("hold_margin_pct", 0)) / 100)
@@ -460,8 +478,12 @@ def solve_operational(
         if "fill_s" in r and "fill_d" in r and "line_id" in r:
             fe = r["fill_s"] + r["fill_d"]
             seed.setdefault(r["line_id"], []).append((r["fill_s"], fe, mat.container))
+            split = "filt_s" in r and "recv_unit" in r  # bulk moved to a storage vessel at filtration
             if "vessel_unit" in r and "comp_s" in r:
-                extra.setdefault(r["vessel_unit"], []).append((r["comp_s"], fe + P["vessel_clean_h"], None))
+                v_end = (r["filt_s"] + P["filtration_h"] if split else fe) + P["vessel_clean_h"]
+                extra.setdefault(r["vessel_unit"], []).append((r["comp_s"], v_end, None))
+            if split:
+                extra.setdefault(r["recv_unit"], []).append((r["filt_s"], fe + P["vessel_clean_h"], None))
     greedy = None
     if sub:
         lbs = []
@@ -572,13 +594,19 @@ def solve_operational(
             model.Add(v["comp_e"] == v["comp_s"] + prod.compounding_h)
             model.Add(v["comp_s"] >= v["disp_e"])
             max_wait(v["comp_s"], v["disp_e"] + P["max_dispense_to_compound_h"], "disphold")
+            # microbial filtration: compounding vessel -> storage vessel
+            v["filt_s"] = model.NewIntVar(LO, H, f"{bid}_ls_f")
+            v["filt_e"] = model.NewIntVar(LO, H, f"{bid}_fe_f")
+            model.Add(v["filt_e"] == v["filt_s"] + P["filtration_h"])
+            model.Add(v["filt_s"] >= v["comp_e"])
+            max_wait(v["filt_s"], v["comp_e"] + P["max_compound_to_filter_h"], "biohold")
             fill_opts = sorted({ds.lines[l].fill_h(mat) for l in p["lines_ok"]})
             v["fill_s"] = model.NewIntVar(lb["fill"], H, f"{bid}_fs")
             v["fill_d"] = model.NewIntVarFromDomain(cp_model.Domain.FromValues(fill_opts), f"{bid}_fd")
             v["fill_e"] = model.NewIntVar(LO, H, f"{bid}_fe")
             model.Add(v["fill_e"] == v["fill_s"] + v["fill_d"])
-            model.Add(v["fill_s"] >= v["comp_e"])
-            max_wait(v["fill_e"], v["comp_e"] + P["max_compound_to_fill_end_h"], "bulkhold")
+            model.Add(v["fill_s"] >= v["filt_e"])
+            max_wait(v["fill_e"], v["filt_e"] + P["max_filter_to_fill_end_h"], "sterilehold")
             if p["pin_h"] is not None:
                 if soft_pins:
                     b["dev"] = model.NewIntVar(0, H, f"{bid}_dev")
@@ -586,10 +614,17 @@ def solve_operational(
                     model.Add(b["dev"] >= p["pin_h"] - v["fill_s"])
                 else:
                     model.Add(v["fill_s"] == p["pin_h"])
+            # compounding vessel: until filtration has ended and it is cleaned; storage vessel: from filtration
+            # until the fill has ended and it is cleaned (without storage vessels the bulk stays until the fill)
             v["vessel_e"] = model.NewIntVar(LO, H, f"{bid}_ve")
-            model.Add(v["vessel_e"] == v["fill_e"] + P["vessel_clean_h"])
+            model.Add(v["vessel_e"] == (v["filt_e"] if has_recv else v["fill_e"]) + P["vessel_clean_h"])
             v["vessel_d"] = model.NewIntVar(0, H, f"{bid}_vd")
             choose("VESSEL", v["comp_s"], v["vessel_d"], v["vessel_e"], "vessel")
+            if has_recv:
+                v["recv_e"] = model.NewIntVar(LO, H, f"{bid}_re")
+                model.Add(v["recv_e"] == v["fill_e"] + P["vessel_clean_h"])
+                v["recv_d"] = model.NewIntVar(0, H, f"{bid}_rd")
+                choose("RECV", v["filt_s"], v["recv_d"], v["recv_e"], "recv")
             if mat.is_lyo:
                 v["lyo_s"] = model.NewIntVar(LO, H, f"{bid}_ls")
                 v["lyo_busy_e"] = model.NewIntVar(LO, H, f"{bid}_lbe")
@@ -765,7 +800,7 @@ def solve_operational(
                 continue
             v, mat, prod = b["v"], b["p"]["mat"], b["p"]["prod"]
             vals = {}
-            for k in ("thaw_s", "disp_s", "comp_s", "fill_s", "fill_d", "lyo_s", "insp_s", "asm_s", "pack_s"):
+            for k in ("thaw_s", "disp_s", "comp_s", "filt_s", "fill_s", "fill_d", "lyo_s", "insp_s", "asm_s", "pack_s"):
                 if k in r and k in v:
                     vals[k] = r[k]
             if "thaw_s" in vals:
@@ -774,9 +809,17 @@ def solve_operational(
                 vals["disp_e"] = vals["disp_s"] + P["dispensing_h"]
             if "comp_s" in vals:
                 vals["comp_e"] = vals["comp_s"] + prod.compounding_h
+                vals.setdefault("filt_s", vals["comp_e"])  # placements from before filtration was modelled
+            if "filt_s" in vals:
+                vals["filt_e"] = vals["filt_s"] + P["filtration_h"]
             if "fill_s" in vals and "fill_d" in vals:
                 vals["fill_e"] = vals["fill_s"] + vals["fill_d"]
-                vals["vessel_e"] = vals["fill_e"] + P["vessel_clean_h"]
+                if "recv_e" in v:
+                    vals["recv_e"] = vals["fill_e"] + P["vessel_clean_h"]
+                    if "filt_s" in vals:
+                        vals["recv_d"] = vals["recv_e"] - vals["filt_s"]
+                v_end = vals["filt_e"] if ("recv_e" in v and "filt_e" in vals) else vals["fill_e"]
+                vals["vessel_e"] = v_end + P["vessel_clean_h"]
                 if "comp_s" in vals:
                     vals["vessel_d"] = vals["vessel_e"] - vals["comp_s"]
             if "lyo_s" in vals:
@@ -979,6 +1022,8 @@ def utilization(ds: Dataset, res: OperationalResult) -> list:
         add(b["thaw_unit"], b["thaw_s"], b["thaw_e"])
         add(b["disp_unit"], b["disp_s"], b["disp_e"])
         add(b["vessel_unit"], b["comp_s"], b["vessel_e"])
+        if "recv_unit" in b:
+            add(b["recv_unit"], b["filt_s"], b["recv_e"])
         if "lyo_s" in b:
             add(b["lyo_unit"], b["lyo_s"], b["lyo_busy_e"])
         add(b["insp_unit"], b["insp_s"], b["insp_e"])

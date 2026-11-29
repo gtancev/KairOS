@@ -17,7 +17,7 @@ FORMATS = ("VIAL", "LYO", "PFS")
 LINE_TYPE_OF_FORMAT = {"VIAL": "VIAL", "LYO": "VIAL", "PFS": "SYRINGE"}
 INSPECTION_POOL_OF_LINE_TYPE = {"VIAL": "VI-VIAL", "SYRINGE": "VI-SYRINGE"}
 PACKAGING_POOL_OF_LINE_TYPE = {"VIAL": "PACK-VIAL", "SYRINGE": "PACK-SYRINGE"}
-POOLS = ("THAW", "DISP", "VESSEL", "LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE")
+POOLS = ("THAW", "DISP", "VESSEL", "RECV", "LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE")
 # process steps that consume components (bill of materials)
 BOM_STEPS = ("THAW", "DISPENSING", "FILLING", "ASSEMBLY", "PACKAGING")
 SITE = "SITE"  # a downtime row on SITE blocks every resource
@@ -29,6 +29,7 @@ OPERATIONS = [
     ("thaw", "0010", "Thaw drug substance"),
     ("dispensing", "0020", "Dispensing"),
     ("compounding", "0030", "Compounding"),
+    ("filtration", "0035", "Microbial filtration"),
     ("filling", "0040", "Aseptic filling"),
     ("lyophilisation", "0050", "Lyophilisation"),
     ("inspection", "0060", "Visual inspection"),
@@ -37,7 +38,7 @@ OPERATIONS = [
 ]
 STEP_OF_OPERATION = {op: step for step, op, _t in OPERATIONS}
 # the operation that occupies a unit of each equipment pool
-OPERATION_OF_POOL = {"THAW": "0010", "DISP": "0020", "VESSEL": "0030", "LYO": "0050", "VI-VIAL": "0060",
+OPERATION_OF_POOL = {"THAW": "0010", "DISP": "0020", "VESSEL": "0030", "RECV": "0035", "LYO": "0050", "VI-VIAL": "0060",
                      "VI-SYRINGE": "0060", "ASSEMBLY": "0070", "PACK-VIAL": "0080", "PACK-SYRINGE": "0080"}
 
 DEFAULT_PARAMS: dict = {
@@ -46,11 +47,13 @@ DEFAULT_PARAMS: dict = {
     "order_type": "PI01",  # process order type
     "order_number_start": 1000001,  # internal number range for process orders
     "dispensing_h": 3,
-    "vessel_clean_h": 4,  # CIP/SIP of the compounding vessel after the fill
+    "vessel_clean_h": 4,  # CIP/SIP of a vessel once it is empty (compounding: after filtration; storage: after the fill)
+    "filtration_h": 3,  # microbial filtration incl. filter integrity tests, compounding vessel -> storage vessel
     "lyo_turnaround_h": 8,  # unload, defrost, CIP/SIP of the freeze dryer
     "max_thaw_to_dispense_h": 24,  # thawed drug substance hold
     "max_dispense_to_compound_h": 12,
-    "max_compound_to_fill_end_h": 36,  # bulk hold time (aseptic)
+    "max_compound_to_filter_h": 12,  # bioburden hold: compounding end -> filtration start
+    "max_filter_to_fill_end_h": 24,  # sterile bulk hold: filtration end -> fill end
     "max_fill_to_lyo_h": 2,
     "hold_margin_pct": 15,  # plan this share of each hold time as a safety margin (whole hours, rounded down)
     "hold_margin_weight": 2000,  # cost per hour a plan runs into a safety margin (lateness costs 500)
@@ -72,6 +75,7 @@ DEFAULT_PARAMS: dict = {
         "THAW": 0.90,
         "DISP": 0.90,
         "VESSEL": 0.85,
+        "RECV": 0.85,
         "LYO": 0.90,
         "VI-VIAL": 0.85,
         "VI-SYRINGE": 0.85,
@@ -322,15 +326,36 @@ class Dataset:
     planned_orders: list = field(default_factory=list)  # [PlannedOrder]
     confirmations: list = field(default_factory=list)  # [Confirmation]
     order_operations: dict = field(default_factory=dict)  # order_no -> {operation: SAP work centre}
+    equipment_matrix: dict = field(default_factory=dict)  # (material, pool) -> set of allowed units
 
-    def units_for(self, pool: str, order_no: str | None) -> list:
-        """Units an order may use. When the SAP process order (copied from the master recipe) names a
-        specific unit's work centre for the operation, only that unit; a general work centre (an area,
-        not a unit) or no operation data leaves the choice to the scheduler."""
+    def material_of(self, order_no: str | None) -> str | None:
+        if not hasattr(self, "_order_material"):
+            self._order_material = {po.order_no: po.material for po in self.process_orders}
+        return self._order_material.get(order_no)
+
+    def units_for(self, pool: str, order_no: str | None, material: str | None = None) -> list:
+        """Units an order may use.
+        1. The SAP process order (copied from the master recipe) names a specific unit's work centre for
+           the operation: only that unit (the order is the executable instruction).
+        2. Otherwise the equipment matrix (material x allowed units, from the manufacturing instructions).
+        3. Neither: the whole pool, the scheduler chooses."""
         units = self.units_in(pool)
         wc = self.order_operations.get(order_no, {}).get(OPERATION_OF_POOL.get(pool, ""), "") if order_no else ""
         named = [u for u in units if wc and self.unit_work_center.get(u) == wc]
-        return named or units
+        if named:
+            return named
+        allowed = self.equipment_matrix.get((material or self.material_of(order_no), pool))
+        if allowed:
+            return [u for u in units if u in allowed] or units
+        return units
+
+    def matrix_conflict(self, pool: str, order_no: str | None) -> str | None:
+        """The SAP order names a unit the equipment matrix does not allow for the material."""
+        units = self.units_for(pool, order_no)
+        allowed = self.equipment_matrix.get((self.material_of(order_no), pool))
+        if allowed and len(units) == 1 and units[0] not in allowed and len(self.units_in(pool)) > 1:
+            return units[0]
+        return None
 
     def unit_fixed_by_sap(self, pool: str, order_no: str | None) -> str | None:
         units = self.units_for(pool, order_no)
@@ -470,6 +495,7 @@ def load_dataset(data_dir: str | Path) -> Dataset:
                 params[k].update(v)
             else:
                 params[k] = v
+    params.pop("max_compound_to_fill_end_h", None)  # replaced by the two holds around filtration
     components, bom, lots = {}, {}, []
     if (d / "components.csv").exists():
         components = {r["component"]: Component(r["component"], r["description"], r["kind"], r["uom"])
@@ -509,8 +535,13 @@ def load_dataset(data_dir: str | Path) -> Dataset:
         for r in _rows(d / "order_operations.csv"):
             if (r.get("work_center") or "").strip():
                 ops.setdefault(r["order_no"].strip(), {})[r["operation"].strip().zfill(4)] = r["work_center"].strip()
+    matrix = {}
+    if (d / "equipment_matrix.csv").exists():
+        for r in _rows(d / "equipment_matrix.csv"):
+            if r.get("unit", "").strip() in units:
+                matrix.setdefault((r["material"].strip(), units[r["unit"].strip()]), set()).add(r["unit"].strip())
     ds = Dataset(products, materials, lines, units, demand, inventory, downtime, params, components, bom, lots,
-                 containers, prod_versions, unit_wc, pos, plos, confs, ops)
+                 containers, prod_versions, unit_wc, pos, plos, confs, ops, matrix)
     if params.get("media_fill_after_maintenance"):
         _add_media_fills(ds)
     return ds

@@ -104,8 +104,9 @@ Solves run in a background process, so the UI stays responsive. Data lives in th
 Upgrading from an earlier version: existing scenarios keep their data, which has no components, lots, assembly or
 packaging. Create a scenario with **New** to get the extended synthetic dataset, or add the new CSV tables yourself.
 
-Settings in `docker-compose.yml`: `SOLVER_WORKERS` (solves in parallel, default 1) and
-`SOLVER_THREADS` (CPU threads per solve, default all cores).
+Settings in `docker-compose.yml`: `SOLVER_WORKERS` (solves in parallel, default 1),
+`SOLVER_THREADS` (CPU threads per solve, default all cores) and `PLANT_TZ` (plant time zone for "follow real time",
+default Europe/Zurich; SAP reports times in plant time).
 
 ### Developing without Docker
 
@@ -194,6 +195,12 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
   after the window are shown, not scheduled.
 - **Planning time ("now"):** steps that started before it count as executed and never move; everything else
   starts at or after it. Set it in the bar above the schedule.
+- **Follow real time** (switch in the same bar, per scenario): the planning time is the real clock, at the full
+  hour in plant time (`PLANT_TZ`, default Europe/Zurich), and the schedule is rebuilt every hour, as soon as the hour differs from
+  the last schedule's. The rebuilt schedule is not published automatically: the shop floor keeps the
+  published version until the planner publishes. If an hourly solve fails, the next try waits an hour. Use it in
+  live operation with SAP; switch it off for demo days ("▶ 1 day" is only offered then) and what-if analyses.
+  Setting a planning time by hand switches it off.
 - **Publish:** makes the current schedule the version the shop floor works with and queues the changed dates for
   SAP. Later solves report how many orders moved against it.
 - **Frozen zone (default 14 days, `frozen_h` = 336):** published orders that fill within 14 days of now keep their

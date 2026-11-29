@@ -6,6 +6,7 @@ export interface Scenario {
   data_version: number;
   results: { tactical: boolean; operational: boolean; published?: boolean };
   now?: string; // planning time
+  follow_real_time?: boolean; // planning time = real clock, rescheduled every hour
   first_month?: string;
   history?: { until: string; confirmed: number; converted: number; at: string }[];
 }
@@ -252,7 +253,7 @@ export type KpiValues = Record<string, number | null>;
 
 export interface KpiReport {
   current: KpiValues;
-  history: { at: number; now?: string; trigger: "solve" | "publish" | "day"; values: KpiValues; line_util: Record<string, number> }[];
+  history: { at: number; now?: string; trigger: "solve" | "publish" | "day" | "clock"; values: KpiValues; line_util: Record<string, number> }[];
   definitions: { id: string; label: string; unit: string; group: string; better: "higher" | "lower"; definition: string }[];
   not_yet: { label: string; definition: string; needs: string }[];
 }
@@ -475,6 +476,7 @@ export const api = {
   rejectOrder: (id: string, order: string, reason: string) =>
     call<OrdersDoc>("POST", `${s(id)}/orders/${order}/reject`, { reason }),
   setNow: (id: string, now: string) => call<Scenario>("PATCH", `${s(id)}/settings`, { now }),
+  setFollowRealTime: (id: string, on: boolean) => call<Scenario>("PATCH", `${s(id)}/settings`, { follow_real_time: on }),
   incidents: (id: string) => call<Incident[]>("GET", `${s(id)}/incidents`),
   addIncident: (id: string, inc: Omit<Incident, "id">) => call<Incident[]>("POST", `${s(id)}/incidents`, inc),
   changeIncident: (id: string, iid: string, change: Partial<Omit<Incident, "id">>) =>

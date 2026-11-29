@@ -10,6 +10,7 @@ services:
       - scheduling-data:/data
     environment:
       SOLVER_WORKERS: "1"     # solves run one at a time
+      PLANT_TZ: ${PLANT_TZ:-Europe/Zurich}   # plant time zone: "follow real time" and SAP times use it
       # SOLVER_THREADS: "4"   # CPU threads per solve (default: all cores)
       AUTH_ENABLED: "1"       # sign-in, roles, audit trail ("0" = single-user, no sign-in)
       # initial admin password; if empty a random one is printed in `docker compose logs`

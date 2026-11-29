@@ -1,6 +1,7 @@
 """FastAPI app: REST API for scenarios, data, solves and results, plus the built UI."""
 from __future__ import annotations
 
+import asyncio
 import json
 import multiprocessing as mp
 import time
@@ -58,7 +59,9 @@ async def lifespan(app: FastAPI):
     if not store.list():  # first start: a baseline scenario, scheduled
         s = store.create("Baseline (synthetic data)")
         submit(s["id"], "operational", {"time_limit": 60})
+    clock = asyncio.create_task(_clock_loop())
     yield
+    clock.cancel()
     executor.shutdown(wait=False, cancel_futures=True)
 
 
@@ -364,14 +367,57 @@ def reject_order(sid: str, body: Reject, order_no: str):
 
 # ---------------------------------------------------------------------- rolling planning
 class Settings(BaseModel):
-    now: datetime
+    now: datetime | None = None
+    follow_real_time: bool | None = None
 
 
 @app.patch("/api/scenarios/{sid}/settings")
 def change_settings(sid: str, body: Settings):
-    """Planning time: steps that started before it count as executed and stay fixed."""
+    """Planning time: steps that started before it count as executed and stay fixed.
+    follow_real_time: the planning time is the real clock, and the schedule is rebuilt every hour."""
     _scenario(sid)
+    if body.follow_real_time is not None:
+        meta = store.set_follow_real_time(sid, body.follow_real_time)
+        if body.follow_real_time:
+            clock_tick([sid])  # reschedule right away from the real time
+        return meta
+    if body.now is None:
+        raise HTTPException(400, "give now or follow_real_time")
     return store.set_now(sid, _iso(body.now))
+
+
+def clock_tick(sids: list | None = None) -> list:
+    """Scenarios following the real clock: start a solve once the planning time differs from the
+    last schedule's (every full hour), unless one is already queued or running. Returns the scenarios started."""
+    started = []
+    for sid in sids if sids is not None else [x["id"] for x in store.list()]:
+        try:
+            meta = store.get(sid)
+        except Exception:
+            continue
+        if not meta.get("follow_real_time"):
+            continue
+        jobs = store.jobs(sid)
+        if any(j["status"] in ("queued", "running") for j in jobs):
+            continue
+        if any(j["status"] == "failed" and (j.get("params") or {}).get("trigger") == "clock"
+               and j.get("created", 0) > time.time() - 3600 for j in jobs):
+            continue  # a clock solve failed within the hour: wait for the planner instead of retrying every minute
+        last = store.read_result(sid, "operational")
+        if last and (last.get("now") or "")[:16] == meta["now"][:16]:
+            continue  # the schedule is from this hour
+        submit(sid, "operational", {"time_limit": 60, "trigger": "clock"}, "clock")
+        started.append(sid)
+    return started
+
+
+async def _clock_loop():
+    while True:
+        await asyncio.sleep(60)
+        try:
+            clock_tick()
+        except Exception as e:  # keep the loop alive
+            print(f"clock tick failed: {e}", flush=True)
 
 
 class Incident(BaseModel):
@@ -499,6 +545,8 @@ def simulate(sid: str, body: Simulate, request: Request):
         raise HTTPException(409, "a solve is still running for this scenario")
     if store.read_result(sid, "operational") is None:
         raise HTTPException(400, "schedule first: the simulation confirms orders along the schedule")
+    if store.get(sid).get("follow_real_time"):
+        raise HTTPException(409, "the planning time follows the real clock; switch that off to run demo days")
     from .rolling import simulate_sap
     try:
         summary = simulate_sap(store, sid, body.days)

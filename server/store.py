@@ -15,7 +15,7 @@ import sqlite3
 import tempfile
 import time
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from pharmasched.data import load_dataset
@@ -41,6 +41,19 @@ TABLES = {
 SOURCES = ("local", "sap", "override")  # maintained here / from SAP (read-only) / SAP data changed locally
 
 
+
+
+def clock_now() -> datetime:
+    """Real time at the plant, floored to the full hour (the scheduler plans in hours). The plant time
+    zone comes from PLANT_TZ (e.g. Europe/Zurich), else the server's local time; SAP reports plant time."""
+    import os
+    tz = os.environ.get("PLANT_TZ")
+    if tz:
+        from zoneinfo import ZoneInfo
+        t = datetime.now(ZoneInfo(tz)).replace(tzinfo=None)
+    else:
+        t = datetime.now()
+    return t.replace(minute=0, second=0, microsecond=0)
 
 class StoreError(ValueError):
     pass
@@ -156,6 +169,8 @@ class Store:
 
     def get(self, sid: str) -> dict:
         meta = json.loads(self._meta_path(sid).read_text())
+        if meta.get("follow_real_time"):  # the planning time is the real clock (full hour, plant time)
+            meta["now"] = clock_now().isoformat(timespec="minutes")
         res = self._dir(sid) / "results"
         meta["results"] = {
             "tactical": (res / "tactical.json").exists(),
@@ -175,8 +190,18 @@ class Store:
             return min((r["month"] for r in csv.DictReader(fh)), default=None)
 
     def set_now(self, sid: str, now: str) -> dict:
+        """A planning time set by hand: stops following the real clock."""
         meta = self.get(sid)
         meta["now"] = now
+        meta["follow_real_time"] = False
+        self._save_meta(sid, meta)
+        return self.get(sid)
+
+    def set_follow_real_time(self, sid: str, on: bool) -> dict:
+        meta = self.get(sid)
+        meta["follow_real_time"] = bool(on)
+        if not on:  # keep the current clock time as the planning time
+            meta["now"] = clock_now().isoformat(timespec="minutes") if meta.get("now") is None else meta["now"]
         self._save_meta(sid, meta)
         return self.get(sid)
 

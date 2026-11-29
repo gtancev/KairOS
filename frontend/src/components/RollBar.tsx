@@ -29,6 +29,15 @@ export function RollBar({ scenario, res, published, incidents, onScenario, onInc
   const session = useSession();
   useEffect(() => setNowDraft(now), [now]);
 
+  const live = !!scenario.follow_real_time;
+  const follow = async (on: boolean) => {
+    try {
+      await api.setFollowRealTime(scenario.id, on);
+      onScenario();
+    } catch (e) {
+      onError(String(e));
+    }
+  };
   const setNow = async (v: string) => {
     try {
       await api.setNow(scenario.id, v);
@@ -113,16 +122,28 @@ export function RollBar({ scenario, res, published, incidents, onScenario, onInc
       <div className="rollbar">
         <label className="inline" title="Steps that started before the planning time count as executed and stay fixed">
           Now
-          <input type="datetime-local" value={nowDraft.slice(0, 16)} onChange={(e) => setNowDraft(e.target.value)} />
+          <input type="datetime-local" value={(live ? now : nowDraft).slice(0, 16)} disabled={live}
+            onChange={(e) => setNowDraft(e.target.value)} />
         </label>
-        <button className="btn small" disabled={nowDraft.slice(0, 16) === now.slice(0, 16)} onClick={() => setNow(nowDraft)}>
-          Set
-        </button>
-        <button className="btn small" onClick={simulate} disabled={busy || !res}
-          title="Demo without SAP: one day passes; SAP confirms finished orders, releases the next ones, and planned orders entering the opening period are converted. Then the schedule is re-optimised.">
-          ▶ 1 day (demo SAP)
-        </button>
-        <span className="note">frozen zone: published orders filling before {fmtTime(addHours(now, 72))}</span>
+        {!live && (
+          <button className="btn small" disabled={nowDraft.slice(0, 16) === now.slice(0, 16)} onClick={() => setNow(nowDraft)}>
+            Set
+          </button>
+        )}
+        <label className="inline" title="The planning time is the real clock (full hour, plant time) and the schedule is rebuilt every hour. Off: a fixed planning time, for demos and what-if analyses.">
+          <input type="checkbox" checked={live} onChange={(e) => follow(e.target.checked)} />
+          follow real time
+        </label>
+        {!live && (
+          <button className="btn small" onClick={simulate} disabled={busy || !res}
+            title="Demo without SAP: one day passes; SAP confirms finished orders, releases the next ones, and planned orders entering the opening period are converted. Then the schedule is re-optimised.">
+            ▶ 1 day (demo SAP)
+          </button>
+        )}
+        <span className="note">
+          {live ? "rescheduled every hour · " : ""}
+          frozen zone: published orders filling before {res?.frozen_until ? fmtTime(res.frozen_until) : "–"}
+        </span>
         <span className="sep" />
         <button className="btn small" onClick={publish} disabled={!res} title="Make this schedule the version the shop floor works with">
           Publish schedule

@@ -475,9 +475,9 @@ procedures (account management, backups, periodic audit trail review).
 Everything the tool holds is kept in **one data folder on the server**: plain files and two small SQLite
 databases. There is no separate database server, and nothing is sent anywhere except changes you send to SAP.
 
-- **Docker installation:** the Docker volume `scheduling-data`, mounted in the container as `/data`. Docker
-  prefixes it with the project (folder) name, e.g. `pharma-manufacturing-scheduling_scheduling-data`
-  (`docker volume ls` shows it). It survives restarts, rebuilds and updates; only `docker compose down -v` deletes it.
+- **Docker installation:** the Docker volume `pharma-manufacturing-scheduling_scheduling-data` (the name is fixed in
+  `docker-compose.yml`, from before the tool was called KairOS), mounted in the container as `/data`. It survives
+  restarts, rebuilds and updates; only `docker compose down -v` deletes it.
 - **Without Docker:** the folder set with `APP_DATA`.
 
 ```

@@ -1,6 +1,6 @@
 # SAP S/4HANA mapping
 
-Generated from `pharmasched/sapmap.py`, the same definitions the import uses. Each master-data table of the
+Generated from `kairos/sapmap.py`, the same definitions the import uses. Each master-data table of the
 tool, the S/4HANA object it comes from, and the field per column. API names must be verified against the API
 version of the target system before go-live.
 

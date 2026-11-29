@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from pharmasched.data import Dataset
+from kairos.data import Dataset
 
 STEP = {"THAW": "thaw", "DISPENSING": "dispensing", "FILLING": "filling", "ASSEMBLY": "assembly", "PACKAGING": "packaging"}
 

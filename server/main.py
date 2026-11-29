@@ -445,7 +445,7 @@ def add_incident(sid: str, body: Incident):
     _scenario(sid)
     if body.end <= body.start:
         raise HTTPException(400, "end must be after start")
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
     ds = load_dataset(store.data_dir(sid))
     if body.resource not in ds.lines and body.resource not in ds.units:
         raise HTTPException(400, f"unknown resource {body.resource}")
@@ -501,7 +501,7 @@ def publish(sid: str, request: Request, body: Signature | None = None):
     pub["signature"] = sig
     store.write_result(sid, "published", pub)
     request.state.audit = {"signature": {k: v for k, v in sig.items() if k != "at"}}
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
     ds = load_dataset(store.data_dir(sid))
     entries, state = store.outbox(sid), store.outbox_state(sid)
     added, updated = outbox_entries(ds, pub, state, entries)
@@ -511,7 +511,7 @@ def publish(sid: str, request: Request, body: Signature | None = None):
     # baseline for schedule adherence: the published start of every operation that has not started yet
     meta_now = store.get(sid).get("now")
     base = store.read_result(sid, "baseline") or {}
-    from pharmasched.data import OPERATIONS
+    from kairos.data import OPERATIONS
     ops = {step for step, _o, _t in OPERATIONS}
     for b in pub.get("batches", []):
         for st in b["steps"]:
@@ -561,7 +561,7 @@ def kpis(sid: str):
     """Current key figures, their history (one snapshot per scheduling run and publish) and definitions."""
     _scenario(sid)
     from .kpis import report
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
     return report(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"),
                   store.read_result(sid, "published"), store.read_orders(sid) or {"orders": []},
                   store.incidents(sid), store.get(sid), store.read_result(sid, "kpi_history") or [],
@@ -574,7 +574,7 @@ def stock(sid: str):
     pipeline, expiry, drug substance coverage, blocked lots."""
     _scenario(sid)
     from .stock import build_stock
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
     return build_stock(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"), store.get(sid))
 
 
@@ -583,7 +583,7 @@ def board(sid: str):
     """Lines and equipment at the planning time, campaign and media-fill status, hold-time clocks, WIP."""
     _scenario(sid)
     from .board import build_board
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
     return build_board(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"), store.get(sid))
 
 
@@ -592,7 +592,7 @@ def dispatch(sid: str, date: str | None = None):
     """Dispatch lists per shift and area for one day (default: the day of the planning time)."""
     _scenario(sid)
     from .dispatch import build_dispatch
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
     try:
         return build_dispatch(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"), store.get(sid), date)
     except ValueError:
@@ -601,7 +601,7 @@ def dispatch(sid: str, date: str | None = None):
 
 def _alerts(sid: str) -> dict:
     from .alerts import build_alerts
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
     return build_alerts(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"),
                         store.read_result(sid, "published"), store.read_orders(sid) or {"orders": []},
                         store.incidents(sid), store.get(sid), store.read_result(sid, "baseline"),
@@ -640,7 +640,7 @@ def history(sid: str, days: int | None = None):
     """Produced batches (completed orders with their SAP confirmations) within the look-back."""
     _scenario(sid)
     from .history import build_history
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
     return build_history(load_dataset(store.data_dir(sid)), store.get(sid), store.read_result(sid, "baseline"), days)
 
 
@@ -650,7 +650,7 @@ def dashboard(sid: str):
     disruptions, key figures. Read-only, for planners and the supply planning team."""
     _scenario(sid)
     from .dashboard import build_dashboard
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
     return build_dashboard(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"),
                            store.read_result(sid, "published"), store.read_orders(sid) or {"orders": []},
                            store.incidents(sid), store.get(sid), store.read_result(sid, "baseline"))
@@ -704,14 +704,14 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 @app.get("/api/sap-mapping")
 def sap_mapping():
     """Which S/4HANA object, table field and API each master-data column comes from."""
-    from pharmasched.sapmap import TABLES as SAP
+    from kairos.sapmap import TABLES as SAP
     return SAP
 
 
 @app.get("/api/scenarios/{sid}/io/tables")
 def io_tables(sid: str):
     _scenario(sid)
-    from pharmasched.sapmap import TABLES as SAP
+    from kairos.sapmap import TABLES as SAP
     src, log = store.sources(sid), store.import_log(sid)
     out = []
     for t in TABLES:
@@ -766,7 +766,7 @@ def io_preview(sid: str, table: str, body: Upload):
     _scenario(sid)
     if table not in TABLES:
         raise HTTPException(404, "unknown table")
-    from pharmasched.sapmap import TABLES as SAP, normalize
+    from kairos.sapmap import TABLES as SAP, normalize
     cur = store.read_table(sid, table)
     columns = cur["columns"] or list(SAP.get(table, {}).get("columns", {}))
     try:
@@ -784,7 +784,7 @@ def io_preview(sid: str, table: str, body: Upload):
             column_map = used_profile["column_map"]
     rows, warnings, info = normalize(table, raw, columns, column_map, delimiter)
     if table in ("production_versions", "downtime"):  # SAP work centres -> the tool's lines / units
-        from pharmasched.data import load_dataset
+        from kairos.data import load_dataset
         ds = load_dataset(store.data_dir(sid))
         wc = {l.work_center: lid for lid, l in ds.lines.items() if l.work_center}
         wc.update({w: u for u, w in ds.unit_work_center.items() if w})
@@ -924,7 +924,7 @@ def s4_test():
 def s4_fetch(sid: str, table: str):
     """Read the table from S/4HANA into an import preview (apply it like a file upload)."""
     _scenario(sid)
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
     from .s4 import S4Error, connector, load_config, overlay
     c = connector()
     if c is None:

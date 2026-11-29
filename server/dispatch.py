@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from pharmasched.data import Dataset
+from kairos.data import Dataset
 
 AREA = {"thaw": "Thawing", "dispensing": "Dispensing", "compounding": "Compounding", "lyophilisation": "Freeze drying",
         "inspection": "Visual inspection", "assembly": "Assembly", "packaging": "Packaging"}

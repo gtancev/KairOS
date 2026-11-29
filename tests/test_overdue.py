@@ -1,7 +1,7 @@
 """Overdue orders box: open orders past their SAP due date, with progress and missing confirmations."""
 from datetime import datetime
 
-from pharmasched.data import load_dataset
+from kairos.data import load_dataset
 from server.dashboard import _overdue
 
 

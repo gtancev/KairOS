@@ -1,10 +1,10 @@
 from datetime import datetime
 
-from pharmasched.data import load_dataset, month_start
-from pharmasched.operational import Order, solve_operational
-from pharmasched.synthetic import generate
-from pharmasched.tactical import solve_tactical
-from pharmasched.validate import validate
+from kairos.data import load_dataset, month_start
+from kairos.operational import Order, solve_operational
+from kairos.synthetic import generate
+from kairos.tactical import solve_tactical
+from kairos.validate import validate
 
 
 def test_end_to_end(tmp_path):
@@ -44,7 +44,7 @@ def test_validator_catches_violation(tmp_path):
 
 
 def test_materials_pins_and_new_steps(tmp_path):
-    from pharmasched.materials import reserve
+    from kairos.materials import reserve
 
     generate(tmp_path, "2026-12", 3)
     ds = load_dataset(tmp_path)

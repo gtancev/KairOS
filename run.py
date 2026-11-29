@@ -13,13 +13,13 @@ import pandas as pd
 
 from datetime import datetime
 
-from pharmasched.data import load_dataset, month_start
-from pharmasched.materials import reserve
-from pharmasched.operational import Order, solve_operational, utilization
-from pharmasched.report import render
-from pharmasched.synthetic import generate
-from pharmasched.tactical import solve_tactical
-from pharmasched.validate import validate
+from kairos.data import load_dataset, month_start
+from kairos.materials import reserve
+from kairos.operational import Order, solve_operational, utilization
+from kairos.report import render
+from kairos.synthetic import generate
+from kairos.tactical import solve_tactical
+from kairos.validate import validate
 
 
 def main():

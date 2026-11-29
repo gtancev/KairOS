@@ -105,9 +105,11 @@ Solves run in a background process, so the UI stays responsive. Data lives in th
 | `docker compose down` | stop (data is kept) |
 | `docker compose down -v` | stop and **delete all scenarios** |
 
-Renamed to KairOS: the image and container are now called `kairos` (before: `pharma-scheduling`). When updating
-an existing installation, run `docker compose down` before pulling, then `docker compose up -d --build`; the data volume
-keeps its name, so all scenarios stay.
+Renamed to KairOS: the image, container and Compose project are now called `kairos` (before: `pharma-scheduling`), and
+the Python package is `kairos` (before: `pharmasched`). When updating an existing installation, run `docker compose down`
+with the old version before pulling, then `docker compose up -d --build`. The data volume keeps its old name
+(`pharma-manufacturing-scheduling_scheduling-data`, pinned in `docker-compose.yml`), so all scenarios stay, whatever the
+repository folder is called.
 
 Upgrading from an earlier version: existing scenarios keep their data, which has no components, lots, assembly or
 packaging. Create a scenario with **New** to get the extended synthetic dataset, or add the new CSV tables yourself.
@@ -319,10 +321,10 @@ pro-rated (1/5 per batch), and an efficiency factor per pool keeps headroom (90 
 The tool solves two optimisation problems:
 
 1. **Shop-floor schedule** (the main job): a constraint-programming model, solved with OR-Tools CP-SAT
-   (`pharmasched/operational.py`). For every open process order it decides the start of each step, the equipment
+   (`kairos/operational.py`). For every open process order it decides the start of each step, the equipment
    unit and the position on a filling line.
 2. **Capacity check** (optional): a mixed-integer linear programme over 24 months, solved with SCIP
-   (`pharmasched/tactical.py`). It checks whether the monthly supply plan fits the lines, thawing and freeze dryers.
+   (`kairos/tactical.py`). It checks whether the monthly supply plan fits the lines, thawing and freeze dryers.
    It creates no orders.
 
 The formulas render on GitHub; elsewhere read the PDF version, [docs/optimization-model.pdf](docs/optimization-model.pdf).
@@ -601,7 +603,7 @@ planner constraints) keep their order-number sequence: $`S_{b,\mathrm{f\kern0.03
   3. hold times of batches already in process may be exceeded with weight $`w_\varepsilon`$, and the batch is
      reported so QA can decide (reject or deviation).
 - **Time limit.** 60 s by default (selectable 15–300 s); CP-SAT runs with all cores (`SOLVER_THREADS`).
-- **Check.** An independent validator (`pharmasched/validate.py`) re-checks every result against the rules above
+- **Check.** An independent validator (`kairos/validate.py`) re-checks every result against the rules above
   (durations, sequence, hold limits, unit eligibility, no overlaps, line sequence and cleanings).
 
 ---
@@ -741,7 +743,7 @@ Outputs go to `output/`: `tactical_plan.csv`, `tactical_utilization.csv`, `tacti
 `operational_schedule.csv`, `operational_utilization.csv` and `report.html`
 (a capacity heatmap plus a Gantt chart). A sample report is in [`docs/index.html`](docs/index.html).
 
-`pharmasched/validate.py` re-checks every operational schedule against the rules independently of the
+`kairos/validate.py` re-checks every operational schedule against the rules independently of the
 solver model, so a modelling error shows up as a violation instead of a plausible-looking Gantt chart.
 
 ## Code map
@@ -749,7 +751,7 @@ solver model, so a modelling error shows up as a violation instead of a plausibl
 ![Architecture](docs/architecture.svg)
 
 ```
-pharmasched/          solver core (no web dependencies)
+kairos/          solver core (no web dependencies)
   data.py             master data model, CSV loader, calendar/downtime arithmetic
   synthetic.py        dataset generator
   tactical.py         24-month MILP (optional capacity check)

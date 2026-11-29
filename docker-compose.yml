@@ -1,3 +1,6 @@
+# project name fixed, so container and network names do not depend on the folder the repository is cloned into
+name: kairos
+
 services:
   app:
     build: .
@@ -27,3 +30,6 @@ services:
 
 volumes:
   scheduling-data:
+    # fixed name: the data of installations from before the rename (project "pharma-manufacturing-scheduling")
+    # stays in use whatever the folder or project is called
+    name: pharma-manufacturing-scheduling_scheduling-data

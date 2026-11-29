@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from pharmasched.data import Dataset
+from kairos.data import Dataset
 
 from .kpis import execution, hold_phases
 from .stock import build_stock
@@ -60,7 +60,7 @@ def build_alerts(ds: Dataset, op: dict | None, published: dict | None, orders_do
                             f"{b['order_no']}: {left:.1f} h left on the {label} hold",
                             f"limit {lim:.0f} h, next step planned {_fmt(z)}", b["order_no"])
         # plans that run into the safety margin of a hold time, starting within 72 h
-        from pharmasched.operational import HOLD_LABEL, HOLD_PARAM
+        from kairos.operational import HOLD_LABEL, HOLD_PARAM
         opens = {"thawhold": "thaw", "disphold": "dispensing", "bulkhold": "compounding", "lyohold": "filling"}
         for b in batches:
             st = {x["step"]: x for x in b["steps"]}

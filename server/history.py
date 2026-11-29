@@ -9,7 +9,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from statistics import mean
 
-from pharmasched.data import OPERATIONS, Dataset
+from kairos.data import OPERATIONS, Dataset
 
 STEP_OF_OP = {op: step for step, op, _t in OPERATIONS}
 

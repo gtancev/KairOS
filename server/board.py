@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from pharmasched.data import Dataset
+from kairos.data import Dataset
 
 from .kpis import hold_phases
 

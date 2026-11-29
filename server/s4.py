@@ -26,7 +26,7 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from pharmasched.sapmap import NUMBER_COLUMNS, TABLES as SAP, parse_number
+from kairos.sapmap import NUMBER_COLUMNS, TABLES as SAP, parse_number
 
 
 class S4Error(RuntimeError):

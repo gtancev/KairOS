@@ -17,8 +17,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from pharmasched.data import load_dataset, month_start
-from pharmasched.synthetic import generate
+from kairos.data import load_dataset, month_start
+from kairos.synthetic import generate
 
 from .s4 import load_config
 

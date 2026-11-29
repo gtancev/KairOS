@@ -8,11 +8,11 @@ import traceback
 
 from datetime import datetime, timedelta
 
-from pharmasched.data import load_dataset
-from pharmasched.materials import reserve
-from pharmasched.operational import solve_operational
-from pharmasched.tactical import solve_tactical
-from pharmasched.validate import validate
+from kairos.data import load_dataset
+from kairos.materials import reserve
+from kairos.operational import solve_operational
+from kairos.tactical import solve_tactical
+from kairos.validate import validate
 
 from .rolling import apply_actuals, apply_incidents, build_orders, carry_over, rebase_hint, relax_units, release_running, when
 from .serialize import operational_json, tactical_json

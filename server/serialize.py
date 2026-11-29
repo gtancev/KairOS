@@ -5,10 +5,10 @@ import time
 
 from datetime import timedelta
 
-from pharmasched.data import Dataset
-from pharmasched.materials import all_released
-from pharmasched.operational import OperationalResult, utilization
-from pharmasched.tactical import TacticalResult
+from kairos.data import Dataset
+from kairos.materials import all_released
+from kairos.operational import OperationalResult, utilization
+from kairos.tactical import TacticalResult
 
 POOL_LABEL = {"THAW": "Thaw", "DISP": "Dispensing", "VESSEL": "Vessel", "LYO": "Freeze dryer",
               "VI-VIAL": "Visual insp. vials", "VI-SYRINGE": "Visual insp. syringes", "LINE": "Filling line",

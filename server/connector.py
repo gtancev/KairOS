@@ -14,8 +14,8 @@ import io
 import json
 from datetime import datetime
 
-from pharmasched.data import OPERATIONS, Dataset
-from pharmasched.sapmap import TABLES, mapping_rows, normalize
+from kairos.data import OPERATIONS, Dataset
+from kairos.sapmap import TABLES, mapping_rows, normalize
 
 STEP_OPERATIONS = OPERATIONS  # tool step -> SAP operation number and text
 
@@ -25,7 +25,7 @@ def read_upload(filename: str, content_b64: str, table: str | None = None, colum
     """(rows, delimiter) from a CSV / text (comma, semicolon, tab or |) or Excel file (delimiter None).
     For SAP list exports the header row is found automatically (title lines above it are
     skipped), as are columns without a heading and separator lines."""
-    from pharmasched.sapmap import header_score
+    from kairos.sapmap import header_score
 
     raw = base64.b64decode(content_b64)
     name = filename.lower()

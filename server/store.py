@@ -18,8 +18,8 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from pharmasched.data import load_dataset
-from pharmasched.synthetic import generate
+from kairos.data import load_dataset
+from kairos.synthetic import generate
 
 TABLES = {
     "products": "products.csv",

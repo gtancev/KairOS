@@ -1,5 +1,5 @@
 """Equipment named in the SAP process order (from the master recipe) is respected by the scheduler."""
-from pharmasched.data import load_dataset
+from kairos.data import load_dataset
 from server.jobs import run_job
 from server.store import Store
 

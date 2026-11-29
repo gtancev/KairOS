@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from pharmasched.data import Dataset, parse_day
+from kairos.data import Dataset, parse_day
 
 GROUPS = [("THAW", "Thawing"), ("LYO", "Freeze dryers"), ("VI-VIAL", "Visual inspection vials"),
           ("VI-SYRINGE", "Visual inspection syringes"), ("PACK-VIAL", "Packaging vials"),

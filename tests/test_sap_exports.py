@@ -100,7 +100,7 @@ def test_c223_md63_and_saved_profile(tmp_path, monkeypatch):
 
 def test_checked_short_labels_are_recognised():
     """Short/heading texts confirmed in the data-dictionary check map to the right column."""
-    from pharmasched.sapmap import normalize
+    from kairos.sapmap import normalize
 
     rows, _w, info = normalize("downtime", [{"Main WorkCtr": "FILV01", "Bas. start date": "01.03.2027",
                                              "Basic fin.": "29.03.2027", "Description": "Maintenance"}],

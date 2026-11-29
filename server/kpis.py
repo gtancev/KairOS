@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta
 from statistics import mean
 
-from pharmasched.data import OPERATIONS, Dataset
+from kairos.data import OPERATIONS, Dataset
 
 # id, label, unit, group, better ("higher" / "lower"), definition
 DEFINITIONS = [
@@ -168,7 +168,7 @@ def compute(ds: Dataset, op: dict | None, published: dict | None, orders_doc: di
 
 def snapshot(store, sid: str, trigger: str) -> dict | None:
     """Store the current key figures in the scenario's KPI history."""
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
 
     op = store.read_result(sid, "operational")
     if op is None:

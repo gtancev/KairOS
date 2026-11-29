@@ -15,7 +15,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY pharmasched ./pharmasched
+COPY kairos ./kairos
 COPY server ./server
 COPY run.py ./
 COPY --from=ui /ui/dist ./static

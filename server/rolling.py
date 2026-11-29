@@ -16,9 +16,9 @@ from datetime import datetime, timedelta
 
 import random
 
-from pharmasched.data import OPERATIONS, Dataset, Downtime, parse_day
-from pharmasched.materials import reserve
-from pharmasched.operational import Order
+from kairos.data import OPERATIONS, Dataset, Downtime, parse_day
+from kairos.materials import reserve
+from kairos.operational import Order
 
 
 def when(x):
@@ -289,7 +289,7 @@ def simulate_sap(store, sid: str, days: float) -> dict:
     * firmed planned orders that enter the opening period are converted into process orders
       (new numbers), and the supply plan adds new planned orders at the end of the look-ahead.
     With an S/4HANA connection the fetch of process orders, planned orders and lots replaces this."""
-    from pharmasched.data import load_dataset
+    from kairos.data import load_dataset
 
     ds = load_dataset(store.data_dir(sid))
     meta = store.get(sid)
@@ -418,7 +418,7 @@ def simulate_sap(store, sid: str, days: float) -> dict:
                                "prod_version": pv[0], "due_date": r["due_date"], "status": "CRTD",
                                "planned_order": r["planned_order"]})
             if r["material"] in ds.materials:  # SAP copies the operations from the master recipe
-                from pharmasched.synthetic import recipe_operations
+                from kairos.synthetic import recipe_operations
                 m = ds.materials[r["material"]]
                 ops_rows += [{"order_no": str(nxt), "operation": op, "work_center": wc}
                              for op, wc in recipe_operations(m.product_id, m.fmt)]

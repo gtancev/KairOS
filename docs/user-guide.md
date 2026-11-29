@@ -459,6 +459,86 @@ For GMP use (EU GMP Annex 11, 21 CFR Part 11), the tool provides the technical c
 roles, audit trail and electronic signature on publish. Your site still needs computerised system validation and
 procedures (account management, backups, periodic audit trail review).
 
+### Where the data is stored
+
+Everything the tool holds is kept in **one data folder on the server**: plain files and two small SQLite
+databases. There is no separate database server, and nothing is sent anywhere except changes you send to SAP.
+
+- **Docker installation:** the Docker volume `scheduling-data`, mounted in the container as `/data`. Docker
+  prefixes it with the project (folder) name, e.g. `pharma-manufacturing-scheduling_scheduling-data`
+  (`docker volume ls` shows it). It survives restarts, rebuilds and updates; only `docker compose down -v` deletes it.
+- **Without Docker:** the folder set with `APP_DATA`.
+
+```
+/data
+├── security.db                users, roles, password hashes, sessions, audit trail (append-only)
+├── jobs.db                    scheduling runs: queued, running, done, failed
+├── import_profiles.json       saved column assignments for file imports
+├── initial-admin-password.txt first admin password (only if none was set; delete after the first sign-in)
+├── mock_s4/                   data of the built-in demo SAP service (only with S4_MOCK=1)
+└── scenarios/
+    └── <scenario id>/
+        ├── scenario.json      name, planning time, "follow real time", data version
+        ├── data/              input data, one CSV file per table
+        │   ├── process_orders.csv, planned_orders.csv, confirmations.csv    copies of SAP data
+        │   ├── lots.csv, inventory.csv, bom.csv, components.csv, …          stock and master data
+        │   ├── lines.csv, units.csv, downtime.csv, production_versions.csv
+        │   └── params.json    the rules (hold times, safety margin, frozen zone, …)
+        └── results/           what the tool and its users produce
+            ├── operational.json    current schedule
+            ├── published.json      last published schedule, with the electronic signature
+            ├── baseline.json       planned times at publish (plan vs. actual)
+            ├── orders.json         planner decisions: pins, holds, rejections, unfreezes
+            ├── incidents.json      reported breakdowns
+            ├── outbox.json         changes for SAP, with their status
+            ├── alerts_ack.json     acknowledged alerts (who, when)
+            ├── import_log.json     applied imports
+            └── kpi_history.json    KPI snapshots
+```
+
+**What is the master where**
+
+| Data | Master | In the tool |
+|---|---|---|
+| Process orders, planned orders, confirmations, stock, lots | SAP | A copy, replaced on every fetch or import |
+| Master data maintained in the tool (e.g. downtime, rules) | The tool | Only here |
+| Planner decisions, incidents, published schedules, audit trail | The tool | Only here |
+
+Each scenario is a complete copy of the data, so a what-if scenario never changes the baseline. The browser only
+remembers conveniences (the last page and scenario), no planning data.
+
+### Backups
+
+The tool has **no built-in backup**. Include the data folder in your site's regular server backup; for GMP use
+this is required (EU GMP Annex 11, section 7.2), together with a tested restore.
+
+What matters most is what exists only in the tool: `security.db` (audit trail, users) and each scenario's
+`results/` and `data/params.json`. SAP data can be fetched again, but back up the whole folder anyway: it is small
+(typically a few MB per scenario) and a complete copy restores faster.
+
+For a consistent copy, take it outside a scheduling run, or stop the application for the few seconds it takes.
+Run these in the folder with `docker-compose.yml`; `docker compose run` mounts the right volume by itself, and
+`/backup` stands for your backup location:
+
+```bash
+docker compose stop
+docker compose run --rm --no-deps --user root -v /backup:/backup --entrypoint tar app \
+  czf /backup/scheduling-$(date +%F).tgz -C /data .
+docker compose start
+```
+
+To restore, stop the application, replace the contents of the data folder with the archive, and start it again:
+
+```bash
+docker compose stop
+docker compose run --rm --no-deps --user root -v /backup:/backup --entrypoint sh app \
+  -c 'find /data -mindepth 1 -delete && tar xzf /backup/scheduling-2026-12-01.tgz -C /data'
+docker compose start
+```
+
+The restore deletes the current data first, so check the archive name. After a restore, check that you can sign
+in, that the scenarios are there, and that the audit trail shows the latest entries you expect.
+
 ---
 
 ## 10. Questions and troubleshooting

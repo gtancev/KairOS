@@ -94,7 +94,8 @@ synthetic dataset and schedules its process orders automatically (about a minute
 - **Scenarios:** duplicate a scenario, change its data, reschedule and compare.
 
 Solves run in a background process, so the UI stays responsive. Data lives in the Docker volume
-`scheduling-data` and survives restarts and rebuilds. The port is bound to `127.0.0.1`; serve it behind HTTPS (reverse proxy) before opening it to other machines.
+`scheduling-data` and survives restarts and rebuilds. What is stored where, and how to back it up and restore it:
+[user guide, section 9](docs/user-guide.md#where-the-data-is-stored). The port is bound to `127.0.0.1`; serve it behind HTTPS (reverse proxy) before opening it to other machines.
 
 | Command | Effect |
 |---|---|

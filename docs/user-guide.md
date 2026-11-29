@@ -39,6 +39,8 @@ Supply planning (Kinaxis) ─ firmed planned orders ─▶ SAP ─ process order
 | Show which orders will be packed after their SAP due date, and why | Release batches (QA release stays in your quality system) |
 | Send changed dates and lines back to SAP (after you publish) | |
 
+![The planning cycle](images/guide-cycle.svg)
+
 **Objective, in this order:** pack every order by its due date (lateness in hours counts), then use the lines
 well, with few changeovers and on the fastest line that may make the product.
 
@@ -93,6 +95,8 @@ and why.
 **Firmed planned orders** (from the supply plan, not yet converted) are shown as a look-ahead after the
 scheduling window. They are not scheduled.
 
+![The life of an order](images/guide-lifecycle.svg)
+
 ### Planning time ("now")
 
 Everything is planned from the **planning time**:
@@ -114,6 +118,8 @@ until a planner publishes again.
 
 The tool schedules the orders in a **window of 42 days** from the planning time (the SAP opening period). Orders
 may finish up to four weeks after the window, so late orders still get a place and show up as late.
+
+![Time zones of the schedule](images/guide-timeline.svg)
 
 ### Publishing and the frozen zone
 
@@ -147,6 +153,8 @@ Some steps must follow each other within a maximum time, for example thawed drug
 within 24 h, and the bulk must be filled within 36 h of compounding. The tool never plans beyond these limits.
 If a batch in process has already exceeded one (for example after an incident), the tool still builds the plan,
 marks the batch and raises a critical alert, so QA can decide. The limits are set under *Master data → Rules*.
+
+![The process and its hold times](images/guide-process.svg)
 
 ### Pins and holds
 

@@ -5,11 +5,7 @@ supply plan: the supply planning system (e.g. Kinaxis) creates firmed planned or
 converts them into **process orders** when they enter the opening period. This tool decides only **when and on
 which equipment** each process order runs, and shows where the shop floor cannot deliver what was planned.
 
-```
-Kinaxis ──planned orders──▶ SAP ──process orders──▶ this tool ──new dates / lines (CHANGE)──▶ SAP
-                                (planner converts)     │
-                                                       └──▶ dashboard: late orders, capacity, materials, disruptions
-```
+![The planning cycle: SAP process orders in, schedule, review, publish, changed dates and lines back to SAP](docs/images/guide-cycle.svg)
 
 | | Shop-floor schedule (the tool's job) | Capacity check (optional) |
 |---|---|---|
@@ -23,8 +19,6 @@ Kinaxis ──planned orders──▶ SAP ──process orders──▶ this too
 **Using the tool** (planners, shift leads, data stewards, administrators): [docs/user-guide.md](docs/user-guide.md).
 
 **How it optimises** (both models written out, with figures): [docs/optimization-model.md](docs/optimization-model.md).
-
-![Architecture](docs/architecture.svg)
 
 Live operation (state machines) and architecture, one A4 page each: [docs/diagrams-a4.pdf](docs/diagrams-a4.pdf)
 ([state machine](docs/live-state-machine.svg), [architecture](docs/architecture.svg); drawn by `python docs/make_diagrams.py`).
@@ -267,11 +261,8 @@ Every batch is an ERP **process order** and runs through:
 
 ![The process and its hold times](docs/images/guide-process.svg)
 
-```
-thaw DS -> dispensing -> compounding -> filling -> [lyophilisation] -> visual inspection -> [assembly] -> packaging
- (thaw     (booth)       (vessel)      (line)     (freeze dryer)      (VI machine)         (syringes)    (vial / syringe
-  unit)                                                                                                  packaging line)
-```
+Equipment per step: thaw unit, dispensing booth, compounding vessel, filling line, freeze dryer (lyophilised
+products), visual inspection machine, assembly (syringes), vial or syringe packaging line.
 
 Constraints in the operational model:
 
@@ -400,6 +391,8 @@ Outputs go to `output/`: `tactical_plan.csv`, `tactical_utilization.csv`, `tacti
 solver model, so a modelling error shows up as a violation instead of a plausible-looking Gantt chart.
 
 ## Code map
+
+![Architecture](docs/architecture.svg)
 
 ```
 pharmasched/          solver core (no web dependencies)

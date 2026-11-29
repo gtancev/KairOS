@@ -25,11 +25,7 @@ SAP connection and the solver are described in the [README](../README.md).
 The tool schedules the **shop floor** of an aseptic fill-finish plant: it decides **when** and **on which
 equipment** each SAP process order runs, step by step from thawing the drug substance to packaging.
 
-```
-Supply planning (Kinaxis) ─ firmed planned orders ─▶ SAP ─ process orders ─▶ this tool
-                                                      ▲                         │
-                                                      └── changed dates / lines ┘
-```
+![The planning cycle](images/guide-cycle.svg)
 
 | The tool does | The tool does not |
 |---|---|
@@ -38,8 +34,6 @@ Supply planning (Kinaxis) ─ firmed planned orders ─▶ SAP ─ process order
 | Respect cleaning, changeovers, campaigns, hold times, maintenance, material release | Replace SAP, MES or the batch record |
 | Show which orders will be packed after their SAP due date, and why | Release batches (QA release stays in your quality system) |
 | Send changed dates and lines back to SAP (after you publish) | |
-
-![The planning cycle](images/guide-cycle.svg)
 
 **Objective, in this order:** pack every order by its due date (lateness in hours counts), then use the lines
 well, with few changeovers and on the fastest line that may make the product. The mathematical formulation is in [optimization-model.md](optimization-model.md).

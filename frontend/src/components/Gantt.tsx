@@ -27,6 +27,35 @@ interface Props {
   onDrop: (b: Batch, lineId: string, startIso: string) => void;
 }
 
+// areas for the row picker: which equipment a person wants to see
+const AREAS: [string, string][] = [
+  ["THAW", "Thawing"], ["DISP", "Dispensing"], ["VESSEL", "Compounding vessels"], ["LINE", "Filling lines"],
+  ["LYO", "Freeze dryers"], ["VI-VIAL", "Visual inspection vials"], ["VI-SYRINGE", "Visual inspection syringes"],
+  ["ASSEMBLY", "Assembly"], ["PACK-VIAL", "Packaging vials"], ["PACK-SYRINGE", "Packaging syringes"],
+  ["LOOK", "Look-ahead (planned orders)"],
+];
+const PRESETS: [string, string[]][] = [
+  ["All", AREAS.map(([a]) => a)],
+  ["Filling", ["VESSEL", "LINE", "LYO"]],
+  ["Upstream", ["THAW", "DISP", "VESSEL"]],
+  ["Downstream", ["LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"]],
+];
+const HIDDEN_KEY = "gantt.hidden";
+const readHidden = (): Set<string> => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]") as string[]);
+  } catch {
+    return new Set();
+  }
+};
+const saveHidden = (h: Set<string>) => {
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...h]));
+  } catch {
+    /* storage unavailable: the choice lasts for this page only */
+  }
+};
+
 const isConstrained = (o?: ProcessOrder) => !!o && !!(o.pin_line || o.pin_fill_start || o.not_before);
 
 export function Gantt({ res, history = [], orders, selected, onSelect, onContextMenu, onDrop }: Props) {
@@ -37,6 +66,18 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
   const [view, setView] = useState<"month" | "2w" | "1w">("month");
+  const [hidden, setHidden] = useState<Set<string>>(readHidden);
+  const [picker, setPicker] = useState(false);
+  const groupsRef = useRef<DataSet<Record<string, unknown>> | null>(null);
+  const rows = [
+    ...res.resources.map((r) => ({ id: r.id, label: r.label, area: r.pool })),
+    ...((res.lookahead ?? []).length ? ["VIAL", "LYO", "PFS"].map((f) => ({ id: `look-${f}`, label: `Look-ahead ${f}`, area: "LOOK" })) : []),
+  ];
+  const changeHidden = (h: Set<string>) => {
+    setHidden(h);
+    saveHidden(h);
+  };
+  const showAreas = (areas: string[]) => changeHidden(new Set(rows.filter((r) => !areas.includes(r.area)).map((r) => r.id)));
   const cb = useRef({ onSelect, onContextMenu, onDrop });
   cb.current = { onSelect, onContextMenu, onDrop };
 
@@ -230,7 +271,9 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
     const ds = new DataSet(items);
     itemsRef.current = ds;
     const hour = 3600e3;
-    const timeline = new Timeline(ref.current, ds as never, new DataSet(groups), {
+    const gds = new DataSet(groups.map((g) => ({ ...g, visible: !hidden.has(String(g.id)) })) as Record<string, unknown>[]);
+    groupsRef.current = gds;
+    const timeline = new Timeline(ref.current, ds as never, gds as never, {
       stack: false,
       editable: { updateTime: true, updateGroup: true, add: false, remove: false, overrideItems: false },
       selectable: true,
@@ -289,6 +332,13 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
     };
   }, [res, history]);
 
+  // rows the person chose to see
+  useEffect(() => {
+    const g = groupsRef.current;
+    if (!g) return;
+    g.update(g.getIds().map((id) => ({ id, visible: !hidden.has(String(id)) })));
+  }, [hidden]);
+
   // planner constraints changed: refresh pins and outlines
   useEffect(() => {
     relabel();
@@ -331,6 +381,55 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
             {label}
           </button>
         ))}
+        <span className="sep" style={{ width: 1, alignSelf: "stretch", background: "var(--line)", margin: "0 4px" }} />
+        <div className="rowpick">
+          <button className={`chip ${hidden.size ? "active" : ""}`} onClick={() => setPicker(!picker)} aria-expanded={picker}>
+            Show: {rows.filter((r) => !hidden.has(r.id)).length} of {rows.length} rows ▾
+          </button>
+          {picker && (
+            <div className="rowpick-menu" onMouseLeave={() => setPicker(false)}>
+              <div className="rowpick-presets">
+                {PRESETS.map(([name, areas]) => (
+                  <button key={name} className="btn small" onClick={() => showAreas(areas)}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+              {AREAS.filter(([a]) => rows.some((r) => r.area === a)).map(([a, label]) => {
+                const ids = rows.filter((r) => r.area === a).map((r) => r.id);
+                const shown = ids.filter((id) => !hidden.has(id)).length;
+                const toggleArea = () => {
+                  const h = new Set(hidden);
+                  ids.forEach((id) => (shown === ids.length ? h.add(id) : h.delete(id)));
+                  changeHidden(h);
+                };
+                return (
+                  <div key={a} className="rowpick-area">
+                    <label className="inline">
+                      <input type="checkbox" checked={shown === ids.length}
+                        ref={(el) => { if (el) el.indeterminate = shown > 0 && shown < ids.length; }} onChange={toggleArea} />
+                      <b>{label}</b>
+                    </label>
+                    {ids.length > 1 && (
+                      <div className="rowpick-units">
+                        {rows.filter((r) => r.area === a).map((r) => (
+                          <label key={r.id} className="inline">
+                            <input type="checkbox" checked={!hidden.has(r.id)} onChange={() => {
+                              const h = new Set(hidden);
+                              if (h.has(r.id)) h.delete(r.id); else h.add(r.id);
+                              changeHidden(h);
+                            }} />
+                            {r.id}
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
         <span className="note">Bars show the process order number when it fits; zoom in to read all of them.</span>
       </div>
       <div className="gantt" ref={ref} />

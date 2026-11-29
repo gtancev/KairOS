@@ -266,6 +266,9 @@ The main planning page.
   coloured by product. A red edge marks an order packed after its due date. Grey hatched bars are cleaning and
   changeovers; dashed rows at the bottom show firmed planned orders after the window.
   - **Zoom** with the *View* buttons or Ctrl + scroll.
+  - **Show** chooses which rows you see: whole areas (thawing, vessels, filling lines, freeze dryers, inspection,
+    assembly, packaging, look-ahead) or single units, with the presets *All*, *Filling*, *Upstream* and
+    *Downstream*. Your browser remembers the choice; hidden rows are only hidden for you, the schedule is unchanged.
   - **show produced batches** (above the chart) adds the completed orders of the last year (grey, read-only); scroll left to see
     them.
 - **Drag** a filling bar to another time or a compatible line: the order is pinned there.

@@ -36,7 +36,7 @@ equipment** each SAP process order runs, step by step from thawing the drug subs
 | Send changed dates and lines back to SAP (after you publish) | |
 
 **Objective, in this order:** pack every order by its due date (lateness in hours counts), then use the lines
-well, with few changeovers and on the fastest line that may make the product. The mathematical formulation is in [optimization-model.md](optimization-model.md).
+well, with few changeovers and on the fastest line that may make the product. The mathematical formulation is in the [README](../README.md#optimisation-model).
 
 ---
 

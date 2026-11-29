@@ -69,9 +69,9 @@ export function DashboardView({ scenario, refresh, onOpenOrder, onError }: Props
           <b>{k.changeovers}</b>
           <span>container changeovers</span>
         </div>
-        <div className="kpi">
-          <b>{lines.map(([, u]) => pct(u)).join(" / ")}</b>
-          <span>line utilisation {lines.map(([l]) => l).join(" / ")}</span>
+        <div className="kpi compact">
+          <b>{lines.map(([l, u]) => `${l} ${pct(u)}`).join(" · ")}</b>
+          <span>line utilisation in the window</span>
         </div>
       </div>
 
@@ -177,7 +177,7 @@ export function DashboardView({ scenario, refresh, onOpenOrder, onError }: Props
           {d.materials.length === 0 ? (
             <p className="note">Every component is released.</p>
           ) : (
-            <div className="table-wrap" style={{ maxHeight: 360 }}>
+            <div className="table-wrap" style={{ maxHeight: 420 }}>
               <table className="grid" style={{ width: "100%" }}>
                 <thead>
                   <tr>
@@ -212,6 +212,7 @@ export function DashboardView({ scenario, refresh, onOpenOrder, onError }: Props
           )}
         </div>
 
+        <div>
         <div className="panel">
           <h3>Disruptions</h3>
           {d.disruptions.incidents.length + d.disruptions.holds.length + d.disruptions.rejected.length === 0 && (
@@ -255,6 +256,7 @@ export function DashboardView({ scenario, refresh, onOpenOrder, onError }: Props
             Open process orders: {k.open_orders} · frozen: {k.frozen} · look-ahead: {k.lookahead_orders} firmed planned orders ·
             window {k.horizon_days} days.
           </p>
+        </div>
         </div>
       </div>
     </>

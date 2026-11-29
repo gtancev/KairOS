@@ -129,7 +129,8 @@ export function StockView({ scenario, refresh, onOpenOrder, onError }: Props) {
               {rows.map((c) => (
                 <tr key={c.component}>
                   <td title={c.description}>
-                    <b>{c.component}</b> <span className="note">{c.description}</span>
+                    <b>{c.component}</b>
+                    <span className="cell-sub">{c.description}</span>
                   </td>
                   <td>
                     <span className={`status ${STATUS[c.status][0]}`}>{STATUS[c.status][1]}</span>
@@ -242,6 +243,9 @@ export function StockView({ scenario, refresh, onOpenOrder, onError }: Props) {
               </div>
             )}
           </div>
+</div>
+      </div>
+      <div className="dash-grid">
           <div className="panel">
             <h3>Drug substance (frozen)</h3>
             <div className="table-wrap">
@@ -289,8 +293,7 @@ export function StockView({ scenario, refresh, onOpenOrder, onError }: Props) {
               </ul>
             )}
           </div>
-        </div>
-      </div>
+              </div>
     </>
   );
 }

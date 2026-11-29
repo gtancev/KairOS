@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Logo } from "./Icon";
 import { api, Session } from "../api";
 
 /** Sign-in, and the password change that is required at first sign-in or after a reset. */
@@ -31,9 +32,15 @@ export function Login({ session, onDone }: { session: Session | null; onDone: (s
   };
 
   return (
-    <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 16 }}>
-      <form className="panel" style={{ width: 360, maxWidth: "100%" }} onSubmit={submit}>
-        <h2 style={{ margin: "0 0 4px" }}>Aseptic scheduling</h2>
+    <div className="login-page">
+      <form className="panel" style={{ width: 380, maxWidth: "100%", padding: "28px 28px 22px", boxShadow: "var(--shadow-l)" }} onSubmit={submit}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
+          <Logo size={36} />
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18 }}>Aseptic scheduling</h2>
+            <span className="note">shop-floor planning</span>
+          </div>
+        </div>
         <p className="note" style={{ marginTop: 0 }}>
           {mustChange ? `Hello ${session?.user?.name}: please set a new password before you continue.` : "Sign in to continue."}
         </p>

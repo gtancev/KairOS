@@ -30,7 +30,8 @@ export const pct = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`;
 export const monthLabel = (m: string) => `${m.slice(5)}/${m.slice(2, 4)}`;
 export const fmtTime = (iso: string) => {
   const d = new Date(iso);
-  return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}. ${String(
+  // non-breaking space: date and time stay on one line in narrow table columns
+  return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.\u00a0${String(
     d.getHours(),
   ).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };

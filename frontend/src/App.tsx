@@ -4,6 +4,7 @@ import { Login } from "./components/Login";
 import { can, ROLE_LABEL, SessionContext, useSession } from "./session";
 import { AdminView } from "./views/AdminView";
 import { ScenarioBar } from "./components/ScenarioBar";
+import { Icon, Logo } from "./components/Icon";
 import { JobsIndicator } from "./components/JobsIndicator";
 import { PlanView } from "./views/PlanView";
 import { ScheduleView } from "./views/ScheduleView";
@@ -133,12 +134,52 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
     setTab("schedule");
   };
 
+  const NAV: [string, [Tab, string, string][]][] = [
+    ["Operations", [["dashboard", "Dashboard", "dashboard"], ["schedule", "Schedule", "schedule"], ["board", "Line board", "board"]]],
+    ["Monitoring", [["stock", "Stock", "stock"], ["kpis", "KPIs", "kpis"]]],
+    ["Planning", [["plan", "Capacity check", "plan"]]],
+    ["Data", [["data", "Master data", "data"], ["io", "SAP interface", "io"]]],
+    ...((can(session, "audit") || can(session, "admin")
+      ? [["Administration", [["admin", session.auth_enabled ? "Users & audit trail" : "Audit trail", "admin"]]]]
+      : []) as [string, [Tab, string, string][]][]),
+  ];
+
   return (
-    <>
-      <header className="topbar">
-        <div className="brand">
-          Aseptic scheduling<small>shop-floor scheduling</small>
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="logo">
+          <Logo />
+          <div>
+            <b>Aseptic scheduling</b>
+            <small>shop-floor planning</small>
+          </div>
         </div>
+        <nav>
+          {NAV.map(([group, items]) => (
+            <div key={group} className="nav-group">
+              <span>{group}</span>
+              {items.map(([k, label, icon]) => (
+                <button key={k} className={`nav-item ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}
+                  aria-current={tab === k ? "page" : undefined}>
+                  <Icon name={icon} />
+                  {label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+        {session.auth_enabled && session.user && (
+          <div className="user">
+            <b>{session.user.name}</b>
+            {ROLE_LABEL[session.user.role]} · {session.user.username}
+            <div>
+              <button onClick={onSignOut}>Sign out</button>
+            </div>
+          </div>
+        )}
+      </aside>
+      <div className="main-col">
+      <header className="topbar">
         <ScenarioBar
           scenarios={scenarios}
           current={scenario}
@@ -152,34 +193,7 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
         />
         <div className="spacer" />
         <JobsIndicator jobs={jobs} scenarios={scenarios} />
-        {session.auth_enabled && session.user && (
-          <span className="jobs" title={`signed in as ${session.user.username}`}>
-            {session.user.name} · {ROLE_LABEL[session.user.role]}
-            <button className="btn small" onClick={onSignOut}>
-              Sign out
-            </button>
-          </span>
-        )}
       </header>
-      <nav className="tabs">
-        {(
-          [
-            ["dashboard", "Dashboard"],
-            ["schedule", "Schedule"],
-            ["board", "Line board"],
-            ["stock", "Stock"],
-            ["kpis", "KPIs"],
-            ["plan", "Capacity check"],
-            ["data", "Master data"],
-            ["io", "SAP interface"],
-            ...((can(session, "audit") || can(session, "admin") ? [["admin", session.auth_enabled ? "Admin" : "Audit trail"]] : []) as [Tab, string][]),
-          ] as [Tab, string][]
-        ).map(([k, label]) => (
-          <button key={k} className={`tab ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>
-            {label}
-          </button>
-        ))}
-      </nav>
       <main>
         {error && (
           <div className="banner error" onClick={() => setError(null)}>
@@ -225,6 +239,7 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
           )
         )}
       </main>
-    </>
+      </div>
+    </div>
   );
 }

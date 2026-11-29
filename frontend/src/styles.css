@@ -212,3 +212,56 @@ label.field input { font-size: 14px; color: var(--fg); }
 .clickrow { cursor: pointer; }
 .clickrow:hover { background: var(--hover); }
 .muted { color: var(--muted); }
+
+/* trend lines, KPI cards, stock monitor, line board */
+.spark { position: relative; display: inline-block; }
+.spark svg { display: block; overflow: visible; }
+.spark-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.spark-zero { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.spark-neg { fill: color-mix(in srgb, var(--danger) 10%, transparent); }
+.spark-cross { stroke: var(--muted); stroke-width: 1; }
+.spark-dot { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+.spark-mark { fill: var(--panel); stroke: var(--accent); stroke-width: 1.5; }
+.spark-tip { position: absolute; top: 100%; margin-top: 2px; width: 120px; z-index: 5; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 4px 6px; font-size: 11px; box-shadow: 0 2px 8px rgba(0,0,0,.12); pointer-events: none; }
+.spark-tip b { display: block; font-size: 12px; }
+.spark-tip span { color: var(--muted); }
+.kpi-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.kpi-card .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.kpi-card .val { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.kpi-card .delta { font-size: 12px; color: var(--muted); }
+.kpi-card .delta.better { color: var(--ok); }
+.kpi-card .delta.worse { color: var(--danger); }
+.kpi-card .def { color: var(--muted); font-size: 11.5px; margin: 2px 0 6px; min-height: 28px; }
+.group-title { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 0 6px; }
+.status { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
+.status.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.status.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.status.bad { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.status.neutral { background: var(--hover); color: var(--muted); }
+.board-lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.line-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; border-top: 4px solid var(--line); }
+.line-card.filling { border-top-color: var(--accent); }
+.line-card.clean, .line-card.ext_clean, .line-card.changeover { border-top-color: #b5b5b8; }
+.line-card.maintenance, .line-card.shutdown, .line-card.incident, .line-card.media_fill, .line-card.requalification { border-top-color: var(--danger); }
+.line-card h4 { margin: 0 0 2px; font-size: 15px; }
+.line-card .state { font-size: 18px; font-weight: 650; margin: 6px 0 2px; }
+.line-card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 8px 0 0; font-size: 12px; }
+.line-card dt { color: var(--muted); }
+.line-card dd { margin: 0; }
+.campaign { display: inline-flex; gap: 3px; vertical-align: middle; }
+.campaign i { width: 10px; height: 10px; border-radius: 2px; background: var(--grid); border: 1px solid var(--line); }
+.campaign i.on { background: var(--accent); border-color: var(--accent); }
+.equip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
+.unit { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+.unit b { font-size: 13px; }
+.clock { display: grid; grid-template-columns: 1fr; gap: 3px; }
+.clockbar { position: relative; height: 10px; border-radius: 5px; background: var(--grid); overflow: hidden; }
+.clockbar span { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 5px; }
+.clockbar .planned { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.clockbar .elapsed { background: var(--accent); }
+.clockbar.tight .elapsed, .clockbar.tight .planned { background-color: #d9902b; }
+.clockbar.over .elapsed, .clockbar.over .planned { background-color: var(--danger); }
+.clockbar .planned { background: var(--accent); opacity: .35; }
+.split > * { min-width: 0; }

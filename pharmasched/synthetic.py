@@ -352,7 +352,20 @@ def _write_materials(write, rng, mats, demand_rows, start, months):
         if r <= t0:
             return "UNRESTRICTED"
         return "QUALITY" if r <= t0 + timedelta(days=42) else "PLANNED"
-    write("lots.csv", ["component", "lot", "qty", "release_date", "status"], [l + (status(l[3]),) for l in lots])
+    # shelf life from release (months) per kind; one released leaflet lot expires soon and one drug
+    # substance lot is blocked, so the stock monitor has something to show
+    kind_of = {c[0]: c[2] for c in comps}
+    life = {"DRUG_SUBSTANCE": 18, "EXCIPIENT": 36, "PRIMARY_PACKAGING": 60, "SECONDARY_PACKAGING": 48, "DEVICE": 48}
+    rows, first_leaflet, blocked = [], True, False
+    for comp, lot, qty, rel in lots:
+        st = status(rel)
+        exp = datetime.fromisoformat(rel) + timedelta(days=30 * life.get(kind_of.get(comp, ""), 36))
+        if first_leaflet and comp.startswith("LFT-") and st == "UNRESTRICTED":
+            exp, first_leaflet = t0 + timedelta(days=25), False
+        if not blocked and comp.startswith("DS-") and st == "PLANNED":
+            st, blocked = "BLOCKED", True
+        rows.append((comp, lot, qty, rel, st, exp.date().isoformat()))
+    write("lots.csv", ["component", "lot", "qty", "release_date", "status", "expiry_date"], rows)
 
 
 def _round(q: float) -> float:

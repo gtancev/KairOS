@@ -462,6 +462,8 @@ def publish(sid: str, request: Request, body: Signature | None = None):
     store.save_outbox(sid, entries + added)
     store.save_outbox_state(sid, state)
     out["outbox"] = {"added": len(added), "updated": updated}
+    from .kpis import snapshot
+    snapshot(store, sid, "publish")
     return out
 
 
@@ -492,8 +494,38 @@ def simulate(sid: str, body: Simulate, request: Request):
         summary = simulate_sap(store, sid, body.days)
     except (ValueError, StoreError) as e:
         raise HTTPException(400, str(e))
-    summary["job"] = submit(sid, "operational", {"time_limit": 60}, _user(request)["username"])
+    summary["job"] = submit(sid, "operational", {"time_limit": 60, "trigger": "day"}, _user(request)["username"])
     return summary
+
+
+@app.get("/api/scenarios/{sid}/kpis")
+def kpis(sid: str):
+    """Current key figures, their history (one snapshot per scheduling run and publish) and definitions."""
+    _scenario(sid)
+    from .kpis import report
+    from pharmasched.data import load_dataset
+    return report(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"),
+                  store.read_result(sid, "published"), store.read_orders(sid) or {"orders": []},
+                  store.incidents(sid), store.get(sid), store.read_result(sid, "kpi_history") or [])
+
+
+@app.get("/api/scenarios/{sid}/stock")
+def stock(sid: str):
+    """Component stock against the scheduled window and the look-ahead: projected balance, QC
+    pipeline, expiry, drug substance coverage, blocked lots."""
+    _scenario(sid)
+    from .stock import build_stock
+    from pharmasched.data import load_dataset
+    return build_stock(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"), store.get(sid))
+
+
+@app.get("/api/scenarios/{sid}/board")
+def board(sid: str):
+    """Lines and equipment at the planning time, campaign and media-fill status, hold-time clocks, WIP."""
+    _scenario(sid)
+    from .board import build_board
+    from pharmasched.data import load_dataset
+    return build_board(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"), store.get(sid))
 
 
 @app.get("/api/scenarios/{sid}/dashboard")

@@ -125,8 +125,9 @@ Accepted SAP field / API names: `MATNR` → `component`, `Material` → `compone
 | `qty` | `MCHB-CLABS / CINSM / CSPEM` | quantity of the stock type |  |
 | `release_date` | `QALS usage decision / EKET-EINDT` | release date (past) or expected release |  |
 | `status` | `stock type` | UNRESTRICTED, QUALITY, PLANNED or BLOCKED |  |
+| `expiry_date` | `MCH1-VFDAT` | shelf life expiration date (SLED) | SLED/BBD, Shelf Life Exp. Date, Shelf life expiration date, Expiration date, Exp. date, Verfallsdatum, Mindesthaltbarkeitsdatum, MHD, Verfallsdat. |
 
-Accepted SAP field / API names: `MATNR` → `component`, `Material` → `component`, `CHARG` → `lot`, `Batch` → `lot`, `MatlWrhsStkQtyInMatlBaseUnit` → `qty`, `VDATU` → `release_date`, `UsageDecisionDate` → `release_date`
+Accepted SAP field / API names: `MATNR` → `component`, `Material` → `component`, `CHARG` → `lot`, `Batch` → `lot`, `VFDAT` → `expiry_date`, `ShelfLifeExpirationDate` → `expiry_date`, `MatlWrhsStkQtyInMatlBaseUnit` → `qty`, `VDATU` → `release_date`, `UsageDecisionDate` → `release_date`
 
 ## Stock (`inventory`)
 

@@ -61,6 +61,8 @@ def run_job(root: str, job_id: str) -> None:
                      "orders": {o["order_no"]: o for o in doc["orders"]}}
             store.write_result(sid, "operational",
                                operational_json(ds, res, validate(ds, res), meta["data_version"], extra))
+            from .kpis import snapshot
+            snapshot(store, sid, params.get("trigger", "solve"))
             doc = store.read_orders(sid)  # re-read: the planner may have edited meanwhile
             if doc is not None and doc.get("edited", 0) <= store.job(job_id)["started"]:
                 doc["changed"] = False

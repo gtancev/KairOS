@@ -157,6 +157,7 @@ class Lot:
     qty: float
     release_date: datetime
     status: str = ""
+    expiry: datetime | None = None  # SAP shelf life expiration date (MCHA-VFDAT)
 
     @property
     def usable(self) -> bool:
@@ -425,7 +426,8 @@ def load_dataset(data_dir: str | Path) -> Dataset:
             bom.setdefault(r["material"], []).append(BomItem(r["material"], r["component"], float(r["qty"]), r["step"]))
     if (d / "lots.csv").exists():
         lots = [Lot(r["component"], r["lot"], float(r["qty"]), datetime.fromisoformat(r["release_date"]),
-                    (r.get("status") or "").upper())
+                    (r.get("status") or "").upper(),
+                    datetime.fromisoformat(r["expiry_date"]) if (r.get("expiry_date") or "").strip() else None)
                 for r in _rows(d / "lots.csv")]
     prod_versions = {}
     if (d / "production_versions.csv").exists():

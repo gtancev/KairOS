@@ -86,8 +86,10 @@ TABLES: dict = {
             "qty": ("MCHB-CLABS / CINSM / CSPEM", "quantity of the stock type"),
             "release_date": ("QALS usage decision / EKET-EINDT", "release date (past) or expected release"),
             "status": ("stock type", "UNRESTRICTED, QUALITY, PLANNED or BLOCKED"),
+            "expiry_date": ("MCH1-VFDAT", "shelf life expiration date (SLED)"),
         },
         "aliases": {"MATNR": "component", "Material": "component", "CHARG": "lot", "Batch": "lot",
+                    "VFDAT": "expiry_date", "ShelfLifeExpirationDate": "expiry_date",
                     "MatlWrhsStkQtyInMatlBaseUnit": "qty", "VDATU": "release_date", "UsageDecisionDate": "release_date"},
     },
     "inventory": {
@@ -212,7 +214,7 @@ TABLES: dict = {
 
 UOM = {"ST": "pc", "PC": "pc", "KG": "kg", "G": "g", "L": "l", "EA": "pc"}
 SAP_UOM = {v: k for k, v in UOM.items() if k in ("ST", "KG", "G", "L")}
-DATE_COLUMNS = {"release_date", "start", "end", "valid_from", "valid_to", "due_date", "start_date"}
+DATE_COLUMNS = {"release_date", "start", "end", "valid_from", "valid_to", "due_date", "start_date", "expiry_date"}
 NUMBER_COLUMNS = {"qty", "batch_units", "on_hand_units", "safety_stock_units", "demand_units", "inspection_h",
                   "assembly_h", "packaging_h", "lyo_cycle_h", "thaw_h", "compounding_h", "setup_h", "clean_h",
                   "ext_clean_h", "volume_ml", "fill_speed_factor", "preference_cost"}
@@ -288,6 +290,8 @@ LABELS: dict = {
     "lots": {  # MB52 (warehouse stocks, with batch display), MMBE-like lists, SE16N on MCHB
         "component": ["Material", "Material Number", "Materialnummer", "Matnr"],
         "lot": ["Batch", "Charge", "Batch Number", "Chargennummer"],
+        "expiry_date": ["SLED/BBD", "Shelf Life Exp. Date", "Shelf life expiration date", "Expiration date",
+                        "Exp. date", "Verfallsdatum", "Mindesthaltbarkeitsdatum", "MHD", "Verfallsdat."],
     },
     "inventory": {  # MB52 for finished goods, MD04-like lists
         "material": ["Material", "Material Number", "Materialnummer"],

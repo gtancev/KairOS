@@ -243,6 +243,52 @@ export interface OperationalResult {
   products: Record<string, string>;
 }
 
+export type KpiValues = Record<string, number | null>;
+
+export interface KpiReport {
+  current: KpiValues;
+  history: { at: number; now?: string; trigger: "solve" | "publish" | "day"; values: KpiValues; line_util: Record<string, number> }[];
+  definitions: { id: string; label: string; unit: string; group: string; better: "higher" | "lower"; definition: string }[];
+  not_yet: { label: string; definition: string; needs: string }[];
+}
+
+export interface StockRow {
+  component: string; description: string; kind: string; uom: string;
+  unrestricted: number; quality: number; planned: number; blocked: number;
+  need_window: number; need_lookahead: number; end_balance: number;
+  first_shortage: string | null; needs_qc_from: string | null; coverage_days: number | null;
+  status: "short" | "qc" | "lookahead_short" | "ok"; series: number[]; next_release: string | null;
+}
+
+export interface StockReport {
+  now: string; window_end: string; horizon_end: string; scheduled: boolean;
+  summary: { short: number; qc_dependent: number; lookahead_short: number; late_releases: number; expiring_before_use: number; blocked_lots: number };
+  components: StockRow[];
+  pipeline: { component: string; description: string; lot: string; status: string; qty: number; release_date: string; overdue: boolean;
+    first_need: string | null; first_order: string | null; orders: number; slack_h: number | null }[];
+  expiry: { component: string; lot: string; status: string; qty: number; expiry: string; expired: boolean; days_left: number; used_after_expiry: string[] }[];
+  drug_substance: { component: string; product: string; description: string; uom: string; unrestricted: number; quality: number; planned: number;
+    need_window: number; coverage_days: number | null; next_release: string | null; status: string; thaws_booked: number }[];
+  blocked: { component: string; lot: string; qty: number; uom: string; release_date: string }[];
+}
+
+export interface Board {
+  now: string; scheduled: boolean; products?: Record<string, string>;
+  lines: {
+    line_id: string; name: string; line_type: string; state: string; detail: string; until: string | null; batch: string | null;
+    product_id: string | null; next: { order_no: string; description: string; start: string } | null;
+    campaign: { count: number; size: number; next_ext_clean: string | null };
+    media_fill: { last: string | null; next: string | null; days_since: number | null; limit_days: number };
+    next_maintenance: { start: string; end: string } | null; fills_next_24h: number;
+  }[];
+  equipment: { pool: string; label: string; units: { unit: string; state: string; order_no: string | null; step: string | null; product_id: string | null;
+    until: string | null; reason: string | null; next: { order_no: string; step: string; start: string } | null }[] }[];
+  holds: { order_no: string; description: string; product_id: string; hold: string; start: string; end: string; limit_h: number; planned_h: number;
+    elapsed_h: number; remaining_h: number; active: boolean; level: "ok" | "tight" | "over" }[];
+  wip: { order_no: string; description: string; product_id: string; status?: string; due?: string | null; late?: boolean;
+    current: { step: string; resource: string; end: string }[]; next: { step: string; resource: string; start: string } | null; packed: string }[];
+}
+
 export interface IoTable {
   table: string;
   title: string;
@@ -399,6 +445,9 @@ export const api = {
     call<{ now: string; confirmed: number; partly_confirmed: number; released: number; converted: number; job: Job }>(
       "POST", `${s(id)}/simulate`, { days }),
   dashboard: (id: string) => call<Dashboard>("GET", `${s(id)}/dashboard`),
+  kpis: (id: string) => call<KpiReport>("GET", `${s(id)}/kpis`),
+  stock: (id: string) => call<StockReport>("GET", `${s(id)}/stock`),
+  board: (id: string) => call<Board>("GET", `${s(id)}/board`),
   ioTables: (id: string) => call<IoTable[]>("GET", `${s(id)}/io/tables`),
   setSources: (id: string, changes: Record<string, string>) => call<Record<string, string>>("PUT", `${s(id)}/io/sources`, changes),
   preview: (id: string, table: string, filename: string, content_base64: string, mode: string, column_map?: Record<string, string>) =>

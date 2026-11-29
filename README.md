@@ -48,6 +48,24 @@ synthetic dataset and schedules its process orders automatically (about a minute
     **From scratch** ignores it. "Keep SAP lines" keeps the line of each order's production version.
   - The order panel shows the SAP data (status, due date, quantity, planned order) and the **linked materials**:
     components, reserved lots with release status, and which component a step waited for.
+- **Line board:** what each line and equipment unit does at the planning time (batch, cleaning, changeover,
+  maintenance) and until when, the next fill, the campaign count since the last extended cleaning, last and next
+  media fill and maintenance, **hold-time clocks** for batches in a hold window (thawed drug substance, dispensed
+  material, bulk until fill end, filled vials to the freeze dryer: elapsed, planned, limit) and the work in progress.
+  Until SAP confirmations are read, it shows the schedule at the planning time.
+- **Stock (components):** projected balance per component over the window (firm: scheduled orders at the start of the
+  step that consumes them) and the look-ahead (estimate: firmed planned orders), with released stock, lots in QC and
+  planned receipts at their expected release; status *short*, *needs QC release* or *short in the look-ahead*;
+  the **QC pipeline** (each lot still in inspection or to be received, its first use and the slack); **expiry**
+  (lots expiring before their planned use or within 90 days; lot column `expiry_date`, SAP shelf-life expiration
+  date); frozen **drug substance** coverage and thaws booked; blocked lots. Finished-goods coverage stays in the
+  supply planning system.
+- **KPIs:** current values with the change against the last published version, and a trend per KPI from the
+  **KPI history** (a snapshot after every scheduling run, publish and demo day): on-time share, late orders and
+  days, not schedulable, frozen-zone changes, plan nervousness, line / thawing / freeze-dryer utilisation,
+  changeovers, cleaning + changeover share of line time, throughput time, tightest hold-time margin, orders waiting
+  for material, incident downtime, holds, rejected batches. Schedule adherence, OEE, actual throughput and the
+  actual release lead time are listed as needing SAP confirmations or MES; they are not estimated from the plan.
 - **Capacity check** (optional): does the supply plan (monthly demand) fit over 24 months? Heatmap per resource and
   month with maintenance and media-fill marks. It creates no orders.
 - **Master data:** process orders and planned orders (from SAP, read-only), stock, materials, bill of materials,
@@ -277,7 +295,7 @@ All master data is plain CSV, so an ERP extract can replace it:
 | `materials.csv` | ERP material number, product, format, container, batch size, inspection, assembly and packaging hours, freeze-drying cycle |
 | `components.csv` | raw and packaging materials: kind, unit of measure |
 | `bom.csv` | components per batch of each material and the consuming step |
-| `lots.csv` | component lots: quantity and QC release date |
+| `lots.csv` | component lots: quantity, QC release date, stock status, expiry date |
 | `lines.csv` | line type, set-up, clean and extended-clean hours, fill rate per format |
 | `units.csv` | thaw units, booth, vessels, freeze dryers, inspection machines |
 | `process_orders.csv` | SAP process orders: material, quantity, production version, due date, status, planned order |
@@ -323,11 +341,15 @@ server/               FastAPI backend
   s4.py, s4_config.json, mock_s4.py   S/4HANA OData connector, its mapping, the demo service
   rolling.py          planning time, freeze, incidents, carry-over, demo simulation of SAP
   dashboard.py        late orders with reasons, weekly capacity, material readiness, disruptions, KPIs
+  kpis.py             key figures and their history (snapshot per scheduling run / publish)
+  stock.py            component stock monitor: projected balance, QC pipeline, expiry, drug substance
+  board.py            line board: line and equipment state, campaign, media fill, hold-time clocks, WIP
   store.py            scenarios on disk, data validation, job table (SQLite)
   jobs.py             background solves in a separate process
   serialize.py        results -> JSON for the UI
 frontend/             React + TypeScript (Vite), Gantt with vis-timeline
-  src/views/          DashboardView, ScheduleView, PlanView (capacity check), DataView, InterfacesView, AdminView
+  src/views/          DashboardView, ScheduleView, BoardView, StockView, KpiView, PlanView (capacity check),
+                      DataView, InterfacesView, AdminView
 run.py                command-line pipeline
 Dockerfile            two stages: build UI, then Python runtime
 docker-compose.yml    one service + data volume

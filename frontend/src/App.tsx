@@ -9,9 +9,12 @@ import { PlanView } from "./views/PlanView";
 import { ScheduleView } from "./views/ScheduleView";
 import { DataView } from "./views/DataView";
 import { DashboardView } from "./views/DashboardView";
+import { BoardView } from "./views/BoardView";
+import { StockView } from "./views/StockView";
+import { KpiView } from "./views/KpiView";
 import { InterfacesView } from "./views/InterfacesView";
 
-type Tab = "dashboard" | "plan" | "schedule" | "data" | "io" | "admin";
+type Tab = "dashboard" | "board" | "stock" | "kpis" | "plan" | "schedule" | "data" | "io" | "admin";
 
 const read = (k: string) => {
   try {
@@ -163,6 +166,9 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
           [
             ["dashboard", "Dashboard"],
             ["schedule", "Schedule"],
+            ["board", "Line board"],
+            ["stock", "Stock"],
+            ["kpis", "KPIs"],
             ["plan", "Capacity check"],
             ["data", "Master data"],
             ["io", "SAP interface"],
@@ -182,6 +188,12 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
         )}
         {!scenario ? (
           <div className="empty">Loading scenarios…</div>
+        ) : tab === "board" ? (
+          <BoardView scenario={scenario} refresh={refresh} onOpenOrder={openOrder} onError={setError} />
+        ) : tab === "stock" ? (
+          <StockView scenario={scenario} refresh={refresh} onOpenOrder={openOrder} onError={setError} />
+        ) : tab === "kpis" ? (
+          <KpiView scenario={scenario} refresh={refresh} onError={setError} />
         ) : tab === "dashboard" ? (
           <DashboardView scenario={scenario} refresh={refresh} onOpenOrder={openOrder} onError={setError} />
         ) : tab === "plan" ? (

@@ -16,9 +16,13 @@ interface Props {
   onJob: (j: Job) => void;
   onError: (msg: string) => void;
   onScenario: () => void;
+  mode?: "lines" | "equipment"; // Schedule tab: filling lines; Equipment tab: all other units
 }
 
-export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, onScenario }: Props) {
+const EQUIPMENT_AREAS = ["THAW", "DISP", "VESSEL", "RECV", "LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"];
+
+export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, onScenario, mode = "lines" }: Props) {
+  const eq = mode === "equipment";
   const [res, setRes] = useState<OperationalResult | null>(null);
   const [doc, setDoc] = useState<OrdersDoc | null>(null);
   const [loading, setLoading] = useState(false);
@@ -102,7 +106,7 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
   return (
     <>
       <div className="toolbar">
-        <h2>Schedule</h2>
+        <h2>{eq ? "Equipment" : "Schedule"}</h2>
         <span className="note">
           {res ? `window ${fmtDay(res.month_start.slice(0, 10))} – ${fmtDay(res.month_end.slice(0, 10))} (${res.horizon_days} days) · ` : ""}
           {openOrders.length} open process orders from SAP
@@ -110,6 +114,7 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
         </span>
         {res && (stale ? <span className="badge">data changed – reschedule</span> : <span className="badge ok">solved {ago(res.solved_at)}</span>)}
         <div className="spacer" />
+        {!eq && (<>
         <label className="inline" title="Keep the line of the production version set in SAP instead of letting the scheduler pick">
           <input type="checkbox" checked={fixLines} onChange={(e) => setFixLines(e.target.checked)} />
           keep SAP lines
@@ -129,12 +134,13 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
             From scratch
           </button>
         )}
+        </>)}
         <button className="btn primary" onClick={() => solve(true)} disabled={running || !openOrders.length}>
           {running ? "Scheduling…" : res ? "Re-optimise" : "Schedule"}
         </button>
       </div>
       {lastFailed && <div className="banner error">Last scheduling run failed: {lastFailed.error}</div>}
-      {(
+      {!eq && (
         <RollBar
           scenario={scenario}
           res={res}
@@ -181,7 +187,7 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
             ))}
         </div>
       )}
-      {res && res.pins_missed.length > 0 && (
+      {!eq && res && res.pins_missed.length > 0 && (
         <div className="banner">
           Not every pin could be met: {res.pins_missed.map((p) => `${p.order_no} wanted ${fmtTime(p.wanted)}, got ${fmtTime(p.got)}`).join("; ")}
         </div>
@@ -193,6 +199,19 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
       )}
       {res && (
         <>
+          {eq ? (
+            <div className="kpis">
+              {([["THAW", "thaw units"], ["VESSEL", "compounding vessels"], ["RECV", "storage vessels"], ["LYO", "freeze dryers"],
+                ["VI-VIAL", "inspection vials"], ["VI-SYRINGE", "inspection syringes"]] as const)
+                .filter(([p]) => res.pool_utilization[p] != null)
+                .map(([p, label]) => (
+                  <div key={p} className="kpi">
+                    <b>{pct(res.pool_utilization[p] ?? 0)}</b>
+                    <span>{label} utilisation</span>
+                  </div>
+                ))}
+            </div>
+          ) : (
           <div className="kpis">
             <div className="kpi">
               <b>{res.batches.length}</b>
@@ -219,6 +238,7 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
               <span>rule check{res.unscheduled.length ? " / unscheduled" : ""}</span>
             </div>
           </div>
+          )}
           {res.unscheduled.length > 0 && (
             <div className="panel">
               <h3>Orders that cannot be scheduled</h3>
@@ -288,10 +308,18 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
               </span>
               <span>📌 pinned</span>
             </div>
+            {eq ? (
+              <p className="note">
+                Equipment occupancy of the current schedule: compounding vessels until filtration has ended, storage vessels
+                until the fill has ended (lighter bars), freeze dryers incl. turnaround. <b>Right-click</b> a bar for actions;
+                click it to see the order. Ctrl + scroll zooms.
+              </p>
+            ) : (
             <p className="note">
               <b>Drag</b> a filling bar to another time or line to pin it · <b>right-click</b> any bar for actions · then{" "}
               <b>Re-optimise</b>: the rest of the plan is rebuilt around your decisions. Ctrl + scroll zooms.
             </p>
+            )}
             <label className="inline" style={{ marginBottom: 8 }}>
               <input type="checkbox" checked={showHistory} onChange={(e) => setShowHistory(e.target.checked)} />
               show produced batches ({history.length} in the last 12 months; scroll left or zoom out)
@@ -304,9 +332,14 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
               onSelect={setSelected}
               onContextMenu={(b, x, y) => setMenu({ b, x, y })}
               onDrop={(b, line, start) => change(b.order_no, { pin_line: line, pin_fill_start: start, not_before: null })}
+              areas={eq ? EQUIPMENT_AREAS : ["LINE", "LOOK"]}
+              storageKey={eq ? "gantt.hidden.equipment" : "gantt.hidden.lines"}
             />
           </div>
           <div className="split">
+            {eq ? (
+              <OrderPanel batch={sel} order={sel ? orders[sel.order_no] : undefined} onChange={(c) => sel && change(sel.order_no, c)} />
+            ) : (
             <div className="panel">
               <h3>Process orders</h3>
               {rejected.length > 0 && (
@@ -394,8 +427,9 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
                 </table>
               </div>
             </div>
+            )}
             <div>
-              <OrderPanel batch={sel} order={sel ? orders[sel.order_no] : undefined} onChange={(c) => sel && change(sel.order_no, c)} />
+              {!eq && <OrderPanel batch={sel} order={sel ? orders[sel.order_no] : undefined} onChange={(c) => sel && change(sel.order_no, c)} />}
               <div className="panel">
                 <h3>Utilisation (scheduling window)</h3>
                 <table className="grid" style={{ width: "100%" }}>
@@ -408,7 +442,7 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
                     </tr>
                   </thead>
                   <tbody>
-                    {res.utilization.map((u) => {
+                    {res.utilization.filter((u) => (u.pool === "LINE") !== eq).map((u) => {
                       const c = heat(u.utilization, 0.9);
                       return (
                         <tr key={u.resource}>

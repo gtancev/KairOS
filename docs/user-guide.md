@@ -63,7 +63,7 @@ Buttons you are not allowed to use are hidden or greyed out.
 ### The screen
 
 - **Left: navigation**, in groups:
-  - *Operations*: Dashboard, Alerts, Schedule, Dispatch list, Line board
+  - *Operations*: Dashboard, Alerts, Schedule, Equipment, Dispatch list, Line board
   - *Monitoring*: Stock, KPIs, Production history
   - *Planning*: Capacity check
   - *Data*: Master data, SAP interface
@@ -179,13 +179,17 @@ once filtration has ended and it is cleaned; the storage vessel once the fill ha
 
 1. **SAP process order:** if the order (copied from the master recipe) names a specific vessel for the operation,
    only that vessel is used. The order panel marks it *per SAP order*.
-2. **Equipment matrix** (*Master data → Equipment matrix*): one row per material number and allowed vessel, for
-   compounding and storage vessels. The scheduler picks among the allowed vessels.
+2. **Equipment matrix** (*Master data → Equipment matrix*): a grid of material numbers and vessels; a tick means
+   the material may use that compounding or storage vessel. The scheduler picks among the ticked vessels.
 3. **Neither:** every vessel of the type may be used.
 
 If an SAP order names a vessel the matrix does not allow, the order is followed and the rule check reports the
-conflict, so the matrix or the recipe can be corrected. The matrix can be edited on the Master data page or
-imported from Excel on the SAP interface page (vessel IDs or SAP work centres). Filling lines remain governed by
+conflict, so the matrix or the recipe can be corrected. Tick and untick in the grid and save (data stewards;
+recorded in the audit trail), or import the matrix from Excel on the SAP interface page (one row per material and
+vessel, vessel IDs or SAP work centres). Click a column heading to tick or clear a vessel for all materials shown.
+
+![Equipment matrix: materials and the compounding and storage vessels they may use](images/guide-matrix.png)
+ Filling lines remain governed by
 the production versions, so the scheduler can still move an order between the lines it is released for.
 
 ### Pins and holds
@@ -277,13 +281,13 @@ The main planning page.
 
 ![Schedule: Gantt chart with frozen fills (🔒), an incident on L2 and the planning time (blue line)](images/guide-schedule.png)
 
-- **Gantt chart:** one row per line and equipment unit. Bars are labelled with the process order number and
+- **Gantt chart:** one row per filling line (the other equipment is on the [Equipment](#equipment) tab). Bars are
+  labelled with the process order number and
   coloured by product. A red edge marks an order packed after its due date. Grey hatched bars are cleaning and
   changeovers; dashed rows at the bottom show firmed planned orders after the window.
   - **Zoom** with the *View* buttons or Ctrl + scroll.
-  - **Show** chooses which rows you see: whole areas (thawing, vessels, filling lines, freeze dryers, inspection,
-    assembly, packaging, look-ahead) or single units, with the presets *All*, *Filling*, *Upstream* and
-    *Downstream*. Your browser remembers the choice; hidden rows are only hidden for you, the schedule is unchanged.
+  - **Show** chooses which lines and look-ahead rows you see. Your browser remembers the choice; hidden rows are
+    only hidden for you, the schedule is unchanged.
   - **show produced batches** (above the chart) adds the completed orders of the last year (grey, read-only); scroll left to see
     them.
 - **Drag** a filling bar to another time or a compatible line: the order is pinned there.
@@ -310,7 +314,21 @@ The main planning page.
   ![Process orders and the order panel with linked materials](images/guide-order-panel.png)
 
 - **Tables** below the chart: process orders (fill start, packed, due, QA release estimate), orders that cannot
-  be scheduled (with the reason), rule violations, notes, utilisation.
+  be scheduled (with the reason), rule violations, notes, line utilisation.
+
+### Equipment
+
+The same schedule for all other equipment, so the Schedule tab stays focused on the filling lines: thawing,
+dispensing, compounding vessels, storage vessels, freeze dryers, visual inspection, assembly and packaging.
+
+![Equipment: thaw units, vessels, freeze dryers, inspection and packaging](images/guide-equipment.png)
+
+- **Utilisation** per equipment type at the top, and per unit below the chart.
+- **Lighter bars** show waiting: the bulk in the compounding vessel until filtration, the filtered bulk in the
+  storage vessel until the fill has ended, the freeze dryer's turnaround.
+- **Click** a bar to see the order (steps, materials); **right-click** for the same actions as on the Schedule tab.
+- **Show** picks areas or single units, with the presets *All*, *Filling* (vessels and freeze dryers), *Upstream*
+  and *Downstream*; remembered separately from the Schedule tab.
 
 ### Dispatch list
 

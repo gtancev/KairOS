@@ -16,7 +16,7 @@ const TABS: [string, string, string][] = [
   ["products", "Products", "Per product (brand): thaw hours, compounding hours, base freeze-drying cycle hours for a 5 mL fill, substance."],
   ["lines", "Filling lines", "Line type (VIAL or SYRINGE), set-up, cleaning after each batch, extended cleaning per campaign, fill rate in units/hour per format. Preference cost > 0 makes the plan avoid a line."],
   ["units", "Equipment", "Equipment units and their pool: THAW, DISP, VESSEL (compounding vessels), RECV (storage vessels after filtration), LYO, VI-VIAL, VI-SYRINGE, ASSEMBLY, PACK-VIAL, PACK-SYRINGE. Add a unit to add capacity."],
-  ["equipment_matrix", "Equipment matrix", "Which compounding and storage vessels each material number may use, from the manufacturing instructions: one row per material and allowed unit. Materials without rows may use every unit of the pool; a unit named in the SAP process order takes precedence. Import from Excel on the SAP interface page."],
+  ["equipment_matrix", "Equipment matrix", "Which compounding and storage vessels each material number may use, from the manufacturing instructions. A vessel named in the SAP process order takes precedence. The matrix can also be imported from Excel on the SAP interface page (one row per material and vessel)."],
   ["downtime", "Downtime", "Maintenance, requalification and shutdowns; kind = SHUTDOWN, MAINTENANCE, REQUALIFICATION or MEDIA_FILL. Resource is a line, a unit, or SITE (blocks everything). Times as YYYY-MM-DDTHH:MM:SS. A media fill (APS) is added automatically after every MAINTENANCE of a filling line (Rules: duration, on/off, max. interval); add MEDIA_FILL rows for extra ones."],
   ["params", "Rules", "Hold times, campaign size, material release policy, planning limits and cost weights."],
 ];
@@ -66,10 +66,140 @@ export function DataView({ scenario, onSaved, onError, onGoInterfaces }: Props) 
         <DemandEditor key={`${scenario.id}-${readOnly}`} scenario={scenario} onSaved={onSaved} onError={onError} readOnly={readOnly} />
       ) : tab === "params" ? (
         <ParamsEditor key={scenario.id} scenario={scenario} onSaved={onSaved} onError={onError} />
+      ) : tab === "equipment_matrix" ? (
+        <MatrixEditor key={`${scenario.id}-${readOnly}`} scenario={scenario} onSaved={onSaved} onError={onError} readOnly={readOnly} />
       ) : (
         <TableEditor key={`${scenario.id}-${tab}-${readOnly}`} scenario={scenario} table={tab} onSaved={onSaved} onError={onError} readOnly={readOnly} />
       )}
     </>
+  );
+}
+
+const MATRIX_POOLS: [string, string][] = [["VESSEL", "Compounding vessels"], ["RECV", "Storage vessels"]];
+
+/** Equipment matrix as a grid: materials x vessels, a tick = the material may use the vessel. */
+function MatrixEditor({ scenario, onSaved, onError, readOnly }: { scenario: Scenario; readOnly?: boolean } & Omit<Props, "scenario">) {
+  const [mats, setMats] = useState<{ material: string; description: string; format: string }[]>([]);
+  const [units, setUnits] = useState<{ unit: string; pool: string }[]>([]);
+  const [orig, setOrig] = useState<Set<string> | null>(null);
+  const [cells, setCells] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const key = (m: string, u: string) => `${m}|${u}`;
+  const load = () =>
+    Promise.all([api.table(scenario.id, "materials"), api.table(scenario.id, "units"), api.table(scenario.id, "equipment_matrix")])
+      .then(([m, u, x]) => {
+        setMats(m.rows.map((r) => ({ material: String(r.material), description: String(r.description ?? ""), format: String(r.format ?? "") })));
+        setUnits(u.rows.filter((r) => MATRIX_POOLS.some(([p]) => p === r.pool)).map((r) => ({ unit: String(r.unit_id), pool: String(r.pool) })));
+        const set = new Set(x.rows.map((r) => key(String(r.material), String(r.unit))));
+        setOrig(set);
+        setCells(new Set(set));
+      })
+      .catch((e) => onError(String(e)));
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scenario.id]);
+  if (!orig) return <div className="empty">Loading…</div>;
+  const dirty = cells.size !== orig.size || [...cells].some((c) => !orig.has(c));
+  const toggle = (m: string, u: string) => {
+    if (readOnly) return;
+    const n = new Set(cells);
+    if (n.has(key(m, u))) n.delete(key(m, u));
+    else n.add(key(m, u));
+    setCells(n);
+    setMsg(null);
+  };
+  const shown = mats.filter((m) => !filter || `${m.material} ${m.description}`.toLowerCase().includes(filter.toLowerCase()));
+  const toggleColumn = (u: string) => {
+    if (readOnly) return;
+    const all = shown.every((m) => cells.has(key(m.material, u)));
+    const n = new Set(cells);
+    shown.forEach((m) => (all ? n.delete(key(m.material, u)) : n.add(key(m.material, u))));
+    setCells(n);
+  };
+  const save = async () => {
+    setSaving(true);
+    try {
+      const rows = [...cells].sort().map((c) => {
+        const [material, unit] = c.split("|");
+        return { material, unit };
+      });
+      await api.saveTable(scenario.id, "equipment_matrix", { columns: ["material", "unit"], rows });
+      setOrig(new Set(cells));
+      setMsg("Saved. Re-optimise the schedule to use the new matrix.");
+      onSaved();
+    } catch (e) {
+      onError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const pools = MATRIX_POOLS.filter(([p]) => units.some((u) => u.pool === p));
+  return (
+    <div className="panel">
+      {pools.length === 0 ? (
+        <p className="note">No compounding or storage vessels in the equipment list (Equipment table, pools VESSEL and RECV).</p>
+      ) : (
+        <>
+          <div className="toolbar" style={{ marginBottom: 10 }}>
+            <input placeholder="Filter material or description" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ width: 280 }} />
+            <span className="note">
+              Tick the vessels each material may use. A material without any tick for a vessel type may use every vessel of
+              that type. Click a column heading to tick or clear it for the materials shown.
+            </span>
+          </div>
+          <div className="table-wrap" style={{ maxHeight: 560 }}>
+            <table className="grid matrix">
+              <thead>
+                <tr>
+                  <th rowSpan={2}>Material</th>
+                  <th rowSpan={2}>Description</th>
+                  {pools.map(([p, label]) => (
+                    <th key={p} colSpan={units.filter((u) => u.pool === p).length} className="center">
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+                <tr>
+                  {pools.flatMap(([p]) =>
+                    units.filter((u) => u.pool === p).map((u) => (
+                      <th key={u.unit} className="center clickrow" onClick={() => toggleColumn(u.unit)} title="Tick or clear for all materials shown">
+                        {u.unit}
+                      </th>
+                    )),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((m) => (
+                  <tr key={m.material}>
+                    <td>{m.material}</td>
+                    <td>
+                      {m.description} <span className="note">{m.format}</span>
+                    </td>
+                    {pools.flatMap(([p]) => {
+                      const ofPool = units.filter((u) => u.pool === p);
+                      const none = !ofPool.some((u) => cells.has(key(m.material, u.unit)));
+                      return ofPool.map((u) => (
+                        <td key={u.unit} className="center" title={none ? "no tick: every vessel of this type is allowed" : ""}>
+                          <input type="checkbox" checked={cells.has(key(m.material, u.unit))} disabled={readOnly}
+                            onChange={() => toggle(m.material, u.unit)} style={{ opacity: none ? 0.5 : 1 }} />
+                        </td>
+                      ));
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {!readOnly && (
+            <SaveBar dirty={dirty} saving={saving} onSave={save} onRevert={() => (setCells(new Set(orig)), setMsg(null))} msg={msg} />
+          )}
+        </>
+      )}
+    </div>
   );
 }
 

@@ -53,7 +53,9 @@ synthetic dataset and schedules its process orders automatically (about a minute
   by …", "fill must end by …", "load freeze dryer by …"), cleanings and changeovers on the lines, the status
   (done / running from SAP confirmations, planned, not started) and a sign-off box. **Print** gives a clean A4 list.
   Past days show what actually ran, with the times SAP confirmed (completed orders included).
-- **Schedule:** the open process orders in the window. Bars are labelled with the **process order number** and
+- **Schedule:** the open process orders in the window, on the **filling lines** (all other equipment is on the
+  **Equipment** tab: thawing, dispensing, compounding and storage vessels, freeze dryers, inspection, assembly,
+  packaging, with utilisation per type and unit). Bars are labelled with the **process order number** and
   coloured by **product**; a red edge marks an order packed after its due date; dashed rows at the bottom show the
   firmed planned orders after the window per week. Zoom to a week (View buttons or Ctrl + scroll).
   Confirmed operations are drawn with their actual times (hatched); **show produced batches** adds the completed orders of
@@ -291,8 +293,9 @@ Constraints in the operational model:
   fill has ended and it is cleaned. Data without storage vessels keeps the bulk in the compounding vessel until the
   fill ends (as before filtration was modelled).
 - **Allowed vessels (equipment matrix):** which compounding and storage vessels a material number may use comes
-  from the manufacturing instructions, as an **equipment matrix** (Master data → Equipment matrix: material ×
-  allowed unit; editable, importable from Excel, SAP work centres are translated to units). A unit named in the SAP
+  from the manufacturing instructions, as an **equipment matrix** (Master data → Equipment matrix: a grid of
+  materials × vessels with a tick per allowed vessel, edited and saved in the tool; also importable from Excel, SAP work
+  centres are translated to units). A unit named in the SAP
   process order takes precedence (it is the executable instruction); a conflict with the matrix is reported by the
   rule check. Materials without matrix rows may use the whole pool.
 - **Filling lines:** a line fills either vials (liquid and lyo) or syringes. Batches are sequenced in positions.

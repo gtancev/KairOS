@@ -18,7 +18,7 @@ import { DispatchView } from "./views/DispatchView";
 import { HistoryView } from "./views/HistoryView";
 import { InterfacesView } from "./views/InterfacesView";
 
-type Tab = "dashboard" | "history" | "alerts" | "dispatch" | "board" | "stock" | "kpis" | "plan" | "schedule" | "data" | "io" | "admin";
+type Tab = "dashboard" | "history" | "alerts" | "dispatch" | "board" | "stock" | "kpis" | "plan" | "schedule" | "equipment" | "data" | "io" | "admin";
 
 const read = (k: string) => {
   try {
@@ -153,6 +153,7 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
 
   const NAV: [string, [Tab, string, string][]][] = [
     ["Operations", [["dashboard", "Dashboard", "dashboard"], ["alerts", "Alerts", "alerts"], ["schedule", "Schedule", "schedule"],
+      ["equipment", "Equipment", "equipment"],
       ["dispatch", "Dispatch list", "dispatch"], ["board", "Line board", "board"]]],
     ["Monitoring", [["stock", "Stock", "stock"], ["kpis", "KPIs", "kpis"], ["history", "Production history", "history"]]],
     ["Planning", [["plan", "Capacity check", "plan"]]],
@@ -253,8 +254,21 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
             onError={setError}
             onScenario={() => loadScenarios()}
           />
+        ) : tab === "equipment" ? (
+          <ScheduleView
+            key="equipment"
+            mode="equipment"
+            scenario={scenario}
+            jobs={scenarioJobs}
+            refresh={refresh}
+            focus={focus}
+            onJob={onJob}
+            onError={setError}
+            onScenario={() => loadScenarios()}
+          />
         ) : tab === "schedule" ? (
           <ScheduleView
+            key="lines"
             scenario={scenario}
             jobs={scenarioJobs}
             refresh={refresh}

@@ -25,6 +25,8 @@ interface Props {
   onSelect: (orderNo: string | null) => void;
   onContextMenu: (b: Batch, x: number, y: number) => void;
   onDrop: (b: Batch, lineId: string, startIso: string) => void;
+  areas?: string[]; // equipment areas (pools, "LINE", "LOOK") this chart shows; default all
+  storageKey?: string; // remembers the rows a person hid, per chart
 }
 
 // areas for the row picker: which equipment a person wants to see
@@ -40,17 +42,16 @@ const PRESETS: [string, string[]][] = [
   ["Upstream", ["THAW", "DISP", "VESSEL", "RECV"]],
   ["Downstream", ["LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"]],
 ];
-const HIDDEN_KEY = "gantt.hidden";
-const readHidden = (): Set<string> => {
+const readHidden = (key: string): Set<string> => {
   try {
-    return new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]") as string[]);
+    return new Set(JSON.parse(localStorage.getItem(key) ?? "[]") as string[]);
   } catch {
     return new Set();
   }
 };
-const saveHidden = (h: Set<string>) => {
+const saveHidden = (key: string, h: Set<string>) => {
   try {
-    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...h]));
+    localStorage.setItem(key, JSON.stringify([...h]));
   } catch {
     /* storage unavailable: the choice lasts for this page only */
   }
@@ -58,7 +59,8 @@ const saveHidden = (h: Set<string>) => {
 
 const isConstrained = (o?: ProcessOrder) => !!o && !!(o.pin_line || o.pin_fill_start || o.not_before);
 
-export function Gantt({ res, history = [], orders, selected, onSelect, onContextMenu, onDrop }: Props) {
+export function Gantt({ res, history = [], orders, selected, onSelect, onContextMenu, onDrop, areas, storageKey = "gantt.hidden" }: Props) {
+  const inChart = (area: string) => !areas || areas.includes(area);
   const ref = useRef<HTMLDivElement>(null);
   const tl = useRef<Timeline | null>(null);
   const itemsRef = useRef<DataSet<Record<string, unknown>> | null>(null);
@@ -66,16 +68,18 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
   const [view, setView] = useState<"month" | "2w" | "1w">("month");
-  const [hidden, setHidden] = useState<Set<string>>(readHidden);
+  const [hidden, setHidden] = useState<Set<string>>(() => readHidden(storageKey));
   const [picker, setPicker] = useState(false);
   const groupsRef = useRef<DataSet<Record<string, unknown>> | null>(null);
   const rows = [
     ...res.resources.map((r) => ({ id: r.id, label: r.label, area: r.pool })),
     ...((res.lookahead ?? []).length ? ["VIAL", "LYO", "PFS"].map((f) => ({ id: `look-${f}`, label: `Look-ahead ${f}`, area: "LOOK" })) : []),
-  ];
+  ].filter((r) => inChart(r.area));
+  const presets = PRESETS.map(([n, a]) => [n, a.filter(inChart)] as [string, string[]])
+    .filter(([, a], i, all) => a.length > 0 && all.findIndex(([, b]) => b.join() === a.join()) === i);
   const changeHidden = (h: Set<string>) => {
     setHidden(h);
-    saveHidden(h);
+    saveHidden(storageKey, h);
   };
   const showAreas = (areas: string[]) => changeHidden(new Set(rows.filter((r) => !areas.includes(r.area)).map((r) => r.id)));
   const cb = useRef({ onSelect, onContextMenu, onDrop });
@@ -90,6 +94,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
     const pxPerMs = t.body.domProps.center.width / (w.end.getTime() - w.start.getTime());
     const updates: Record<string, unknown>[] = [];
     labelsRef.current.forEach((it, id) => {
+      if (!ds.get(id)) return; // bar not on this chart (row area filtered out)
       const o = ordersRef.current[it.order];
       const pin = it.fill && it.frozen ? "🔒" : it.fill && o?.pin_fill_start ? "📌" : "";
       const px = it.ms * pxPerMs - 6;
@@ -226,7 +231,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
       }
     }
     let lastPool = "";
-    const groups = res.resources.map((r, i) => {
+    const groups = res.resources.filter((r) => inChart(r.pool)).map((r, i) => {
       const first = r.pool !== lastPool;
       lastPool = r.pool;
       return { id: r.id, content: esc(r.label), order: i, className: first ? "pool-first" : "", title: r.title ?? r.label };
@@ -256,7 +261,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         ),
       });
     });
-    if ((res.lookahead ?? []).length) {
+    if ((res.lookahead ?? []).length && inChart("LOOK")) {
       ["VIAL", "LYO", "PFS"].forEach((f, i) =>
         groups.push({ id: `look-${f}`, content: esc(`Look-ahead ${FMT_LABEL[f]}`), order: 1000 + i,
           className: i === 0 ? "pool-first lookahead-group" : "lookahead-group", title: "Firmed planned orders (from the supply plan)" }),
@@ -268,7 +273,8 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
     }
     const end = new Date(Math.max(new Date(res.makespan).getTime(), new Date(res.month_end).getTime()) + 12 * 3600e3);
     const lookEnd = Math.max(end.getTime(), ...Object.values(weeks).map((w) => w.start.getTime() + 7 * 86400e3));
-    const ds = new DataSet(items);
+    const shown = new Set(groups.map((g) => String(g.id)));
+    const ds = new DataSet(items.filter((it) => !it.group || shown.has(String(it.group))));
     itemsRef.current = ds;
     const hour = 3600e3;
     const gds = new DataSet(groups.map((g) => ({ ...g, visible: !hidden.has(String(g.id)) })) as Record<string, unknown>[]);
@@ -363,7 +369,8 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
     const t = tl.current;
     if (!t) return;
     const b = res.batches.find((x) => x.order_no === selected);
-    t.setSelection(b ? b.steps.map((_, i) => `${b.order_no}|${i}`) : []);
+    const ds = itemsRef.current;
+    t.setSelection(b ? b.steps.map((_, i) => `${b.order_no}|${i}`).filter((id) => !ds || ds.get(id)) : []);
   }, [selected, res]);
 
   return (
@@ -389,7 +396,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
           {picker && (
             <div className="rowpick-menu" onMouseLeave={() => setPicker(false)}>
               <div className="rowpick-presets">
-                {PRESETS.map(([name, areas]) => (
+                {presets.length > 1 && presets.map(([name, areas]) => (
                   <button key={name} className="btn small" onClick={() => showAreas(areas)}>
                     {name}
                   </button>

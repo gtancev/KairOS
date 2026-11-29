@@ -522,3 +522,7 @@ th.sign, td.sign { width: 54px; text-align: center !important; }
 .rowpick-area { padding: 6px 0; border-top: 1px solid var(--line); }
 .rowpick-units { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 0 24px; font-size: 12.5px; }
 @media print { .rowpick { display: none; } }
+
+/* equipment matrix */
+.grid.matrix th.center, .grid.matrix td.center { text-align: center; padding-left: 6px; padding-right: 6px; }
+.grid.matrix tbody tr:hover td { background: var(--panel-2); }

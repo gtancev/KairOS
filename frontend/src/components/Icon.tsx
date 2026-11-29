@@ -5,6 +5,7 @@ const PATHS: Record<string, string> = {
   dispatch: "M8 4h8v3H8z M6 5.5H4.5V21h15V5.5H18 M8 11h8 M8 15h8 M8 19h5",
   schedule: "M4 6h9 M7 12h11 M10 18h10 M4 3v18",
   board: "M3 5h18v14H3z M3 10h18 M9 10v9",
+  equipment: "M7 4h5v3H7z M6 7h7v13H6z M15 9h4v11h-4z M6 13h7 M4 20h17",
   stock: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8",
   kpis: "M5 19v-7 M11 19V6 M17 19v-10 M3 19.5h18",
   plan: "M4 18a8 8 0 1 1 16 0 M12 18l4-6",

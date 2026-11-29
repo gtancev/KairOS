@@ -74,10 +74,10 @@ DS_G_PER_ML = {"VIAL": 0.03, "LYO": 0.02, "PFS": 0.03}  # drug substance concent
 LINES = [
     # id, name, type, setup_h, clean_h, ext_clean_h, preference_cost, rates
     # effective fill rates in units/hour (lyo: slower, partial stoppering and dryer loading)
-    ("L1", "VFL-1 legacy vial line", "VIAL", 2, 8, 24, 1.0, {"VIAL": 3000, "LYO": 2400}, "FILV01"),
-    ("L2", "VFL-2 high-speed vial line", "VIAL", 2, 6, 24, 0.0, {"VIAL": 6000, "LYO": 4800}, "FILV02"),
-    ("L3", "SFL-1 legacy syringe line", "SYRINGE", 2, 8, 24, 1.0, {"PFS": 3600}, "FILS01"),
-    ("L4", "SFL-2 high-speed syringe line", "SYRINGE", 2, 6, 24, 0.0, {"PFS": 7500}, "FILS02"),
+    ("L1", "Vial line 1 (legacy)", "VIAL", 2, 8, 24, 1.0, {"VIAL": 3000, "LYO": 2400}, "FILV01"),
+    ("L2", "Vial line 2 (high-speed)", "VIAL", 2, 6, 24, 0.0, {"VIAL": 6000, "LYO": 4800}, "FILV02"),
+    ("L3", "Syringe line 1 (legacy)", "SYRINGE", 2, 8, 24, 1.0, {"PFS": 3600}, "FILS01"),
+    ("L4", "Syringe line 2 (high-speed)", "SYRINGE", 2, 6, 24, 0.0, {"PFS": 7500}, "FILS02"),
 ]
 UNITS = [  # unit, pool, SAP work centre / resource
     ("TH1", "THAW", "THAW01"), ("TH2", "THAW", "THAW02"), ("TH3", "THAW", "THAW03"),

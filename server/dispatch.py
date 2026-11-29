@@ -44,6 +44,7 @@ def build_dispatch(ds: Dataset, op: dict | None, meta: dict, day: str | None = N
         return {"date": d.isoformat(), "now": _iso(now), "scheduled": False, "shifts": [
             {"name": s["name"], "start": _iso(s["start"]), "end": _iso(s["end"]), "areas": []} for s in shifts]}
     P = ds.params
+    line_area = lambda lid: f"Filling · {ds.lines[lid].name}" if lid in ds.lines and ds.lines[lid].name else f"Filling {lid}"
     margin = lambda lim: int(int(lim) * float(P.get("hold_margin_pct", 0)) / 100)  # same rounding as the solver
     from .rolling import feedback_active
     live = feedback_active(ds)
@@ -63,7 +64,7 @@ def build_dispatch(ds: Dataset, op: dict | None, meta: dict, day: str | None = N
         for s in b["steps"]:
             if s["step"] in ("vessel hold", "storage hold", "dryer turnaround"):
                 continue
-            area = f"Filling {s['resource']}" if s["step"] == "filling" else AREA.get(s["step"], s["step"])
+            area = line_area(s["resource"]) if s["step"] == "filling" else AREA.get(s["step"], s["step"])
             dl = deadline.get(s["step"])
             act = (b.get("actual") or {}).get(s["step"])
             tasks.append({
@@ -90,7 +91,7 @@ def build_dispatch(ds: Dataset, op: dict | None, meta: dict, day: str | None = N
             for st in o["steps"]:
                 if not st["end"]:
                     continue
-                area = f"Filling {st['resource']}" if st["step"] == "filling" else AREA.get(st["step"], st["step"])
+                area = line_area(st["resource"]) if st["step"] == "filling" else AREA.get(st["step"], st["step"])
                 tasks.append({"kind": "step", "area": area, "start": _t(st["start"]), "end": _t(st["end"]),
                               "order_no": o["order_no"], "material": o["material"], "description": o["description"],
                               "product_id": o["product_id"], "step": st["step"], "resource": st["resource"],
@@ -99,7 +100,7 @@ def build_dispatch(ds: Dataset, op: dict | None, meta: dict, day: str | None = N
     for e in op.get("line_events", []):
         if e["kind"] == "fill" or e["line_id"] not in ds.lines:
             continue
-        tasks.append({"kind": "event", "area": f"Filling {e['line_id']}", "start": _t(e["start"]), "end": _t(e["end"]),
+        tasks.append({"kind": "event", "area": line_area(e["line_id"]), "start": _t(e["start"]), "end": _t(e["end"]),
                       "order_no": e.get("batch_id"), "step": EVENT.get(e["kind"], e["kind"]) + (f" ({e['detail']})" if e.get("detail") else ""),
                       "resource": e["line_id"], "materials": [], "deadline": None, "flags": [],
                       "status": "planned" if _t(e["start"]) >= now else "done" if _t(e["end"]) <= now else "running"})

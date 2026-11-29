@@ -4,6 +4,7 @@
   "order_number_start": 1000001,
   "dispensing_h": 3,
   "vessel_clean_h": 4,
+  "thaw_clean_h": 0,
   "filtration_h": 3,
   "lyo_turnaround_h": 8,
   "max_thaw_to_dispense_h": 24,
@@ -31,6 +32,7 @@
     "LYO": 0.9,
     "VI-VIAL": 0.85,
     "VI-SYRINGE": 0.85,
+    "VI-LYO": 0.85,
     "ASSEMBLY": 0.85,
     "PACK-VIAL": 0.85,
     "PACK-SYRINGE": 0.85

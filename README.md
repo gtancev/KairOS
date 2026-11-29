@@ -690,7 +690,7 @@ Where the model sits in the system: [architecture](docs/architecture.svg) · liv
   **35 ERP material numbers**
 - About **21 batches per month, ~500 in 24 months**, with seasonality (autumn peak), 3 %/yr growth and noise;
   finished-goods stock starts at 1.3–1.9 months of demand
-- **4 filling lines:** VFL-1 legacy vial, VFL-2 high-speed vial, SFL-1 legacy syringe, SFL-2 high-speed syringe
+- **4 filling lines:** Vial line 1 (legacy), Vial line 2 (high-speed), Syringe line 1 (legacy), Syringe line 2 (high-speed)
 - 3 thaw units (36–60 h thaw), 1 dispensing booth, 3 compounding vessels, 4 storage vessels (each material may use
   two of each, from the equipment matrix), 2 freeze dryers,
   1 vial and 1 syringe inspection machine, 1 syringe assembly line, 1 vial and 1 syringe packaging line

@@ -82,7 +82,7 @@ export function ContextMenu({ batch, order, res, x, y, busy, onClose, onChange, 
       )}
       {lines.map(([id, l]) => (
         <button key={id} className="mi" onClick={() => act({ pin_line: id })}>
-          Move to {id} {l.name}
+          Move to {l.name || id}
         </button>
       ))}
       {order?.pin_line && !pinned && (

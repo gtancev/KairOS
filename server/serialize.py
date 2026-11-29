@@ -167,7 +167,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
     resources = []
     for pool in ("THAW", "DISP", "VESSEL", "RECV"):
         resources += [{"id": u, "label": f"{u} {POOL_LABEL[pool]}", "pool": pool} for u in ds.units_in(pool)]
-    resources += [{"id": l.line_id, "label": f"{l.line_id} {l.name.split(' ')[0]}", "pool": "LINE",
+    resources += [{"id": l.line_id, "label": l.name or l.line_id, "pool": "LINE",
                    "title": l.name, "line_type": l.line_type} for l in ds.lines.values()]
     for pool in ("LYO", "VI-VIAL", "VI-SYRINGE", "VI-LYO", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"):
         resources += [{"id": u, "label": f"{u} {POOL_LABEL[pool]}", "pool": pool} for u in ds.units_in(pool)]

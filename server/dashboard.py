@@ -113,7 +113,7 @@ def build_dashboard(ds: Dataset, op: dict | None, published: dict | None, orders
                  for r in resources)
         return {"busy_h": round(b), "avail_h": round(av), "load": round(b / av, 3) if av > 0 else None}
 
-    rows = [{"id": l.line_id, "label": f"{l.line_id} {l.name}", "kind": "line",
+    rows = [{"id": l.line_id, "label": l.name or l.line_id, "kind": "line",
              "weeks": [load([l.line_id], lo, hi) for lo, hi in weeks]} for l in ds.lines.values()]
     for pool, label in GROUPS:
         us = ds.units_in(pool)

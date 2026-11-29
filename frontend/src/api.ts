@@ -279,7 +279,7 @@ export interface StockReport {
 }
 
 export interface Board {
-  now: string; scheduled: boolean; products?: Record<string, string>;
+  now: string; scheduled: boolean; live?: boolean; follow_real_time?: boolean; products?: Record<string, string>;
   lines: {
     line_id: string; name: string; line_type: string; state: string; detail: string; until: string | null; batch: string | null;
     product_id: string | null; next: { order_no: string; description: string; start: string } | null;

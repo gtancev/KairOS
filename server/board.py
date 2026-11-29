@@ -130,5 +130,8 @@ def build_board(ds: Dataset, op: dict | None, meta: dict) -> dict:
                         "packed": b["packed"]})
     holds.sort(key=lambda h: (not h["active"], h["remaining_h"] if h["active"] else 0.0, h["start"]))
     wip.sort(key=lambda w: w["packed"])
-    return {"now": _iso(now), "scheduled": True, "products": op.get("products", {}), "lines": lines,
+    from .rolling import feedback_active
+    live = feedback_active(ds)
+    return {"now": _iso(now), "scheduled": True, "live": live, "follow_real_time": bool(meta.get("follow_real_time")),
+            "products": op.get("products", {}), "lines": lines,
             "equipment": equipment, "holds": holds, "wip": wip}

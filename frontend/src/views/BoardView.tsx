@@ -45,7 +45,9 @@ export function BoardView({ scenario, refresh, onOpenOrder, onError }: Props) {
       <div className="toolbar">
         <h2>Line board</h2>
         <span className="note">
-          at {fmtTime(b.now)} (planning time) · from the schedule until SAP confirmations are read · refreshes every minute
+          at {fmtTime(b.now)} ({b.follow_real_time ? "real time" : "planning time"}) ·{" "}
+          {b.live ? "schedule updated with the SAP confirmations" : "from the schedule: no SAP confirmations for open orders yet"}
+          {" "}· refreshes every minute
         </span>
       </div>
       <div className="board-lines">

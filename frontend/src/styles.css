@@ -507,3 +507,6 @@ th.sign, td.sign { width: 54px; text-align: center !important; }
   table.grid th { position: static; }
   .dispatch-area { page-break-inside: avoid; }
 }
+.gantt .vis-item.history { opacity: .45; filter: saturate(.6); }
+.gantt .vis-item.actual { box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .35); }
+.hbar { display: inline-block; height: 9px; border-radius: 0 4px 4px 0; background: var(--accent); vertical-align: middle; }

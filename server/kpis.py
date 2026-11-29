@@ -24,6 +24,8 @@ DEFINITIONS = [
      "Average delay of confirmed operation starts against the published plan (early starts count as 0)."),
     ("not_started", "Overdue, not started", "", "Execution", "lower",
      "Operations whose published start has passed without a confirmation from SAP."),
+    ("actual_on_time", "Actual on-time delivery", "%", "Execution", "higher",
+     "Batches produced in the last 30 days that were packed by their due date (SAP confirmations)."),
     ("actual_throughput_days", "Actual throughput time", "days", "Execution", "lower",
      "Actual thaw start to packed, confirmed orders."),
     ("frozen_breaks", "Frozen-zone changes", "", "Stability", "lower",
@@ -100,7 +102,10 @@ def execution(ds: Dataset, baseline: dict | None, now: datetime) -> dict:
                 overdue.append({"order_no": order, "step": step, "planned": start, "overdue_h": round(_h(_t(start), now), 1)})
     tp = [_h(o["thaw"].start, o["packaging"].end) / 24 for o in by_order.values()
           if "thaw" in o and "packaging" in o and o["packaging"].end]
-    return {"available": bool(confs), "tolerance_h": tol, "deviations": devs, "overdue": overdue,
+    from .rolling import feedback_active
+
+    live = feedback_active(ds) or bool(devs)
+    return {"available": live, "tolerance_h": tol, "deviations": devs, "overdue": overdue if live else [],
             "adherence": (sum(1 for d in devs if abs(d["delay_h"]) <= tol) / len(devs)) if devs else None,
             "start_delay_h": mean(max(0.0, d["delay_h"]) for d in devs) if devs else None,
             "actual_throughput_days": mean(tp) if tp else None}
@@ -139,6 +144,7 @@ def compute(ds: Dataset, op: dict | None, published: dict | None, orders_doc: di
         "start_delay_h": round(ex["start_delay_h"], 1) if ex["start_delay_h"] is not None else None,
         "not_started": len(ex["overdue"]) if ex["available"] else None,
         "actual_throughput_days": round(ex["actual_throughput_days"], 2) if ex["actual_throughput_days"] else None,
+        "actual_on_time": _actual_on_time(ds, meta),
         "on_time_share": (n - len(late)) / n if n else None,
         "late_orders": len(late),
         "late_days": round(sum(b["tardiness_h"] for b in late) / 24, 1),
@@ -186,3 +192,9 @@ def report(ds: Dataset, op, published, orders_doc, incidents, meta, history: lis
                         for i, l, u, g, bt, d in DEFINITIONS],
         "not_yet": [{"label": l, "definition": d, "needs": n} for l, d, n in NOT_YET],
     }
+
+
+def _actual_on_time(ds: Dataset, meta: dict):
+    from .history import build_history
+
+    return build_history(ds, meta, days=30)["summary"]["on_time_share"]

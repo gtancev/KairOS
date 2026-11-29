@@ -104,9 +104,11 @@ STEP_KEY = {"thaw": ("thaw_s", "thaw_unit"), "dispensing": ("disp_s", "disp_unit
 
 
 def feedback_active(ds: Dataset) -> bool:
-    """Confirmations come from SAP (the table has data): the shop floor's actual times replace
-    the assumption that everything before now ran as planned."""
-    return bool(ds.confirmations)
+    """SAP reports confirmations for orders still in process: the shop floor's actual times replace
+    the assumption that everything before now ran as planned. Confirmations of completed orders
+    alone (history) do not switch this on."""
+    open_orders = {po.order_no for po in ds.process_orders if po.open}
+    return any(c.order_no in open_orders for c in ds.confirmations)
 
 
 def apply_actuals(ds: Dataset, hint: dict | None, orders: list, origin: datetime, now: datetime) -> tuple:
@@ -309,7 +311,7 @@ def simulate_sap(store, sid: str, days: float) -> dict:
     for b in sorted(op["batches"], key=lambda x: min(s["start"] for s in x["steps"])):
         if status.get(b["order_no"], {}).get("status") in ("CNF", "TECO", "DLT"):
             continue
-        prev_end = None
+        prev_end, comp_wc, fill_end = None, None, None
         for st in b["steps"]:
             opno = op_of.get(st["step"])
             if not opno:
@@ -317,6 +319,10 @@ def simulate_sap(store, sid: str, days: float) -> dict:
             r = have.get((b["order_no"], opno))
             if r and r.get("actual_end"):
                 prev_end = datetime.fromisoformat(r["actual_end"])
+                if st["step"] == "compounding":
+                    comp_wc = r["work_center"]
+                if st["step"] == "filling":
+                    fill_end = prev_end
                 continue
             if r:  # running: maybe finished now
                 a0 = datetime.fromisoformat(r["actual_start"])
@@ -330,7 +336,7 @@ def simulate_sap(store, sid: str, days: float) -> dict:
                 if st["step"] == "filling":  # changeover before this fill, as planned
                     co = next((e for e in op.get("line_events", []) if e["kind"] == "changeover"
                                and e.get("batch_id") == b["order_no"] and e["line_id"] == st["resource"]), None)
-                    if co and busy.get(wc):
+                    if co and busy.get(wc) and busy[wc] < datetime.max - timedelta(days=1):
                         busy[wc] = busy[wc] + (when(co["end"]) - when(co["start"]))
                 if busy.get(wc) and a0 < busy[wc]:
                     a0 = busy[wc]
@@ -350,13 +356,15 @@ def simulate_sap(store, sid: str, days: float) -> dict:
                 busy[row["work_center"]] = end + sum(cl, timedelta())
             if st["step"] == "lyophilisation" and end <= new_now:  # unload, defrost, CIP/SIP of the dryer
                 busy[row["work_center"]] = end + timedelta(hours=int(ds.params.get("lyo_turnaround_h", 8)))
-            if st["step"] == "compounding":  # the vessel stays occupied until the fill ends and it is cleaned
-                fill = next((x for x in b["steps"] if x["step"] == "vessel hold"), None)
-                if fill:
-                    busy[row["work_center"]] = max(busy[row["work_center"]], a0 + (when(fill["end"]) - when(st["start"])))
+            if st["step"] == "compounding":
+                comp_wc = row["work_center"]
+            if st["step"] == "filling" and end <= new_now:
+                fill_end = end
             if end > new_now:
                 break
             prev_end = end
+        if comp_wc:  # the bulk stays in its vessel until the fill has ended, then the vessel is cleaned
+            busy[comp_wc] = (fill_end + timedelta(hours=int(ds.params.get("vessel_clean_h", 4)))) if fill_end else datetime.max
     conf_rows = list(have.values())
     by_order = {}
     for r in conf_rows:

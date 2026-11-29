@@ -87,6 +87,7 @@ DEFAULT_PARAMS: dict = {
     "tardiness_weight": 500,  # cost per hour an order finishes (packed) after its due date
     # shop floor feedback and dispatching
     "adherence_tolerance_h": 4,  # an operation that starts within this of the published plan is on schedule
+    "history_days": 365,  # produced batches shown (Gantt look-back, production history)
     "shifts": [6, 14, 22],  # shift start hours (dispatch lists)
     # rolling planning
     "frozen_h": 72,  # published orders filling within this many hours of "now" stay fixed

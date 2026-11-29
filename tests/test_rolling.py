@@ -19,7 +19,9 @@ def test_freeze_disruptions_and_sap_simulation(tmp_path):
     sid = st.create("rolling")["id"]
     _job(st, tmp_path, sid, "operational", time_limit=15)
     r0 = st.read_result(sid, "operational")
-    sap_orders = {r["order_no"] for r in st.read_table(sid, "process_orders")["rows"]}
+    all_rows = st.read_table(sid, "process_orders")["rows"]
+    sap_orders = {r["order_no"] for r in all_rows if r["status"] not in ("CNF", "TECO")}  # open orders
+    history = {r["order_no"] for r in all_rows} - sap_orders
     assert {b["order_no"] for b in r0["batches"]} | {u["order_no"] for u in r0["unscheduled"]} == sap_orders
     assert all(b["due"] and b["status"] in ("CRTD", "REL") for b in r0["batches"])
     assert r0["lookahead"] and r0["horizon_days"] == 42
@@ -58,7 +60,7 @@ def test_freeze_disruptions_and_sap_simulation(tmp_path):
     plos = len(st.read_table(sid, "planned_orders")["rows"])
     summary = simulate_sap(st, sid, 3)
     assert st.get(sid)["now"] == "2026-12-08T08:00"
-    rows = {r["order_no"]: r for r in st.read_table(sid, "process_orders")["rows"]}
+    rows = {r["order_no"]: r for r in st.read_table(sid, "process_orders")["rows"] if r["order_no"] not in history}
     assert summary["converted"] > 0 and len(rows) == len(sap_orders) + summary["converted"]
     assert len(st.read_table(sid, "planned_orders")["rows"]) == plos  # the supply plan keeps rolling
     assert sum(r["status"] == "PCNF" for r in rows.values()) >= 1

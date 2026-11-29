@@ -43,6 +43,7 @@
   "lookahead_days": 56,
   "tardiness_weight": 500,
   "adherence_tolerance_h": 4,
+  "history_days": 365,
   "shifts": [
     6,
     14,

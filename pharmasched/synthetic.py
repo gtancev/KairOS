@@ -243,6 +243,88 @@ def lead_days(fmt: str, lyo_h) -> int:
     return 6 + (math.ceil((int(lyo_h or 0) + 8) / 24) if fmt == "LYO" else 0)
 
 
+HISTORY_DAYS = 365
+HISTORY_BATCHES_PER_MONTH = 20
+
+
+def _history(rng, mats, now):
+    """One year of production before the demo start: completed process orders (CNF, TECO) with
+    their confirmations, placed on the equipment without overlaps (as SAP would report them)."""
+    prod = {p[0]: p for p in PRODUCTS}
+    cont = {c[0]: c for c in CONTAINERS}
+    wc = {u: w for u, _p, w in UNITS} | {l[0]: l[8] for l in LINES}
+    pool = {}
+    for u, pl, _w in UNITS:
+        pool.setdefault(pl, []).append(u)
+    free = {r: now - timedelta(days=HISTORY_DAYS + 10) for r in wc}
+    line_state = {l[0]: [0, None] for l in LINES}  # batches since extended cleaning, last container
+    n = int(HISTORY_BATCHES_PER_MONTH * 12)
+    t0 = now - timedelta(days=HISTORY_DAYS)
+    targets = sorted(t0 + timedelta(hours=rng.uniform(0, (HISTORY_DAYS - 4) * 24)) for _ in range(n))
+    h = lambda x: timedelta(hours=x)
+    rows = []
+    for target in targets:
+        m = rng.choice(mats)
+        mat, pid, fmt, units, insp_h, _desc, asm_h, pack_h, container, lyo_h, _vol = m
+        _p, _n, thaw_h, comp_h, _lb = prod[pid]
+        ltype = "SYRINGE" if fmt == "PFS" else "VIAL"
+        lines = [l for l in LINES if l[2] == ltype and (container not in SINGLE_LINE or l[0] == SINGLE_LINE[container])]
+        fill_of = {l[0]: math.ceil(l[3] + units / (l[7][fmt] * cont[container][3])) for l in lines}
+        lead = thaw_h + 3 + comp_h + 2  # thaw -> fill start, without waiting
+        best = None
+        for l in lines:
+            co = h(6) if line_state[l[0]][1] not in (None, container) else h(0)
+            fs = max(target + h(lead), free[l[0]] + co)
+            for _ in range(200):  # move later until thaw unit, booth and vessel are free for the chain
+                cs = fs - h(comp_h + rng.choice((0, 1, 2)))
+                ds = cs - h(3 + rng.choice((0, 1, 2)))
+                te = ds - h(rng.choice((0, 2, 4, 6)))
+                ts = te - h(thaw_h)
+                tu = min(pool["THAW"], key=lambda u: free[u])
+                vu = min(pool["VESSEL"], key=lambda u: free[u])
+                late = max(free[tu] - ts, free["DB1"] - ds, free[vu] - cs, timedelta(0))
+                if late == timedelta(0):
+                    break
+                fs += late
+            cand = (fs, l, ts, te, ds, cs, tu, vu, co)
+            if best is None or cand[0] < best[0]:
+                best = cand
+        fs, l, ts, te, ds, cs, tu, vu, co = best
+        fe = fs + h(fill_of[l[0]])
+        ops = [("0010", tu, ts, te), ("0020", "DB1", ds, ds + h(3)), ("0030", vu, cs, cs + h(comp_h)),
+               ("0040", l[0], fs, fe)]
+        ready = fe
+        if fmt == "LYO":
+            lu = min(pool["LYO"], key=lambda u: free[u])
+            ls = max(fe + h(rng.choice((0, 1))), free[lu])
+            ops.append(("0050", lu, ls, ls + h(int(lyo_h))))
+            free[lu] = ls + h(int(lyo_h) + 8)
+            ready = ls + h(int(lyo_h))
+        vi = pool["VI-SYRINGE" if fmt == "PFS" else "VI-VIAL"][0]
+        is_ = max(ready + h(rng.choice((0, 2, 4))), free[vi])
+        ops.append(("0060", vi, is_, is_ + h(insp_h)))
+        free[vi] = is_ + h(insp_h)
+        last = is_ + h(insp_h)
+        if asm_h:
+            a_ = max(last, free["ASM1"])
+            ops.append(("0070", "ASM1", a_, a_ + h(asm_h)))
+            free["ASM1"] = last = a_ + h(asm_h)
+        pk = pool["PACK-SYRINGE" if fmt == "PFS" else "PACK-VIAL"][0]
+        p_ = max(last + h(rng.choice((0, 2, 6))), free[pk])
+        ops.append(("0080", pk, p_, p_ + h(pack_h)))
+        free[pk] = packed = p_ + h(pack_h)
+        if packed >= now - timedelta(hours=12):
+            continue  # would still be running at the demo start
+        free[tu], free["DB1"], free[vu] = te, ds + h(3), fe + h(4)
+        cnt = line_state[l[0]][0] + 1
+        after = l[4] + (l[5] if cnt % 5 == 0 else 0)
+        line_state[l[0]] = [cnt % 5, container]
+        free[l[0]] = fe + h(after)
+        rows.append((packed, mat, units, l[0], ops))
+    rows.sort(key=lambda r: r[4][0][2])
+    return rows, wc
+
+
 def _write_orders(write, rng, mats, demand_rows, start):
     """Supply plan as SAP holds it: firmed planned orders (from the supply planning system), of
     which those starting within the opening period are already converted into process orders."""
@@ -278,11 +360,20 @@ def _write_orders(write, rng, mats, demand_rows, start):
         else:
             plo.append((str(plan_no), mat, m[3], "ST", begin.date().isoformat(), (due - timedelta(days=1)).date().isoformat(), "X"))
         plan_no += 1
+    # one year of history before the start: completed orders and their confirmations
+    hist, wc = _history(rng, mats, now)
+    first = DEFAULT_PARAMS["order_number_start"] - len(hist)
+    hist_po, conf = [], []
+    for i, (packed, mat, units, lid, ops) in enumerate(hist):
+        no = str(first + i).zfill(7)
+        due = (packed + timedelta(days=rng.choice((-6, -3, -1, 1, 2, 3, 5, 8, 10)))).date()
+        hist_po.append((no, mat, units, "ST", "0001", due.isoformat(), "TECO" if packed < now - timedelta(days=30) else "CNF", ""))
+        for opno, res, a, z in ops:
+            conf.append((no, opno, wc[res], a.isoformat(timespec="minutes"), z.isoformat(timespec="minutes"), "X"))
     write("process_orders.csv", ["order_no", "material", "qty", "uom", "prod_version", "due_date", "status",
-                                 "planned_order"], po)
+                                 "planned_order"], hist_po + po)
     write("planned_orders.csv", ["planned_order", "material", "qty", "uom", "start_date", "due_date", "firmed"], plo)
-    # confirmations come from the shop floor (SAP); none yet at the start of the demo
-    write("confirmations.csv", ["order_no", "operation", "work_center", "actual_start", "actual_end", "final"], [])
+    write("confirmations.csv", ["order_no", "operation", "work_center", "actual_start", "actual_end", "final"], conf)
 
 
 def _write_materials(write, rng, mats, demand_rows, start, months):

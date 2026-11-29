@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError, Batch, Incident, Job, OperationalResult, OrderChange, OrdersDoc, Scenario } from "../api";
+import { api, ApiError, Batch, HistoryOrder, Incident, Job, OperationalResult, OrderChange, OrdersDoc, Scenario } from "../api";
 import { RollBar } from "../components/RollBar";
 import { ContextMenu } from "../components/ContextMenu";
 import { Gantt } from "../components/Gantt";
@@ -29,6 +29,11 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
   const [published, setPublished] = useState<OperationalResult | null>(null);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [pubTick, setPubTick] = useState(0);
+  const [history, setHistory] = useState<HistoryOrder[]>([]);
+  const [showHistory, setShowHistory] = useState(true);
+  useEffect(() => {
+    api.history(scenario.id).then((h) => setHistory(h.orders)).catch(() => setHistory([]));
+  }, [scenario.id, refresh, scenario.now, scenario.data_version]);
 
   useEffect(() => {
     if (focus) setSelected(focus);
@@ -273,14 +278,27 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
                 <i style={{ background: "#e8862a", width: 3 }} />
                 waited for material
               </span>
+              <span>
+                <i style={{ background: "#7b8794", boxShadow: "inset 0 -3px 0 rgba(0,0,0,.35)" }} />
+                confirmed in SAP (actual times)
+              </span>
+              <span>
+                <i style={{ background: "#7b8794", opacity: 0.45 }} />
+                produced (history)
+              </span>
               <span>📌 pinned</span>
             </div>
             <p className="note">
               <b>Drag</b> a filling bar to another time or line to pin it · <b>right-click</b> any bar for actions · then{" "}
               <b>Re-optimise</b>: the rest of the plan is rebuilt around your decisions. Ctrl + scroll zooms.
             </p>
+            <label className="inline" style={{ marginBottom: 8 }}>
+              <input type="checkbox" checked={showHistory} onChange={(e) => setShowHistory(e.target.checked)} />
+              show produced batches ({history.length} in the last 12 months; scroll left or zoom out)
+            </label>
             <Gantt
               res={res}
+              history={showHistory ? history : []}
               orders={orders}
               selected={selected}
               onSelect={setSelected}

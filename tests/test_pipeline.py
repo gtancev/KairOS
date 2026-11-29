@@ -18,10 +18,12 @@ def test_end_to_end(tmp_path):
         pool = "LINE" if r.resource in ds.lines else r.resource
         assert r.utilization <= ds.params["tactical_efficiency"][pool] + 1e-6
     # the schedule works on SAP process orders in the window from now (opening period)
-    assert 25 <= len(ds.process_orders) <= 60 and ds.planned_orders
+    open_orders = [p for p in ds.process_orders if p.open]
+    assert 25 <= len(open_orders) <= 60 and ds.planned_orders
+    assert len(ds.process_orders) - len(open_orders) > 150  # one year of produced batches (history)
     line_of = {(m, v): l for m, lv in ds.prod_versions.items() for l, v in lv.items()}
     orders = [Order(p.order_no, p.material, line_of.get((p.material, p.prod_version)), due=p.due, status=p.status)
-              for p in sorted(ds.process_orders, key=lambda p: p.due)]
+              for p in sorted(open_orders, key=lambda p: p.due)]
     res = solve_operational(ds, month_start("2027-02"), orders, time_limit_s=30, workers=4)
     # every order is either scheduled or reported as not schedulable (material shortage)
     assert len(res.batches) + len(res.unscheduled) == len(orders)

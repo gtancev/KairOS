@@ -316,6 +316,21 @@ export interface AlertsReport {
   now: string; alerts: Alert[]; counts: { critical: number; warning: number; info: number };
 }
 
+export interface HistoryOrder {
+  order_no: string; material: string; description: string; product_id: string; format: string; status: string;
+  done: boolean; qty: number; line_id: string | null; start: string; packed: string | null; due: string;
+  late_days: number; on_time: boolean; throughput_days: number | null; delay_vs_plan_h: number | null;
+  steps: { step: string; operation: string; resource: string; work_center: string; start: string; end: string | null }[];
+}
+
+export interface HistoryReport {
+  now: string; since: string; days: number;
+  summary: { produced: number; on_time_share: number | null; on_time_30d: number | null; produced_30d: number;
+    throughput_days: number | null; late_days: number };
+  months: { month: string; produced: number; on_time_share: number; throughput_days: number; late_days: number }[];
+  orders: HistoryOrder[];
+}
+
 export interface IoTable {
   table: string;
   title: string;
@@ -475,6 +490,7 @@ export const api = {
   kpis: (id: string) => call<KpiReport>("GET", `${s(id)}/kpis`),
   stock: (id: string) => call<StockReport>("GET", `${s(id)}/stock`),
   board: (id: string) => call<Board>("GET", `${s(id)}/board`),
+  history: (id: string, days?: number) => call<HistoryReport>("GET", `${s(id)}/history${days ? `?days=${days}` : ""}`),
   dispatch: (id: string, date?: string) => call<DispatchReport>("GET", `${s(id)}/dispatch${date ? `?date=${date}` : ""}`),
   alerts: (id: string) => call<AlertsReport>("GET", `${s(id)}/alerts`),
   ackAlerts: (id: string, ids: string[], undo = false) => call<AlertsReport>("POST", `${s(id)}/alerts/ack`, { ids, undo }),

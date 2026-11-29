@@ -27,7 +27,12 @@ def test_confirmations_dispatch_alerts(tmp_path, monkeypatch):
         assert job["status"] == "done", job["error"]
 
     solve()
-    assert c.get(f"/api/scenarios/{sid}/dashboard").json()["adherence"]["available"] is False
+    # one year of produced batches from SAP confirmations
+    h = c.get(f"/api/scenarios/{sid}/history").json()
+    assert h["summary"]["produced"] > 150 and h["months"] and 0 < h["summary"]["on_time_share"] < 1
+    o = h["orders"][0]
+    assert o["packed"] and o["steps"] and all(st["end"] for st in o["steps"])
+    assert all(x["packed"] >= h["since"] for x in h["orders"])
     c.post(f"/api/scenarios/{sid}/publish", json={"comment": "ok"})
     base = m.store.read_result(sid, "baseline")
     assert base and all(step not in ("vessel hold", "dryer turnaround") for b in base.values() for step in b)
@@ -39,6 +44,8 @@ def test_confirmations_dispatch_alerts(tmp_path, monkeypatch):
     # confirmations: no resource runs two operations at once, and the schedule keeps the actual times
     rows = m.store.read_table(sid, "confirmations")["rows"]
     assert rows
+    k0 = c.get(f"/api/scenarios/{sid}/kpis").json()["current"]
+    assert k0["actual_on_time"] is not None
     by_wc = {}
     for r in rows:
         by_wc.setdefault(r["work_center"], []).append(r)

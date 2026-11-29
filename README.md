@@ -49,9 +49,12 @@ synthetic dataset and schedules its process orders automatically (about a minute
   centre, the components to stage with their lots and QC status, the hold-time deadline that follows ("dispense
   by …", "fill must end by …", "load freeze dryer by …"), cleanings and changeovers on the lines, the status
   (done / running from SAP confirmations, planned, not started) and a sign-off box. **Print** gives a clean A4 list.
+  Past days show what actually ran, with the times SAP confirmed (completed orders included).
 - **Schedule:** the open process orders in the window. Bars are labelled with the **process order number** and
   coloured by **product**; a red edge marks an order packed after its due date; dashed rows at the bottom show the
   firmed planned orders after the window per week. Zoom to a week (View buttons or Ctrl + scroll).
+  Confirmed operations are drawn with their actual times (hatched); **show produced batches** adds the completed orders of
+  the last year (grey, read-only) so you can scroll back over what was produced.
   - **Drag** a filling bar to another time or compatible line: the order is pinned there (📌).
   - **Right-click** any bar (or table row): show order and linked materials, pin here / unpin, move to the other
     line, push later, "fill not before", hold, reject, unfreeze, re-optimise.
@@ -77,6 +80,11 @@ synthetic dataset and schedules its process orders automatically (about a minute
   changeovers, cleaning + changeover share of line time, throughput time, tightest hold-time margin, orders waiting
   for material, incident downtime, holds, rejected batches. Schedule adherence, OEE, actual throughput and the
   actual release lead time are listed as needing SAP confirmations or MES; they are not estimated from the plan.
+- **Production history:** every batch packed in the last year (`history_days`, default 365), built from the
+  completed process orders (CNF, TECO) and their SAP confirmations: per month the batches produced, on-time share
+  (packed by the end of the SAP due date) and throughput time; per order the line, start, packed, due date, days
+  late and each operation with its actual start, end and work centre. Filter by product, late only, or search an order or material.
+  The KPI *actual on-time delivery* (last 30 days) comes from the same data.
 - **Capacity check** (optional): does the supply plan (monthly demand) fit over 24 months? Heatmap per resource and
   month with maintenance and media-fill marks. It creates no orders.
 - **Master data:** process orders and planned orders (from SAP, read-only), stock, materials, bill of materials,
@@ -214,6 +222,9 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
   the other holds of that batch stay hard. If reported data contradicts the model (two operations at once on one
   unit), the scheduler repairs it and says so instead of failing. The not-yet-confirmed steps of a batch move later
   together, keeping their planned spacing, which gives the solver a consistent starting point.
+- **Feedback mode** switches on as soon as SAP confirms an operation of an order that is still open; confirmations
+  of completed orders alone (the history) do not change how the plan is built. Downtime that lies in the past is
+  ignored when scheduling (what happened is in the confirmations).
 - **Plan vs. actual:** every publish stores the planned start of each operation not yet started (baseline). The
   dashboard and KPIs compare confirmations against it: share started within ±4 h (`adherence_tolerance_h`), average
   start delay, operations overdue without a confirmation, actual throughput time.

@@ -44,6 +44,8 @@ def build_dispatch(ds: Dataset, op: dict | None, meta: dict, day: str | None = N
         return {"date": d.isoformat(), "now": _iso(now), "scheduled": False, "shifts": [
             {"name": s["name"], "start": _iso(s["start"]), "end": _iso(s["end"]), "areas": []} for s in shifts]}
     P = ds.params
+    from .rolling import feedback_active
+    live = feedback_active(ds)
     tasks = []
     for b in op["batches"]:
         st = {s["step"]: s for s in b["steps"]}
@@ -71,11 +73,25 @@ def build_dispatch(ds: Dataset, op: dict | None, meta: dict, day: str | None = N
                               for m in mats.get(BOM_STEP.get(s["step"], ""), [])],
                 "deadline": {"label": dl[0], "at": _iso(_t(dl[1]) + timedelta(hours=dl[2]))} if dl and dl[1] else None,
                 "status": ("done" if act and act["end"] else "running" if act else
-                           "overdue" if (_t(s["start"]) < now and ds.confirmations and s["step"] in BOM_STEP | AREA) else
+                           "overdue" if (_t(s["start"]) < now and live and s["step"] in BOM_STEP | AREA) else
                            "running" if _t(s["start"]) < now < _t(s["end"]) else "done" if _t(s["end"]) <= now else "planned"),
                 "flags": [x for x, on in (("frozen", b.get("frozen")), ("affected", b.get("affected")),
                                           ("on hold", b.get("hold_until")), ("late", b.get("late"))) if on],
             })
+    # completed orders (SAP confirmations): what actually happened in past shifts
+    from .history import build_history
+    day0 = datetime(d.year, d.month, d.day)
+    if day0 < now:
+        for o in build_history(ds, meta, days=max(2, (now - day0).days + 2))["orders"]:
+            for st in o["steps"]:
+                if not st["end"]:
+                    continue
+                area = f"Filling {st['resource']}" if st["step"] == "filling" else AREA.get(st["step"], st["step"])
+                tasks.append({"kind": "step", "area": area, "start": _t(st["start"]), "end": _t(st["end"]),
+                              "order_no": o["order_no"], "material": o["material"], "description": o["description"],
+                              "product_id": o["product_id"], "step": st["step"], "resource": st["resource"],
+                              "work_center": st["work_center"], "materials": [], "deadline": None,
+                              "status": "done", "flags": ["late"] if o["late_days"] else []})
     for e in op.get("line_events", []):
         if e["kind"] == "fill" or e["line_id"] not in ds.lines:
             continue

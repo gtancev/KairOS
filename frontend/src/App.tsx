@@ -15,9 +15,10 @@ import { StockView } from "./views/StockView";
 import { KpiView } from "./views/KpiView";
 import { AlertsView } from "./views/AlertsView";
 import { DispatchView } from "./views/DispatchView";
+import { HistoryView } from "./views/HistoryView";
 import { InterfacesView } from "./views/InterfacesView";
 
-type Tab = "dashboard" | "alerts" | "dispatch" | "board" | "stock" | "kpis" | "plan" | "schedule" | "data" | "io" | "admin";
+type Tab = "dashboard" | "history" | "alerts" | "dispatch" | "board" | "stock" | "kpis" | "plan" | "schedule" | "data" | "io" | "admin";
 
 const read = (k: string) => {
   try {
@@ -153,7 +154,7 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
   const NAV: [string, [Tab, string, string][]][] = [
     ["Operations", [["dashboard", "Dashboard", "dashboard"], ["alerts", "Alerts", "alerts"], ["schedule", "Schedule", "schedule"],
       ["dispatch", "Dispatch list", "dispatch"], ["board", "Line board", "board"]]],
-    ["Monitoring", [["stock", "Stock", "stock"], ["kpis", "KPIs", "kpis"]]],
+    ["Monitoring", [["stock", "Stock", "stock"], ["kpis", "KPIs", "kpis"], ["history", "Production history", "history"]]],
     ["Planning", [["plan", "Capacity check", "plan"]]],
     ["Data", [["data", "Master data", "data"], ["io", "SAP interface", "io"]]],
     ...((can(session, "audit") || can(session, "admin")
@@ -229,6 +230,8 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
         )}
         {!scenario ? (
           <div className="empty">Loading scenarios…</div>
+        ) : tab === "history" ? (
+          <HistoryView scenario={scenario} refresh={refresh} onError={setError} />
         ) : tab === "alerts" ? (
           <AlertsView scenario={scenario} refresh={refresh} onOpenOrder={openOrder} onError={setError} onChanged={setAlerts} />
         ) : tab === "dispatch" ? (

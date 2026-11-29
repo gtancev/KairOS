@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DataSet, Timeline } from "vis-timeline/standalone";
-import { Batch, OperationalResult, ProcessOrder } from "../api";
+import { Batch, HistoryOrder, OperationalResult, ProcessOrder } from "../api";
 import { fmtTime, productColor, toLocalIso } from "../util";
 
 // bars carry the process order number (when it fits at the current zoom); colour = product
@@ -19,6 +19,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 interface Props {
   res: OperationalResult;
+  history?: HistoryOrder[]; // produced batches (SAP confirmations), shown read-only before now
   orders: Record<string, ProcessOrder>;
   selected: string | null;
   onSelect: (orderNo: string | null) => void;
@@ -28,7 +29,7 @@ interface Props {
 
 const isConstrained = (o?: ProcessOrder) => !!o && !!(o.pin_line || o.pin_fill_start || o.not_before);
 
-export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }: Props) {
+export function Gantt({ res, history = [], orders, selected, onSelect, onContextMenu, onDrop }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const tl = useRef<Timeline | null>(null);
   const itemsRef = useRef<DataSet<Record<string, unknown>> | null>(null);
@@ -72,7 +73,10 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
       const color = productColor(b.product_id, products);
       const fg = textOn(color);
       const waited = new Set(b.materials.filter((m) => m.binding).map((m) => BOM_STEP[m.step]));
-      b.steps.forEach((s, i) => {
+      b.steps.forEach((s0, i) => {
+        // confirmed operations are drawn with the times SAP reported
+        const act = b.actual?.[s0.step];
+        const s = act ? { ...s0, start: act.start, end: act.end ?? s0.end } : s0;
         const light = s.step === "vessel hold" || s.step === "dryer turnaround";
         const bg = s.step === "dryer turnaround" ? "#9a9aa0" : light ? `${color}55` : color;
         const fill = s.step === "filling";
@@ -85,6 +89,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
           b.affected ? "affected" : "",
           b.hold_until && (!res.now || b.hold_until > res.now) ? "onhold" : "",
           b.late && i === b.steps.length - 1 ? "late" : "",
+          act ? "actual" : "",
         ].filter(Boolean).join(" ");
         const id = `${b.order_no}|${i}`;
         if (!UNLABELLED.has(s.step)) {
@@ -104,6 +109,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
           title: esc(
             `Process order ${b.order_no} · ${b.material} · SAP ${b.status ?? ""}\n${b.description} · ${b.container}\n${s.step} on ${s.resource}\n${fmtTime(s.start)} – ${fmtTime(s.end)}` +
               (b.due ? `\ndue ${b.due}${b.late && b.tardiness_h ? ` · packed ${(b.tardiness_h / 24).toFixed(1)} days late` : ""}` : "") +
+              (act ? `\nconfirmed in SAP: ${fmtTime(act.start)} – ${act.end ? fmtTime(act.end) : "running"}` : "") +
               (waited.has(s.step) ? "\nwaited for material release" : "") +
               (done ? "\nstarted before now (executed)" : "") +
               (fill && b.frozen ? "\nfrozen (published, inside the frozen zone)" : "") +
@@ -111,6 +117,24 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
               (b.hold_until ? `\non hold until ${fmtTime(b.hold_until)}` : "") +
               (fill ? "\n\nDrag to move · right-click for actions" : "\n\nRight-click for actions"),
           ),
+        });
+      });
+    }
+    // produced batches: what SAP reported, read-only
+    const groupIds = new Set(res.resources.map((r) => r.id));
+    for (const h of history) {
+      const color = productColor(h.product_id, products);
+      h.steps.forEach((st, i) => {
+        if (!st.end || !groupIds.has(st.resource)) return;
+        const id = `hist|${h.order_no}|${i}`;
+        labelsRef.current.set(id, { order: h.order_no, ms: new Date(st.end).getTime() - new Date(st.start).getTime(),
+          fill: false, cls: "history", frozen: false });
+        items.push({
+          id, group: st.resource, start: st.start, end: st.end, content: "", editable: false, className: "history",
+          style: `background-color:${color};border-color:${color};color:${textOn(color)}`,
+          title: esc(`Produced: process order ${h.order_no} · ${h.material}\n${h.description}\n${st.step} on ${st.resource} (${st.work_center})\n` +
+            `${fmtTime(st.start)} – ${fmtTime(st.end)} (SAP confirmation)\npacked ${h.packed ? fmtTime(h.packed) : "–"} · due ${h.due}` +
+            (h.late_days ? ` · ${h.late_days} days late` : " · on time")),
         });
       });
     }
@@ -215,7 +239,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
       orientation: { axis: "top" },
       start: res.window_start,
       end,
-      min: res.window_start,
+      min: history.length ? history.reduce((a, h) => (h.start < a ? h.start : a), res.window_start) : res.window_start,
       max: new Date(lookEnd + 7 * 86400e3),
       zoomMin: 6 * hour,
       zoomKey: "ctrlKey",
@@ -245,7 +269,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
     }
     timeline.on("select", (p: { items: (string | number)[] }) => {
       const id = String(p.items[0] ?? "");
-      cb.current.onSelect(id.includes("|") && !/^(clean|down|look)\|/.test(id) ? id.split("|")[0] : null);
+      cb.current.onSelect(id.includes("|") && !/^(clean|down|look|hist)\|/.test(id) ? id.split("|")[0] : null);
     });
     timeline.on("contextmenu", (p: { item: string | null; event: MouseEvent }) => {
       const id = String(p.item ?? "");
@@ -263,7 +287,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
       tl.current = null;
       itemsRef.current = null;
     };
-  }, [res]);
+  }, [res, history]);
 
   // planner constraints changed: refresh pins and outlines
   useEffect(() => {

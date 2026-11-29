@@ -328,9 +328,15 @@ def solve_operational(
 
     downtime = {}
 
+    clip_h = to_h(now) if now is not None and now > origin else None
+
     def dt(res):
+        # before now, history wins: downtime only constrains what is still to be scheduled
         if res not in downtime:
-            downtime[res] = _int_windows(ds, res, origin, H)
+            ws = _int_windows(ds, res, origin, H)
+            if clip_h is not None:
+                ws = [(max(a, clip_h), b) for a, b in ws if b > clip_h]
+            downtime[res] = ws
         return downtime[res]
 
     # ---- per-order inputs: lower bounds from materials and planner decisions

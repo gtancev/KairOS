@@ -587,6 +587,15 @@ def ack_alerts(sid: str, body: Ack, request: Request):
     return _alerts(sid)
 
 
+@app.get("/api/scenarios/{sid}/history")
+def history(sid: str, days: int | None = None):
+    """Produced batches (completed orders with their SAP confirmations) within the look-back."""
+    _scenario(sid)
+    from .history import build_history
+    from pharmasched.data import load_dataset
+    return build_history(load_dataset(store.data_dir(sid)), store.get(sid), store.read_result(sid, "baseline"), days)
+
+
 @app.get("/api/scenarios/{sid}/dashboard")
 def dashboard(sid: str):
     """Where the shop floor cannot deliver what was planned: late orders, capacity, materials,

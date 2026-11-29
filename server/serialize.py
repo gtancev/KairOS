@@ -85,12 +85,17 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         r["description"] = mat.description
         steps = [("thaw", b["thaw_unit"], b["thaw_s"], b["thaw_e"]),
                  ("dispensing", b["disp_unit"], b["disp_s"], b["disp_e"]),
-                 ("compounding", b["vessel_unit"], b["comp_s"], b["comp_e"]),
-                 ("vessel hold", b["vessel_unit"], b["comp_e"], b["vessel_e"])]
+                 ("compounding", b["vessel_unit"], b["comp_s"], b["comp_e"])]
+        clean = int(ds.params.get("vessel_clean_h", 4))  # a vessel cannot be used again before its CIP/SIP
         if b.get("recv_unit"):  # filtration into the storage vessel, which holds the bulk until the fill has ended
+            steps.append(("vessel hold", b["vessel_unit"], b["comp_e"], b["vessel_e"] - clean))
+            steps.append(("vessel cleaning", b["vessel_unit"], b["vessel_e"] - clean, b["vessel_e"]))
             steps.append(("filtration", b["recv_unit"], b["filt_s"], b["filt_e"]))
-            steps.append(("storage hold", b["recv_unit"], b["filt_e"], b["recv_e"]))
-        else:  # no storage vessels in the data: filtration from and back into the compounding vessel
+            steps.append(("storage hold", b["recv_unit"], b["filt_e"], b["recv_e"] - clean))
+            steps.append(("vessel cleaning", b["recv_unit"], b["recv_e"] - clean, b["recv_e"]))
+        else:  # no storage vessels in the data: the bulk stays in the compounding vessel until the fill has ended
+            steps.append(("vessel hold", b["vessel_unit"], b["comp_e"], b["vessel_e"] - clean))
+            steps.append(("vessel cleaning", b["vessel_unit"], b["vessel_e"] - clean, b["vessel_e"]))
             steps.append(("filtration", b["vessel_unit"], b["filt_s"], b["filt_e"]))
         steps.append(("filling", b["line_id"], b["fill_s"], b["fill_e"]))
         if "lyo_s" in b:

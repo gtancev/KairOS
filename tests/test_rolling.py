@@ -44,10 +44,10 @@ def test_freeze_disruptions_and_sap_simulation(tmp_path):
     assert all(b["fill_start"] == pub[b["order_no"]]["fill_start"] for b in r1["batches"] if b["frozen"])
     # every step that starts before now is an executed step: exactly where it was published
     for b in r1["batches"]:
-        before = {s["step"]: s["start"] for s in pub.get(b["order_no"], {"steps": []})["steps"]}
+        before = {(s["step"], s["resource"]): s["start"] for s in pub.get(b["order_no"], {"steps": []})["steps"]}
         for s in b["steps"]:
             if s["start"] < "2026-12-05T08:00":
-                assert before.get(s["step"]) == s["start"], (b["order_no"], s)
+                assert before.get((s["step"], s["resource"])) == s["start"], (b["order_no"], s)
     assert any(b["executed"] for b in r1["batches"])
     # no filling on L2 during the incident; held order waits
     assert not any(b["line_id"] == "L2" and "2026-12-05T10:00" <= b["fill_start"] < "2026-12-07T10:00" for b in r1["batches"])

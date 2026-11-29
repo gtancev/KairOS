@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 
 from kairos.data import Dataset
 
-AREA = {"thaw": "Thawing", "dispensing": "Dispensing", "compounding": "Compounding", "filtration": "Compounding", "lyophilisation": "Freeze drying",
+AREA = {"thaw": "Thawing", "dispensing": "Dispensing", "compounding": "Compounding", "filtration": "Compounding", "vessel cleaning": "Compounding", "lyophilisation": "Freeze drying",
         "inspection": "Visual inspection", "assembly": "Assembly", "packaging": "Packaging"}
 AREA_ORDER = ["Thawing", "Dispensing", "Compounding", "Filling", "Freeze drying", "Visual inspection", "Assembly", "Packaging"]
 BOM_STEP = {"thaw": "THAW", "dispensing": "DISPENSING", "filling": "FILLING", "assembly": "ASSEMBLY", "packaging": "PACKAGING"}
@@ -77,7 +77,7 @@ def build_dispatch(ds: Dataset, op: dict | None, meta: dict, day: str | None = N
                              "limit": _iso(_t(dl[1]) + timedelta(hours=dl[2])) if margin(dl[2]) else None}
                 if dl and dl[1] else None,
                 "status": ("done" if act and act["end"] else "running" if act else
-                           "overdue" if (_t(s["start"]) < now and live and s["step"] in BOM_STEP | AREA) else
+                           "overdue" if (_t(s["start"]) < now and live and s["step"] in BOM_STEP | AREA and s["step"] != "vessel cleaning") else
                            "running" if _t(s["start"]) < now < _t(s["end"]) else "done" if _t(s["end"]) <= now else "planned"),
                 "flags": [x for x, on in (("frozen", b.get("frozen")), ("affected", b.get("affected")),
                                           ("on hold", b.get("hold_until")), ("late", b.get("late"))) if on],

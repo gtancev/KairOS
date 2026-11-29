@@ -4,7 +4,22 @@ import { Batch, HistoryOrder, OperationalResult, ProcessOrder } from "../api";
 import { fmtTime, productColor, toLocalIso } from "../util";
 
 // bars carry the process order number (when it fits at the current zoom); colour = product
-const UNLABELLED = new Set(["vessel hold", "storage hold", "dryer turnaround"]);
+const UNLABELLED = new Set(["vessel hold", "storage hold", "vessel cleaning", "dryer turnaround"]);
+// Schedule tab: one row per process step (filling: one row per line); Equipment tab: thaw units and vessels
+const STEP_ROWS: [string, string, string[]][] = [  // row id, label, steps drawn in it
+  ["s-thaw", "Thawing", ["thaw"]], ["s-disp", "Dispensing", ["dispensing"]], ["s-comp", "Compounding", ["compounding"]],
+  ["s-filt", "Filtration", ["filtration"]], ["LINES", "", ["filling"]], ["s-lyo", "Freeze-drying", ["lyophilisation", "dryer turnaround"]],
+  ["s-insp", "Visual inspection", ["inspection"]], ["s-asm", "Assembly", ["assembly"]], ["s-pack", "Packaging", ["packaging"]],
+];
+const ROW_OF_STEP: Record<string, string> = Object.fromEntries(STEP_ROWS.flatMap(([id, , steps]) => steps.map((st) => [st, id])));
+const ROW_AREA: Record<string, string> = {  // step rows -> areas of the row picker presets
+  "s-thaw": "THAW", "s-disp": "DISP", "s-comp": "VESSEL", "s-filt": "RECV", "s-lyo": "LYO", "s-insp": "VI-VIAL",
+  "s-asm": "ASSEMBLY", "s-pack": "PACK-VIAL",
+};
+const EQUIPMENT_POOLS = ["THAW", "VESSEL", "RECV"];
+const POOL_OF_STEP_ROW: Record<string, string[]> = {  // downtime of these units is shown in the step row
+  "s-disp": ["DISP"], "s-lyo": ["LYO"], "s-insp": ["VI-VIAL", "VI-SYRINGE"], "s-asm": ["ASSEMBLY"], "s-pack": ["PACK-VIAL", "PACK-SYRINGE"],
+};
 const CHAR_PX = 6.1;
 const textOn = (hex: string) => {
   const n = parseInt(hex.slice(1, 7), 16);
@@ -25,7 +40,7 @@ interface Props {
   onSelect: (orderNo: string | null) => void;
   onContextMenu: (b: Batch, x: number, y: number) => void;
   onDrop: (b: Batch, lineId: string, startIso: string) => void;
-  areas?: string[]; // equipment areas (pools, "LINE", "LOOK") this chart shows; default all
+  layout?: "steps" | "equipment"; // Schedule tab: process steps and lines; Equipment tab: thaw units and vessels
   storageKey?: string; // remembers the rows a person hid, per chart
 }
 
@@ -59,8 +74,27 @@ const saveHidden = (key: string, h: Set<string>) => {
 
 const isConstrained = (o?: ProcessOrder) => !!o && !!(o.pin_line || o.pin_fill_start || o.not_before);
 
-export function Gantt({ res, history = [], orders, selected, onSelect, onContextMenu, onDrop, areas, storageKey = "gantt.hidden" }: Props) {
-  const inChart = (area: string) => !areas || areas.includes(area);
+export function Gantt({ res, history = [], orders, selected, onSelect, onContextMenu, onDrop, layout = "steps", storageKey = "gantt.hidden" }: Props) {
+  const poolOf = Object.fromEntries(res.resources.map((r) => [r.id, r.pool]));
+  const lines = res.resources.filter((r) => r.pool === "LINE");
+  const usedSteps = new Set(res.batches.flatMap((b) => b.steps.map((s) => s.step)));
+  // rows of this chart: [id, label, area for the presets, title]
+  const rowDefs: { id: string; label: string; area: string; title?: string }[] = layout === "equipment"
+    ? res.resources.filter((r) => EQUIPMENT_POOLS.includes(r.pool)).map((r) => ({ id: r.id, label: r.label, area: r.pool, title: r.title }))
+    : [
+        ...STEP_ROWS.flatMap(([id, label, steps]) =>
+          id === "LINES" ? lines.map((l) => ({ id: l.id, label: l.label, area: "LINE", title: l.title }))
+            : steps.some((st) => usedSteps.has(st)) ? [{ id, label, area: ROW_AREA[id] }] : []),
+        ...((res.lookahead ?? []).length ? ["VIAL", "LYO", "PFS"].map((f) => ({ id: `look-${f}`, label: `Look-ahead ${f}`, area: "LOOK" })) : []),
+      ];
+  const inChart = (area: string) => rowDefs.some((r) => r.area === area);
+  /** Row (group) and lane (subgroup) of a bar, or null if it is not drawn on this chart. */
+  const place = (step: string, resource: string): { group: string; subgroup?: string } | null => {
+    if (layout === "equipment") return EQUIPMENT_POOLS.includes(poolOf[resource]) ? { group: resource } : null;
+    const row = ROW_OF_STEP[step];
+    if (!row) return null; // vessel holds and cleaning: Equipment tab
+    return row === "LINES" ? { group: resource } : { group: row, subgroup: resource };
+  };
   const ref = useRef<HTMLDivElement>(null);
   const tl = useRef<Timeline | null>(null);
   const itemsRef = useRef<DataSet<Record<string, unknown>> | null>(null);
@@ -71,10 +105,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
   const [hidden, setHidden] = useState<Set<string>>(() => readHidden(storageKey));
   const [picker, setPicker] = useState(false);
   const groupsRef = useRef<DataSet<Record<string, unknown>> | null>(null);
-  const rows = [
-    ...res.resources.map((r) => ({ id: r.id, label: r.label, area: r.pool })),
-    ...((res.lookahead ?? []).length ? ["VIAL", "LYO", "PFS"].map((f) => ({ id: `look-${f}`, label: `Look-ahead ${f}`, area: "LOOK" })) : []),
-  ].filter((r) => inChart(r.area));
+  const rows = rowDefs;
   const presets = PRESETS.map(([n, a]) => [n, a.filter(inChart)] as [string, string[]])
     .filter(([, a], i, all) => a.length > 0 && all.findIndex(([, b]) => b.join() === a.join()) === i);
   const changeHidden = (h: Set<string>) => {
@@ -123,8 +154,11 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         // confirmed operations are drawn with the times SAP reported
         const act = b.actual?.[s0.step];
         const s = act ? { ...s0, start: act.start, end: act.end ?? s0.end } : s0;
+        const pl = place(s.step, s.resource);
+        if (!pl) return;
+        const cleaning = s.step === "vessel cleaning";
         const light = s.step === "vessel hold" || s.step === "storage hold" || s.step === "dryer turnaround";
-        const bg = s.step === "dryer turnaround" ? "#9a9aa0" : light ? `${color}55` : color;
+        const bg = cleaning ? "#b5b5b8" : s.step === "dryer turnaround" ? "#9a9aa0" : light ? `${color}55` : color;
         const fill = s.step === "filling";
         const done = nowMs !== null && new Date(s.start).getTime() < nowMs;
         const classes = [
@@ -145,12 +179,12 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         }
         items.push({
           id,
-          group: s.resource,
+          ...pl,
           start: s.start,
           end: s.end,
           content: "",
           className: classes,
-          style: `background-color:${bg};border-color:${light ? "transparent" : color};color:${fg}`,
+          style: `background-color:${bg};border-color:${light || cleaning ? "transparent" : color};color:${fg}`,
           editable: fill && !done ? { updateTime: true, updateGroup: true, remove: false } : false,
           title: esc(
             `Process order ${b.order_no} · ${b.material} · SAP ${b.status ?? ""}\n${b.description} · ${b.container}\n${s.step} on ${s.resource}\n${fmtTime(s.start)} – ${fmtTime(s.end)}` +
@@ -167,16 +201,17 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
       });
     }
     // produced batches: what SAP reported, read-only
-    const groupIds = new Set(res.resources.map((r) => r.id));
     for (const h of history) {
       const color = productColor(h.product_id, products);
       h.steps.forEach((st, i) => {
-        if (!st.end || !groupIds.has(st.resource)) return;
+        if (!st.end) return;
+        const pl = poolOf[st.resource] ? place(st.step, st.resource) : null;
+        if (!pl) return;
         const id = `hist|${h.order_no}|${i}`;
         labelsRef.current.set(id, { order: h.order_no, ms: new Date(st.end).getTime() - new Date(st.start).getTime(),
           fill: false, cls: "history", frozen: false });
         items.push({
-          id, group: st.resource, start: st.start, end: st.end, content: "", editable: false, className: "history",
+          id, ...pl, start: st.start, end: st.end, content: "", editable: false, className: "history",
           style: `background-color:${color};border-color:${color};color:${textOn(color)}`,
           title: esc(`Produced: process order ${h.order_no} · ${h.material}\n${h.description}\n${st.step} on ${st.resource} (${st.work_center})\n` +
             `${fmtTime(st.start)} – ${fmtTime(st.end)} (SAP confirmation)\npacked ${h.packed ? fmtTime(h.packed) : "–"} · due ${h.due}` +
@@ -210,16 +245,21 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         INCIDENT: "Incident", CARRY_OVER: "",
       };
       for (const [r, evs] of Object.entries(res.downtime_events)) {
+        const pool = poolOf[r];
+        const stepRow = Object.entries(POOL_OF_STEP_ROW).find(([, pools]) => pools.includes(pool))?.[0];
+        const at = layout === "equipment" ? (EQUIPMENT_POOLS.includes(pool) ? { group: r } : null)
+          : pool === "LINE" ? { group: r } : stepRow ? { group: stepRow, subgroup: r } : null;
+        if (!at) continue;
         for (const d of evs) {
           items.push({
             id: `down|${k++}`,
-            group: r,
+            ...at,
             start: d.start,
             end: d.end,
             type: "background",
             className: `downtime ${d.kind.toLowerCase()}`,
             content: label[d.kind] ?? "",
-            title: esc(`${d.reason}\n${fmtTime(d.start)} – ${fmtTime(d.end)}`),
+            title: esc(`${r}: ${d.reason}\n${fmtTime(d.start)} – ${fmtTime(d.end)}`),
           });
         }
       }
@@ -230,10 +270,10 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         }
       }
     }
-    let lastPool = "";
-    const groups = res.resources.filter((r) => inChart(r.pool)).map((r, i) => {
-      const first = r.pool !== lastPool;
-      lastPool = r.pool;
+    let lastArea = "";
+    const groups = rowDefs.filter((r) => r.area !== "LOOK").map((r, i) => {
+      const first = r.area !== lastArea;
+      lastArea = r.area;
       return { id: r.id, content: esc(r.label), order: i, className: first ? "pool-first" : "", title: r.title ?? r.label };
     });
     // look-ahead: firmed planned orders after the window, one bar per format and week (not scheduled in detail)
@@ -402,7 +442,8 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
                   </button>
                 ))}
               </div>
-              {AREAS.filter(([a]) => rows.some((r) => r.area === a)).map(([a, label]) => {
+              {AREAS.filter(([a]) => rows.some((r) => r.area === a)).map(([a, poolLabel]) => {
+                const label = layout === "steps" && a !== "LINE" && a !== "LOOK" ? rows.find((r) => r.area === a)!.label : poolLabel;
                 const ids = rows.filter((r) => r.area === a).map((r) => r.id);
                 const shown = ids.filter((id) => !hidden.has(id)).length;
                 const toggleArea = () => {

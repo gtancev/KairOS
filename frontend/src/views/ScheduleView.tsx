@@ -19,8 +19,6 @@ interface Props {
   mode?: "lines" | "equipment"; // Schedule tab: filling lines; Equipment tab: all other units
 }
 
-const EQUIPMENT_AREAS = ["THAW", "DISP", "VESSEL", "RECV", "LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"];
-
 export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, onScenario, mode = "lines" }: Props) {
   const eq = mode === "equipment";
   const [res, setRes] = useState<OperationalResult | null>(null);
@@ -201,8 +199,7 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
         <>
           {eq ? (
             <div className="kpis">
-              {([["THAW", "thaw units"], ["VESSEL", "compounding vessels"], ["RECV", "storage vessels"], ["LYO", "freeze dryers"],
-                ["VI-VIAL", "inspection vials"], ["VI-SYRINGE", "inspection syringes"]] as const)
+              {([["THAW", "thaw units"], ["VESSEL", "compounding vessels"], ["RECV", "storage vessels"]] as const)
                 .filter(([p]) => res.pool_utilization[p] != null)
                 .map(([p, label]) => (
                   <div key={p} className="kpi">
@@ -226,8 +223,8 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
               <span>freeze dryer utilisation</span>
             </div>
             <div className="kpi">
-              <b>{pct(res.pool_utilization.THAW ?? 0)}</b>
-              <span>thaw unit utilisation</span>
+              <b>{pct(res.pool_utilization.LINE ?? 0)}</b>
+              <span>filling line utilisation</span>
             </div>
             <div className={`kpi ${matBound ? "bad" : ""}`}>
               <b>{matBound}</b>
@@ -310,9 +307,10 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
             </div>
             {eq ? (
               <p className="note">
-                Equipment occupancy of the current schedule: compounding vessels until filtration has ended, storage vessels
-                until the fill has ended (lighter bars), freeze dryers incl. turnaround. <b>Right-click</b> a bar for actions;
-                click it to see the order. Ctrl + scroll zooms.
+                Which thaw unit and which vessels each order uses. Compounding vessel: compounding, then the bulk waits until
+                filtration has ended (lighter bar); storage vessel: filtration, then the filtered bulk waits until the fill has
+                ended (lighter bar). After each use a vessel is cleaned (grey, CIP/SIP) and cannot be used before. Click a bar to
+                see the order; <b>right-click</b> for actions. Ctrl + scroll zooms.
               </p>
             ) : (
             <p className="note">
@@ -332,7 +330,7 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
               onSelect={setSelected}
               onContextMenu={(b, x, y) => setMenu({ b, x, y })}
               onDrop={(b, line, start) => change(b.order_no, { pin_line: line, pin_fill_start: start, not_before: null })}
-              areas={eq ? EQUIPMENT_AREAS : ["LINE", "LOOK"]}
+              layout={eq ? "equipment" : "steps"}
               storageKey={eq ? "gantt.hidden.equipment" : "gantt.hidden.lines"}
             />
           </div>
@@ -442,7 +440,10 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
                     </tr>
                   </thead>
                   <tbody>
-                    {res.utilization.filter((u) => (u.pool === "LINE") !== eq).map((u) => {
+                    {res.utilization
+                      .filter((u) => ["THAW", "VESSEL", "RECV"].includes(u.pool) === eq)
+                      .sort((a, b) => (eq ? ["THAW", "VESSEL", "RECV"].indexOf(a.pool) - ["THAW", "VESSEL", "RECV"].indexOf(b.pool) : 0))
+                      .map((u) => {
                       const c = heat(u.utilization, 0.9);
                       return (
                         <tr key={u.resource}>

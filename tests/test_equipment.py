@@ -43,7 +43,10 @@ def test_schedule_respects_matrix_and_filtration(tmp_path):
         assert t(filt["end"]) - t(filt["start"]) == timedelta(hours=P["filtration_h"])
         assert t(filt["start"]) - t(comp["end"]) <= timedelta(hours=P["max_compound_to_filter_h"])
         assert t(fill["end"]) - t(filt["end"]) <= timedelta(hours=P["max_filter_to_fill_end_h"])
-        # the compounding vessel is free after filtration + cleaning; the storage vessel holds until fill end + cleaning
-        assert t(st_["vessel hold"]["end"]) == t(filt["end"]) + timedelta(hours=clean)
-        assert t(st_["storage hold"]["end"]) == t(fill["end"]) + timedelta(hours=clean)
+        # compounding vessel: waits until filtration has ended, then cleaning; storage vessel: until the fill has ended
+        assert t(st_["vessel hold"]["end"]) == t(filt["end"]) and t(st_["storage hold"]["end"]) == t(fill["end"])
+        cleanings = {s["resource"]: s for s in b["steps"] if s["step"] == "vessel cleaning"}
+        assert t(cleanings[comp["resource"]]["start"]) == t(filt["end"])
+        assert t(cleanings[comp["resource"]]["end"]) == t(filt["end"]) + timedelta(hours=clean)
+        assert t(cleanings[filt["resource"]]["end"]) == t(fill["end"]) + timedelta(hours=clean)
     assert not r.get("violations")

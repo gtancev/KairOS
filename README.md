@@ -53,9 +53,10 @@ synthetic dataset and schedules its process orders automatically (about a minute
   by …", "fill must end by …", "load freeze dryer by …"), cleanings and changeovers on the lines, the status
   (done / running from SAP confirmations, planned, not started) and a sign-off box. **Print** gives a clean A4 list.
   Past days show what actually ran, with the times SAP confirmed (completed orders included).
-- **Schedule:** the open process orders in the window, on the **filling lines** (all other equipment is on the
-  **Equipment** tab: thawing, dispensing, compounding and storage vessels, freeze dryers, inspection, assembly,
-  packaging, with utilisation per type and unit). Bars are labelled with the **process order number** and
+- **Schedule:** the open process orders in the window, one row per **process step** (parallel batches in lanes)
+  and one row per **filling line**. The **Equipment** tab shows the units the steps occupy: thaw units, compounding
+  vessels and storage vessels, with the waiting time and the **cleaning (CIP/SIP)** after each use, and their
+  utilisation. Bars are labelled with the **process order number** and
   coloured by **product**; a red edge marks an order packed after its due date; dashed rows at the bottom show the
   firmed planned orders after the window per week. Zoom to a week (View buttons or Ctrl + scroll).
   Confirmed operations are drawn with their actual times (hatched); **show produced batches** adds the completed orders of

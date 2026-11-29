@@ -281,13 +281,15 @@ The main planning page.
 
 ![Schedule: Gantt chart with frozen fills (🔒), an incident on L2 and the planning time (blue line)](images/guide-schedule.png)
 
-- **Gantt chart:** one row per filling line (the other equipment is on the [Equipment](#equipment) tab). Bars are
-  labelled with the process order number and
+- **Gantt chart:** one row per **process step** (thawing, dispensing, compounding, filtration, freeze-drying,
+  visual inspection, assembly, packaging) and one row per **filling line**. Batches that run at the same time sit in
+  separate lanes of their step's row. Which thaw unit and which vessels an order uses is on the
+  [Equipment](#equipment) tab. Bars are labelled with the process order number and
   coloured by product. A red edge marks an order packed after its due date. Grey hatched bars are cleaning and
   changeovers; dashed rows at the bottom show firmed planned orders after the window.
   - **Zoom** with the *View* buttons or Ctrl + scroll.
-  - **Show** chooses which lines and look-ahead rows you see. Your browser remembers the choice; hidden rows are
-    only hidden for you, the schedule is unchanged.
+  - **Show** chooses which rows you see (steps, single lines, look-ahead), with the presets *All*, *Filling*,
+    *Upstream* and *Downstream*. Your browser remembers the choice; hidden rows are only hidden for you.
   - **show produced batches** (above the chart) adds the completed orders of the last year (grey, read-only); scroll left to see
     them.
 - **Drag** a filling bar to another time or a compatible line: the order is pinned there.
@@ -318,17 +320,19 @@ The main planning page.
 
 ### Equipment
 
-The same schedule for all other equipment, so the Schedule tab stays focused on the filling lines: thawing,
-dispensing, compounding vessels, storage vessels, freeze dryers, visual inspection, assembly and packaging.
+The equipment the batches occupy, kept apart from the steps so the Schedule stays readable: the **thaw units**,
+the **compounding vessels** and the **storage vessels**, one row each.
 
-![Equipment: thaw units, vessels, freeze dryers, inspection and packaging](images/guide-equipment.png)
+![Equipment: thaw units, compounding and storage vessels with waiting and cleaning](images/guide-equipment.png)
 
-- **Utilisation** per equipment type at the top, and per unit below the chart.
-- **Lighter bars** show waiting: the bulk in the compounding vessel until filtration, the filtered bulk in the
-  storage vessel until the fill has ended, the freeze dryer's turnaround.
-- **Click** a bar to see the order (steps, materials); **right-click** for the same actions as on the Schedule tab.
-- **Show** picks areas or single units, with the presets *All*, *Filling* (vessels and freeze dryers), *Upstream*
-  and *Downstream*; remembered separately from the Schedule tab.
+- **Compounding vessel:** compounding (full colour), then the bulk waits until filtration has ended (lighter
+  bar), then **cleaning** (grey, CIP/SIP, `vessel_clean_h`). The vessel cannot be used again before it is clean.
+- **Storage vessel:** filtration, then the filtered bulk waits until the fill has ended (lighter bar), then
+  cleaning (grey).
+- **Thaw unit:** the thaw of each batch.
+- **Utilisation** per equipment type at the top and per unit below the chart.
+- **Click** a bar to see the order; **right-click** for the same actions as on the Schedule tab. **Show** picks
+  single units or types; remembered separately from the Schedule tab.
 
 ### Dispatch list
 

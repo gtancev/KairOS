@@ -20,6 +20,8 @@ Kinaxis ──planned orders──▶ SAP ──process orders──▶ this too
 | Method | constraint programming (OR-Tools CP-SAT) | capacitated lot-sizing, MILP (SCIP) |
 | Objective | meet due dates, then utilisation, few changeovers, high-speed lines | no backlog > safety stock > low inventory |
 
+**Using the tool** (planners, shift leads, data stewards, administrators): [docs/user-guide.md](docs/user-guide.md).
+
 Live operation (state machines) and architecture, one A4 page each: [docs/diagrams-a4.pdf](docs/diagrams-a4.pdf)
 ([state machine](docs/live-state-machine.svg), [architecture](docs/architecture.svg); drawn by `python docs/make_diagrams.py`).
 

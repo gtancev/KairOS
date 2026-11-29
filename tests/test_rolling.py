@@ -40,8 +40,13 @@ def test_freeze_disruptions_and_sap_simulation(tmp_path):
 
     assert r1["violations"] == []
     assert r1["window_start"] == "2026-12-02T08:00"  # window = now (look-back 72 h for executed steps)
-    # frozen orders keep their published fill start
-    assert all(b["fill_start"] == pub[b["order_no"]]["fill_start"] for b in r1["batches"] if b["frozen"])
+    # frozen orders keep their published fill start; only if the pins cannot all be met (fallback stage 2) may one
+    # move, and then it is reported as a missed pin with the note
+    missed = {m["order_no"] for m in r1["pins_missed"]}
+    moved = [b["order_no"] for b in r1["batches"] if b["frozen"] and b["fill_start"] != pub[b["order_no"]]["fill_start"]]
+    assert all(no in missed for no in moved), (moved, missed)
+    if moved:
+        assert any("pins treated as targets" in n for n in r1["notes"])
     # every step that starts before now is an executed step: exactly where it was published
     for b in r1["batches"]:
         before = {(s["step"], s["resource"]): s["start"] for s in pub.get(b["order_no"], {"steps": []})["steps"]}

@@ -217,7 +217,7 @@ def render(ds: Dataset, tr: TacticalResult, res: OperationalResult, violations: 
         f'<td style="background:{_heat(r["utilization"])[0]};color:{_heat(r["utilization"])[1]}">{r["utilization"] * 100:.0f}%</td></tr>'
         for r in ou)
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Aseptic Scheduling Report</title><style>{CSS}</style></head><body><main>
+<title>KairOS report</title><style>{CSS}</style></head><body><main>
 <h1>Aseptic fill-finish scheduling</h1>
 <p class="lead">Shop-floor schedule (constraint programming) of the SAP process orders in a
 {(res.month_end_h - res.month_start_h) // 24}-day window, with a {len(months)}-month capacity check of the supply plan (MILP). Synthetic dataset: {len(ds.products)} products, {len(ds.materials)} ERP materials, {len(ds.lines)} filling lines.</p>

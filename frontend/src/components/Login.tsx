@@ -37,8 +37,8 @@ export function Login({ session, onDone }: { session: Session | null; onDone: (s
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
           <Logo size={36} />
           <div>
-            <h2 style={{ margin: 0, fontSize: 18 }}>Aseptic scheduling</h2>
-            <span className="note">shop-floor planning</span>
+            <h2 style={{ margin: 0, fontSize: 18 }}>KairOS</h2>
+            <span className="note">the right moment for every batch</span>
           </div>
         </div>
         <p className="note" style={{ marginTop: 0 }}>

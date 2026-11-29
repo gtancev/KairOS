@@ -65,7 +65,7 @@ async def lifespan(app: FastAPI):
     executor.shutdown(wait=False, cancel_futures=True)
 
 
-app = FastAPI(title="Aseptic manufacturing scheduling", lifespan=lifespan)
+app = FastAPI(title="KairOS: aseptic fill-finish scheduling", lifespan=lifespan)
 
 
 @app.middleware("http")

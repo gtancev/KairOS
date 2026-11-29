@@ -1,8 +1,8 @@
 services:
   app:
     build: .
-    image: pharma-scheduling:latest
-    container_name: pharma-scheduling
+    image: kairos:latest
+    container_name: kairos
     ports:
       # bound to localhost: put an HTTPS reverse proxy in front before opening it to other machines
       - "127.0.0.1:8000:8000"

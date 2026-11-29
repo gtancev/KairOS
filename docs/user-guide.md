@@ -1,6 +1,7 @@
-# User guide
+# KairOS user guide
 
-This guide is for the people who work with the scheduling tool every day: production planners, shift leads,
+KairOS (from Greek *kairos*, the right moment) schedules the aseptic fill-finish shop floor. This guide is for
+the people who work with it every day: production planners, shift leads,
 QA and supply planning colleagues who read the dashboard, data stewards and administrators. Installation, the
 SAP connection and the solver are described in the [README](../README.md).
 

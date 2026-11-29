@@ -80,7 +80,7 @@ class Svg:
 
 # ------------------------------------------------------------------ page 1: state machine
 def state_machine(path):
-    g = Svg("Pharma manufacturing scheduling — live operation",
+    g = Svg("KairOS — live operation",
             "Kinaxis plans, SAP holds the orders, the tool schedules the shop floor")
     X, Wb = (40, 302, 564), 190
     c = lambda i: X[i] + Wb / 2
@@ -157,7 +157,7 @@ def state_machine(path):
 
 # ------------------------------------------------------------------ page 2: architecture
 def architecture(path):
-    g = Svg("Pharma manufacturing scheduling — architecture",
+    g = Svg("KairOS — architecture",
             "Shop-floor scheduler in one Docker container; dashed parts are needed for live operation")
     g.box(40, 104, 714, 52, "Browser — planners, data stewards, QA, administrators, viewers",
           ["dashboard, Gantt schedule, capacity check, master data, SAP interface, users and audit trail"], "plain")

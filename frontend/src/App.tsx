@@ -168,8 +168,8 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
         <div className="logo">
           <Logo />
           <div>
-            <b>Aseptic scheduling</b>
-            <small>shop-floor planning</small>
+            <b>KairOS</b>
+            <small>aseptic fill-finish scheduling</small>
           </div>
         </div>
         <nav>

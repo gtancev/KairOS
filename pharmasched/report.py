@@ -170,7 +170,7 @@ def _gantt(ds: Dataset, res: OperationalResult) -> str:
             out.append(f'<rect x="{X(s):.1f}" y="{y + 3}" width="{max((e - s) * sc, 1):.1f}" height="{rowh - 6}" rx="2" fill="{c}"><title>{html.escape(tip)}</title></rect>')
             if text and (e - s) * sc > len(text) * 5.6 + 4:
                 out.append(f'<text x="{X(s) + 3:.1f}" y="{y + 15}" style="fill:#fff;font-size:10px">{text}</text>')
-    for h, name, col in [(res.month_start_h, "month start", "var(--muted)"), (res.month_end_h, "month end", "#e15759")]:
+    for h, name, col in [(res.month_start_h, "now", "var(--muted)"), (res.month_end_h, "window end", "#e15759")]:
         if t0 <= h <= t1:
             out.append(f'<line x1="{X(h):.1f}" x2="{X(h):.1f}" y1="{top - 4}" y2="{Hh - 10}" stroke="{col}" stroke-dasharray="4 3"/>')
     out.append("</svg>")
@@ -188,7 +188,7 @@ def render(ds: Dataset, tr: TacticalResult, res: OperationalResult, violations: 
     for r in ou:
         pool_u.setdefault(r["pool"], []).append(r)
     pu = {p: sum(x["busy_h"] for x in v) / max(sum(x["avail_h"] for x in v), 1) * 100 for p, v in pool_u.items()}
-    late = [b for b in res.batches if b["fill_e"] > res.month_end_h]
+    late = [b for b in res.batches if b.get("tardiness_h", 0) > 0]
     span_days = (res.makespan_h - res.month_start_h) / 24
     waits = sum(1 for b in res.batches if any(v > res.month_start_h for v in b.get("lb", {}).values()))
 
@@ -200,13 +200,13 @@ def render(ds: Dataset, tr: TacticalResult, res: OperationalResult, violations: 
         (f"{avg('THAW'):.0f}% / {peak('THAW'):.0f}%", "thaw units avg / peak (tactical)"),
     ]
     okpis = [
-        (f"{len(res.batches)}", f"batches scheduled in {res.month}"),
-        (f"{span_days:.1f} d", "month start to last order packed"),
+        (f"{len(res.batches)}", "process orders scheduled"),
+        (f"{span_days:.1f} d", "now to last order packed"),
         (f"{waits}", "orders with a step waiting for material release"),
         (f"{pu.get('LYO', 0):.0f}%", "freeze dryer utilisation"),
         (f"{pu.get('THAW', 0):.0f}%", "thaw unit utilisation"),
         (f"{pu.get('LINE', 0):.0f}%", "filling line occupancy (incl. cleaning)"),
-        (f"{len(late)}", "batches filled after month end"),
+        (f"{len(late)}", "orders packed after their due date"),
         ("OK" if not violations else f"{len(violations)} issues", "independent constraint check"),
     ]
     kp = lambda ks: '<div class="kpis">' + "".join(f'<div class="kpi"><b>{a}</b><span>{html.escape(b)}</span></div>' for a, b in ks) + "</div>"
@@ -219,17 +219,17 @@ def render(ds: Dataset, tr: TacticalResult, res: OperationalResult, violations: 
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aseptic Scheduling Report</title><style>{CSS}</style></head><body><main>
 <h1>Aseptic fill-finish scheduling</h1>
-<p class="lead">Rolling {len(months)}-month tactical plan (capacitated lot-sizing, MILP) feeding a batch-level operational schedule
-(constraint programming) for {res.month}. Synthetic dataset: {len(ds.products)} products, {len(ds.materials)} ERP materials, {len(ds.lines)} filling lines.</p>
+<p class="lead">Shop-floor schedule (constraint programming) of the SAP process orders in a
+{(res.month_end_h - res.month_start_h) // 24}-day window, with a {len(months)}-month capacity check of the supply plan (MILP). Synthetic dataset: {len(ds.products)} products, {len(ds.materials)} ERP materials, {len(ds.lines)} filling lines.</p>
 {kp(kpis)}
-<h2>Tactical capacity: utilisation per resource and month (%)</h2>
+<h2>Capacity check: utilisation per resource and month (%)</h2>
 <p class="note">Load divided by available hours after maintenance and shutdowns. The plan may load each pool only up to its efficiency factor
 (thaw and freeze dryers 90%, lines 85%), so values near those limits mark the binding bottleneck.</p>
 <div class="scroll">{_heatmap(ds, tr)}</div>
 <h2>Batches per month by format</h2>
 <div class="legend">{''.join(f'<span><i style="background:{c}"></i>{f}</span>' for f, c in FORMAT_COLORS.items())}</div>
 <div class="scroll">{_batch_bars(tr)}</div>
-<h2>Operational schedule: {res.month}</h2>
+<h2>Shop-floor schedule (window from now)</h2>
 {kp(okpis)}
 <div class="legend">{prod_legend}<span><i style="background:#b5b5b8"></i>cleaning + sterilisation</span>
 <span><i style="background:#55555a"></i>extended cleaning (every {ds.params['campaign_size']} batches)</span>
@@ -237,6 +237,6 @@ def render(ds: Dataset, tr: TacticalResult, res: OperationalResult, violations: 
 <p class="note">Hover a bar for details. Vessel rows show compounding (solid) and the time the vessel stays occupied until the fill ends and it is cleaned (light).
 Solver: {res.status}, {res.solve_time_s:.0f}s.</p>
 <div class="scroll">{_gantt(ds, res)}</div>
-<h2>Operational utilisation (month start to last order packed)</h2>
+<h2>Utilisation in the scheduling window</h2>
 <div class="scroll"><table><tr><th>Resource</th><th>Pool</th><th>Busy h</th><th>Available h</th><th>Utilisation</th></tr>{util_rows}</table></div>
 </main></body></html>"""

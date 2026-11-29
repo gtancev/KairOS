@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { api, Incident, OperationalResult, Scenario } from "../api";
+import { api, Incident, Job, OperationalResult, Scenario } from "../api";
 import { useSession } from "../session";
 import { SignDialog } from "./Login";
 import { addHours, ago, fmtTime } from "../util";
 
 interface Props {
   scenario: Scenario;
-  month: string;
   res: OperationalResult | null;
   published: OperationalResult | null;
   incidents: Incident[];
@@ -14,11 +13,14 @@ interface Props {
   onIncidents: (list: Incident[]) => void;
   onPublished: () => void;
   onError: (msg: string) => void;
+  onJob: (j: Job) => void;
+  busy: boolean;
 }
 
 /** Planning time, publishing, and disruptions (incidents) for rolling planning. */
-export function RollBar({ scenario, month, res, published, incidents, onScenario, onIncidents, onPublished, onError }: Props) {
-  const now = scenario.now ?? `${month}-01T00:00`;
+export function RollBar({ scenario, res, published, incidents, onScenario, onIncidents, onPublished, onError, onJob, busy }: Props) {
+  const now = scenario.now ?? res?.now ?? new Date().toISOString().slice(0, 16);
+  const [simMsg, setSimMsg] = useState<string | null>(null);
   const [nowDraft, setNowDraft] = useState(now);
   const [form, setForm] = useState(false);
   const [inc, setInc] = useState({ resource: "", start: now, end: addHours(now, 48), reason: "" });
@@ -41,8 +43,22 @@ export function RollBar({ scenario, month, res, published, incidents, onScenario
       return;
     }
     try {
-      await api.publish(scenario.id, month);
+      const r = await api.publish(scenario.id);
+      setSimMsg(`published · ${r.outbox.added + r.outbox.updated} order change(s) queued for SAP`);
       onPublished();
+    } catch (e) {
+      onError(String(e));
+    }
+  };
+  const simulate = async () => {
+    try {
+      const r = await api.simulate(scenario.id, 1);
+      setSimMsg(
+        `demo: now ${fmtTime(r.now)} · ${r.confirmed} confirmed, ${r.partly_confirmed} started, ${r.released} released, ` +
+          `${r.converted} planned order(s) converted · re-optimising`,
+      );
+      onJob(r.job);
+      onScenario();
     } catch (e) {
       onError(String(e));
     }
@@ -83,11 +99,12 @@ export function RollBar({ scenario, month, res, published, incidents, onScenario
     <>
       {signing && (
         <SignDialog
-          title={`Publish the ${month} schedule`}
-          meaning="Approved: schedule released to the shop floor and to SAP"
+          title="Publish the schedule"
+          meaning="Approved: schedule released to the shop floor; changed order dates to SAP"
           onCancel={() => setSigning(false)}
           onSign={async (password, comment) => {
-            await api.publish(scenario.id, month, password, comment);
+            const r = await api.publish(scenario.id, password, comment);
+            setSimMsg(`published · ${r.outbox.added + r.outbox.updated} order change(s) queued for SAP`);
             setSigning(false);
             onPublished();
           }}
@@ -101,8 +118,9 @@ export function RollBar({ scenario, month, res, published, incidents, onScenario
         <button className="btn small" disabled={nowDraft.slice(0, 16) === now.slice(0, 16)} onClick={() => setNow(nowDraft)}>
           Set
         </button>
-        <button className="btn small" onClick={() => setNow(addHours(now, 24))} title="Advance the planning time by one day">
-          +1 day
+        <button className="btn small" onClick={simulate} disabled={busy || !res}
+          title="Demo without SAP: one day passes; SAP confirms finished orders, releases the next ones, and planned orders entering the opening period are converted. Then the schedule is re-optimised.">
+          ▶ 1 day (demo SAP)
         </button>
         <span className="note">frozen zone: published orders filling before {fmtTime(addHours(now, 72))}</span>
         <span className="sep" />
@@ -119,6 +137,11 @@ export function RollBar({ scenario, month, res, published, incidents, onScenario
           ⚠ Report incident
         </button>
       </div>
+      {simMsg && (
+        <div className="banner" onClick={() => setSimMsg(null)}>
+          {simMsg} <span className="note">(click to dismiss)</span>
+        </div>
+      )}
       {form && (
         <div className="panel">
           <h3>Report an incident (equipment cannot run)</h3>

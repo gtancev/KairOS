@@ -4,10 +4,10 @@ export interface Scenario {
   created: number;
   parent: string | null;
   data_version: number;
-  results: { tactical: boolean; operational: string[]; published?: string[] };
+  results: { tactical: boolean; operational: boolean; published?: boolean };
   now?: string; // planning time
   first_month?: string;
-  history?: { month: string; batches: number; rolled_at: string }[];
+  history?: { until: string; confirmed: number; converted: number; at: string }[];
 }
 
 export interface Incident {
@@ -103,6 +103,12 @@ export interface Batch {
   qa_release: string;
   done: string;
   late: boolean;
+  due?: string | null; // SAP basic finish date (packed by the end of the day)
+  status?: string; // SAP system status
+  qty?: number;
+  prod_version?: string;
+  planned_order?: string;
+  tardiness_h?: number;
   pin_line: string | null;
   pin_fill_start: string | null;
   not_before: string | null;
@@ -112,32 +118,86 @@ export interface Batch {
   hold_until?: string | null;
 }
 
+/** A process order from SAP plus the planner's decisions. */
 export interface ProcessOrder {
   order_no: string;
   material: string;
   description: string;
-  planned_line: string;
-  pin_line: string | null;
-  pin_fill_start: string | null;
-  not_before: string | null;
+  qty: number;
+  due: string;
+  status: string; // SAP: CRTD, REL, PCNF
+  prod_version: string;
+  planned_order: string;
+  planned_line: string | null;
+  pin_line?: string | null;
+  pin_fill_start?: string | null;
+  not_before?: string | null;
   hold_until?: string | null;
   hold_reason?: string | null;
   unfrozen?: boolean;
-  status?: string;
-  replaces?: string;
-  reject_reason?: string;
+  rejected?: boolean;
+  reject_reason?: string | null;
 }
 
 export interface OrdersDoc {
-  month: string;
   created: number;
   orders: ProcessOrder[];
   changed: boolean;
 }
 
 export type OrderChange = Partial<
-  Pick<ProcessOrder, "pin_line" | "pin_fill_start" | "not_before" | "hold_until" | "hold_reason" | "unfrozen">
+  Pick<ProcessOrder, "pin_line" | "pin_fill_start" | "not_before" | "hold_until" | "hold_reason" | "unfrozen" | "rejected">
 >;
+
+export interface LookaheadOrder {
+  planned_order: string;
+  material: string;
+  description: string;
+  product_id: string;
+  format: string;
+  qty: number;
+  firmed: boolean;
+  start: string;
+  due: string;
+}
+
+export interface WeekLoad {
+  busy_h: number;
+  avail_h: number;
+  load: number | null;
+}
+
+export interface Dashboard {
+  now: string;
+  scheduled: boolean;
+  stale: boolean;
+  solved_at?: number | null;
+  published_at?: number | null;
+  at_risk: {
+    order_no: string; material: string; description: string; product_id: string; status?: string; due?: string | null;
+    packed: string | null; late_h: number | null; line_id: string | null; reasons: string[];
+  }[];
+  capacity: { weeks: string[]; rows: { id: string; label: string; kind: string; weeks: WeekLoad[] }[] };
+  lookahead: { week: string; VIAL: number; LYO: number; PFS: number; total: number }[];
+  materials: {
+    order_no: string; material: string; component: string; description: string; step: string;
+    lots: { lot: string; status: string; release_date: string }[]; shortage: number; needed: string | null;
+    ready: string | null; slack_h: number | null; critical: boolean;
+  }[];
+  disruptions: {
+    incidents: (Incident & { open_h: number })[];
+    affected?: string[];
+    holds: { order_no: string; material: string; until: string; reason?: string | null }[];
+    rejected: { order_no: string; material: string; reason?: string | null; status?: string }[];
+  };
+  kpis: {
+    open_orders?: number; scheduled?: number; unscheduled?: number; on_time_share?: number | null; late_orders?: number;
+    late_days?: number; line_utilization?: Record<string, number>; changeovers?: number;
+    moved_since_publish?: number | null; new_since_publish?: number | null; frozen?: number; lookahead_orders?: number;
+    horizon_days?: number;
+  };
+  adherence?: { available: boolean; note: string };
+}
 
 export interface OperationalResult {
   status: string;
@@ -150,6 +210,8 @@ export interface OperationalResult {
   month_end: string;
   makespan: string;
   makespan_days: number;
+  horizon_days: number;
+  lookahead: LookaheadOrder[];
   resources: { id: string; label: string; pool: string; title?: string; line_type?: string }[];
   batches: Batch[];
   notes: string[];
@@ -223,9 +285,9 @@ export interface ImportPreview {
 export interface OutboxEntry {
   id: string;
   created: string;
-  kind: "CREATE" | "CHANGE" | "CANCEL";
+  kind: "CHANGE";
   order_no: string;
-  month: string;
+  material?: string;
   status: "open" | "exported";
   exported_at?: number;
   exported_via?: string;
@@ -317,24 +379,26 @@ export const api = {
     call<Scenario>("PUT", `${s(id)}/data/${table}`, payload),
   solveTactical: (id: string, time_limit: number) =>
     call<Job>("POST", `${s(id)}/solve/tactical`, { time_limit }),
-  solveOperational: (id: string, month: string, time_limit: number, fix_lines: boolean, warm = true) =>
-    call<Job>("POST", `${s(id)}/solve/operational`, { month, time_limit, fix_lines, warm }),
-  orders: (id: string, month: string) => call<OrdersDoc>("GET", `${s(id)}/orders/${month}`),
-  recreateOrders: (id: string, month: string) =>
-    call<OrdersDoc>("POST", `${s(id)}/orders/${month}/create?replace=true`),
-  changeOrder: (id: string, month: string, order: string, change: OrderChange) =>
-    call<OrdersDoc>("PATCH", `${s(id)}/orders/${month}/${order}`, change),
-  rejectOrder: (id: string, month: string, order: string, reason: string) =>
-    call<OrdersDoc>("POST", `${s(id)}/orders/${month}/${order}/reject`, { reason }),
+  solveOperational: (id: string, time_limit: number, fix_lines: boolean, warm = true) =>
+    call<Job>("POST", `${s(id)}/solve/operational`, { time_limit, fix_lines, warm }),
+  orders: (id: string) => call<OrdersDoc>("GET", `${s(id)}/orders`),
+  changeOrder: (id: string, order: string, change: OrderChange) =>
+    call<OrdersDoc>("PATCH", `${s(id)}/orders/${order}`, change),
+  rejectOrder: (id: string, order: string, reason: string) =>
+    call<OrdersDoc>("POST", `${s(id)}/orders/${order}/reject`, { reason }),
   setNow: (id: string, now: string) => call<Scenario>("PATCH", `${s(id)}/settings`, { now }),
   incidents: (id: string) => call<Incident[]>("GET", `${s(id)}/incidents`),
   addIncident: (id: string, inc: Omit<Incident, "id">) => call<Incident[]>("POST", `${s(id)}/incidents`, inc),
   changeIncident: (id: string, iid: string, change: Partial<Omit<Incident, "id">>) =>
     call<Incident[]>("PATCH", `${s(id)}/incidents/${iid}`, change),
   deleteIncident: (id: string, iid: string) => call<Incident[]>("DELETE", `${s(id)}/incidents/${iid}`),
-  publish: (id: string, month: string, password?: string, comment = "") =>
-    call<{ published_at: number }>("POST", `${s(id)}/publish/${month}`, { password, comment }),
-  published: (id: string, month: string) => call<OperationalResult>("GET", `${s(id)}/published/${month}`),
+  publish: (id: string, password?: string, comment = "") =>
+    call<{ published_at: number; outbox: { added: number; updated: number } }>("POST", `${s(id)}/publish`, { password, comment }),
+  published: (id: string) => call<OperationalResult>("GET", `${s(id)}/published`),
+  simulate: (id: string, days: number) =>
+    call<{ now: string; confirmed: number; partly_confirmed: number; released: number; converted: number; job: Job }>(
+      "POST", `${s(id)}/simulate`, { days }),
+  dashboard: (id: string) => call<Dashboard>("GET", `${s(id)}/dashboard`),
   ioTables: (id: string) => call<IoTable[]>("GET", `${s(id)}/io/tables`),
   setSources: (id: string, changes: Record<string, string>) => call<Record<string, string>>("PUT", `${s(id)}/io/sources`, changes),
   preview: (id: string, table: string, filename: string, content_base64: string, mode: string, column_map?: Record<string, string>) =>
@@ -353,10 +417,7 @@ export const api = {
   fileUrl: (id: string, table: string, fmt: string) => `${s(id)}/io/file/${table}?fmt=${fmt}`,
   workbookUrl: (id: string) => `${s(id)}/io/workbook`,
   outboxUrl: (id: string, fmt: string, status = "open") => `${s(id)}/outbox/export?fmt=${fmt}&status=${status}`,
-  roll: (id: string) =>
-    call<{ closed: string; first_month: string; new_month: string; batches_closed: number; job: Job }>("POST", `${s(id)}/roll`),
   jobs: (scenario?: string) => call<Job[]>("GET", `/api/jobs${scenario ? `?scenario=${scenario}` : ""}`),
   tactical: (id: string) => call<TacticalResult>("GET", `${s(id)}/results/tactical`),
-  operational: (id: string, month: string) =>
-    call<OperationalResult>("GET", `${s(id)}/results/operational/${month}`),
+  operational: (id: string) => call<OperationalResult>("GET", `${s(id)}/results/operational`),
 };

@@ -1,5 +1,7 @@
-from pharmasched.data import load_dataset
-from pharmasched.operational import solve_operational
+from datetime import datetime
+
+from pharmasched.data import load_dataset, month_start
+from pharmasched.operational import Order, solve_operational
 from pharmasched.synthetic import generate
 from pharmasched.tactical import solve_tactical
 from pharmasched.validate import validate
@@ -15,21 +17,25 @@ def test_end_to_end(tmp_path):
     for r in util.itertuples():
         pool = "LINE" if r.resource in ds.lines else r.resource
         assert r.utilization <= ds.params["tactical_efficiency"][pool] + 1e-6
-    month = ds.months()[0]
-    batches = tr.batches_in(month)
-    assert 12 <= len(batches) <= 40
-    res = solve_operational(ds, month, batches, time_limit_s=30, workers=4)
+    # the schedule works on SAP process orders in the window from now (opening period)
+    assert 25 <= len(ds.process_orders) <= 60 and ds.planned_orders
+    line_of = {(m, v): l for m, lv in ds.prod_versions.items() for l, v in lv.items()}
+    orders = [Order(p.order_no, p.material, line_of.get((p.material, p.prod_version)), due=p.due, status=p.status)
+              for p in sorted(ds.process_orders, key=lambda p: p.due)]
+    res = solve_operational(ds, month_start("2027-02"), orders, time_limit_s=30, workers=4)
     # every order is either scheduled or reported as not schedulable (material shortage)
-    assert len(res.batches) + len(res.unscheduled) == len(batches)
-    assert len(res.batches) >= len(batches) - 3
+    assert len(res.batches) + len(res.unscheduled) == len(orders)
+    assert len(res.batches) >= len(orders) - 3
     assert validate(ds, res) == []
+    assert res.month_end_h - res.month_start_h == 24 * ds.params["horizon_days"]
+    assert all(b["tardiness_h"] == max(0, b["end"] - b["due_h"]) for b in res.batches)
 
 
 def test_validator_catches_violation(tmp_path):
     generate(tmp_path, "2027-02", 3)
     ds = load_dataset(tmp_path)
     mats = [m for m in ds.materials if ds.materials[m].fmt == "LYO"][:3]
-    res = solve_operational(ds, "2027-02", [(m, "L2") for m in mats], time_limit_s=10, workers=4)
+    res = solve_operational(ds, datetime(2027, 2, 1), [(m, "L2") for m in mats], time_limit_s=10, workers=4)
     assert validate(ds, res) == []
     res.batches[0]["fill_e"] += 100  # break the bulk hold and the fill duration
     assert validate(ds, res)
@@ -37,18 +43,17 @@ def test_validator_catches_violation(tmp_path):
 
 def test_materials_pins_and_new_steps(tmp_path):
     from pharmasched.materials import reserve
-    from pharmasched.operational import Order
 
     generate(tmp_path, "2026-12", 3)
     ds = load_dataset(tmp_path)
     syringe = next(m for m in ds.materials.values() if m.fmt == "PFS")
     vial = next(m for m in ds.materials.values() if m.fmt == "VIAL")
     orders = [Order("1000001", syringe.material, "L4"), Order("1000002", vial.material, "L2")]
-    res_ = reserve(ds, "2026-12", [(o.order_no, o.material) for o in orders])
+    res_ = reserve(ds, "", [(o.order_no, o.material) for o in orders])
     # the plunger-rod lot of the synthetic data is released on 10 Dec: assembly must wait for it
     rod = next(it for it in res_["1000001"] if it["component"] == "ROD-1ML")
     assert rod["ready"] is not None
-    r = solve_operational(ds, "2026-12", orders, time_limit_s=10, workers=4, reservations=res_)
+    r = solve_operational(ds, datetime(2026, 12, 1), orders, time_limit_s=10, workers=4, reservations=res_)
     assert validate(ds, r) == []
     b = {x["order_no"]: x for x in r.batches}
     assert "asm_s" in b["1000001"] and "pack_s" in b["1000001"] and "asm_s" not in b["1000002"]
@@ -57,7 +62,7 @@ def test_materials_pins_and_new_steps(tmp_path):
     want = r.to_datetime(b["1000002"]["fill_s"] + 48)
     orders[1].pin_line, orders[1].pin_fill_start = "L1", want
     orders[0].not_before = r.to_datetime(b["1000001"]["fill_s"] + 72)
-    r2 = solve_operational(ds, "2026-12", orders, time_limit_s=10, workers=4, reservations=res_,
+    r2 = solve_operational(ds, datetime(2026, 12, 1), orders, time_limit_s=10, workers=4, reservations=res_,
                            hint={x["order_no"]: x for x in r.batches})
     b2 = {x["order_no"]: x for x in r2.batches}
     assert validate(ds, r2) == []
@@ -66,8 +71,6 @@ def test_materials_pins_and_new_steps(tmp_path):
 
 
 def test_container_changeovers(tmp_path):
-    from pharmasched.operational import Order
-
     generate(tmp_path, "2027-02", 3)
     ds = load_dataset(tmp_path)
     by_c = {}
@@ -81,7 +84,7 @@ def test_container_changeovers(tmp_path):
     # three batches pinned to one line, alternating sizes: at least one changeover on the line and on inspection
     orders = [Order("1", small.material, "L2", pin_line="L2"), Order("2", large.material, "L2", pin_line="L2"),
               Order("3", small.material, "L2", pin_line="L2")]
-    r = solve_operational(ds, "2027-02", orders, time_limit_s=10, workers=4)
+    r = solve_operational(ds, datetime(2027, 2, 1), orders, time_limit_s=10, workers=4)
     assert validate(ds, r) == []
     cos = [e for e in r.line_events if e["kind"] == "changeover"]
     assert any(e["line_id"] == "L2" for e in cos) and any(e["line_id"] == "VIV1" for e in cos)
@@ -112,3 +115,18 @@ def test_maintenance_and_media_fills(tmp_path):
         assert not any(x.start < y.end and y.start < x.end for x in ma for y in mb)
     # L4's July maintenance runs into the summer shutdown: its media fill slips past the 190-day limit
     assert any(w.startswith("L4") for w in ds.media_fill_warnings())
+
+
+def test_due_dates_set_the_sequence(tmp_path):
+    """Two batches on one line: the one due earlier is filled first, whatever the order numbers say."""
+    generate(tmp_path, "2027-02", 3)
+    ds = load_dataset(tmp_path)
+    vial = next(m for m in ds.materials.values() if m.fmt == "VIAL" and m.container == "VIAL-5ML")
+    start = datetime(2027, 2, 1)
+    late, early = datetime(2027, 2, 25), datetime(2027, 2, 9)
+    orders = [Order("1000001", vial.material, "L2", pin_line="L2", due=late),
+              Order("1000002", vial.material, "L2", pin_line="L2", due=early)]
+    r = solve_operational(ds, start, orders, time_limit_s=10, workers=4)
+    b = {x["order_no"]: x for x in r.batches}
+    assert b["1000002"]["fill_s"] < b["1000001"]["fill_s"]
+    assert validate(ds, r) == []

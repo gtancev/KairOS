@@ -21,6 +21,8 @@ the import preview and saved as a profile.
 | CS12/CS13 | BOM explosion | `bom` |
 | MD63 | planned independent requirements | `demand` |
 | IW38 | maintenance orders | `downtime` |
+| COOIS | process orders | `process_orders` |
+| MD16 | planned orders | `planned_orders` |
 
 Stock-type columns (batch stock lists): **UNRESTRICTED** ← `CLABS`, `LABST`, `Unrestricted`, `Unrestricted-Use Stock`, `Unrestricted Stock`, `Unrestr.-use stock`, `Frei verwendbar`, `Frei verwendbarer Bestand`, `Frei verw.`, `Frei verw. Bestand`; **QUALITY** ← `CINSM`, `INSME`, `In Quality Insp.`, `In quality insp.`, `Quality Inspection`, `Stock in Quality Insp.`, `Qualitätsprüfung`, `In Qualitätsprüfung`, `Qualitätsprüfbestand`, `Qual.prüfung`; **BLOCKED** ← `CSPEM`, `SPEME`, `Blocked`, `Blocked Stock`, `Blocked stock`, `Gesperrt`, `Gesperrter Bestand`, `Sperrbestand`
 
@@ -202,6 +204,43 @@ Accepted SAP field / API names: `ARBPL` → `work_center`, `WorkCenter` → `wor
 | `kind` | `AUFK-AUART (mapped)` | SHUTDOWN, MAINTENANCE, REQUALIFICATION, MEDIA_FILL |  |
 
 Accepted SAP field / API names: `GSTRP` → `start`, `GLTRP` → `end`, `KTEXT` → `reason`
+
+## Process orders (`process_orders`)
+
+- **S/4HANA:** Process orders (AFKO/AFPO/AUFK, status JEST), converted from planned orders
+- **API:** API_PROCESS_ORDER_2_SRV (A_ProcessOrder_2)
+- **Key:** order_no
+
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `order_no` | `AUFK-AUFNR` | process order number | Order, Process order, Order Number, Auftrag, Prozessauftrag, Auftragsnummer |
+| `material` | `AFPO-MATNR` | material number | Material, Material Number, Materialnummer |
+| `qty` | `AFKO-GAMNG` | order quantity | Order quantity, Order Quantity, Target quantity, Total quantity, Auftragsmenge, Sollmenge, Gesamtmenge |
+| `uom` | `AFKO-GMEIN` | unit of measure | Unit of measure, Unit, Base Unit of Measure, Mengeneinheit, ME, BME |
+| `prod_version` | `AFPO-VERID` | production version (line) | Production Version, Production version, Prod. Version, Version, Fertigungsversion, FVers |
+| `due_date` | `AFKO-GLTRP` | basic finish date: packed by the end of this day | Basic finish date, Basic fin. date, Basic fin., Basic finish, Eckende, Eckendtermin |
+| `status` | `JEST system status` | CRTD, REL, PCNF, CNF or TECO | System Status, System status, Status, Systemstatus |
+| `planned_order` | `AFPO-PLNUM` | planned order it was converted from | Planned order, Planned Order, Planauftrag |
+
+Accepted SAP field / API names: `AUFNR` → `order_no`, `ManufacturingOrder` → `order_no`, `MATNR` → `material`, `Material` → `material`, `GAMNG` → `qty`, `TotalQuantity` → `qty`, `GMEIN` → `uom`, `ProductionUnit` → `uom`, `VERID` → `prod_version`, `ProductionVersion` → `prod_version`, `GLTRP` → `due_date`, `MfgOrderPlannedEndDate` → `due_date`, `PLNUM` → `planned_order`, `PlannedOrder` → `planned_order`
+
+## Planned orders (look-ahead) (`planned_orders`)
+
+- **S/4HANA:** Planned orders (PLAF), firmed by the supply planning system
+- **API:** API_PLANNED_ORDERS (A_PlannedOrder)
+- **Key:** planned_order
+
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `planned_order` | `PLAF-PLNUM` | planned order number | Planned order, Planned Order, Planauftrag |
+| `material` | `PLAF-MATNR` | material number | Material, Material Number, Materialnummer |
+| `qty` | `PLAF-GSMNG` | total quantity | Order quantity, Total quantity, Planned order quantity, Quantity, Gesamtmenge, Planauftragsmenge, Menge |
+| `uom` | `PLAF-MEINS` | unit of measure | Unit of measure, Unit, Base Unit of Measure, Mengeneinheit, ME, BME |
+| `start_date` | `PLAF-PSTTR` | order start date | Order start, Order start date, Start date, Basic start date, Eckstart, Starttermin |
+| `due_date` | `PLAF-PEDTR` | order finish date | Order finish, Order finish date, Finish date, Basic finish date, Eckende, Endtermin |
+| `firmed` | `PLAF-AUFFX` | firming indicator (X) | Firming, Firmed, Firming indicator, Fixiert, Fixierungskennzeichen, Fix. |
+
+Accepted SAP field / API names: `PLNUM` → `planned_order`, `PlannedOrder` → `planned_order`, `MATNR` → `material`, `Material` → `material`, `GSMNG` → `qty`, `TotalQuantity` → `qty`, `MEINS` → `uom`, `BaseUnit` → `uom`, `PSTTR` → `start_date`, `PlndOrderPlannedStartDate` → `start_date`, `PEDTR` → `due_date`, `PlndOrderPlannedEndDate` → `due_date`, `AUFFX` → `firmed`, `PlannedOrderIsFirm` → `firmed`
 
 ## Products (`products`)
 

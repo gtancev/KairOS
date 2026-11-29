@@ -1,19 +1,24 @@
 # Pharma manufacturing scheduling
 
-Planning and scheduling for **aseptic fill-finish manufacturing**, in two linked levels:
+**Shop-floor scheduling** for **aseptic fill-finish manufacturing**. What to make and by when comes from the
+supply plan: the supply planning system (e.g. Kinaxis) creates firmed planned orders in SAP, and the planner
+converts them into **process orders** when they enter the opening period. This tool decides only **when and on
+which equipment** each process order runs, and shows where the shop floor cannot deliver what was planned.
 
-| | Tactical plan | Operational schedule |
+```
+Kinaxis ──planned orders──▶ SAP ──process orders──▶ this tool ──new dates / lines (CHANGE)──▶ SAP
+                                (planner converts)     │
+                                                       └──▶ dashboard: late orders, capacity, materials, disruptions
+```
+
+| | Shop-floor schedule (the tool's job) | Capacity check (optional) |
 |---|---|---|
-| Horizon | rolling 24 months | one month (plus overflow) |
-| Grain | material x line x month | batch x operation x hour |
-| Decides | how many batches, on which line, in which month, within capacity and component supply | exact start/end of every step on every resource unit |
-| Method | capacitated lot-sizing, MILP (SCIP via OR-Tools) | constraint programming (OR-Tools CP-SAT) |
-| Objective | no backlog > safety stock > low inventory > high-speed lines | **max. utilisation** = min. makespan of the fixed workload |
-
-The tactical plan's batches for a month become the operational model's input. The operational
-model then reports what actually fits, for example whether all batches are filled before month end.
-
-![flow](docs/flow.svg)
+| Horizon | rolling window from "now", 6 weeks by default (= SAP opening period), plus a look-ahead of firmed planned orders | 24 months |
+| Input | open SAP process orders with due date (basic finish date), status and production version | supply plan per material and month |
+| Grain | batch x operation x hour, every equipment unit | material x line x month |
+| Decides | exact start/end of every step, line, sequence | nothing is created: does the supply plan fit lines, thawing, freeze dryers? |
+| Method | constraint programming (OR-Tools CP-SAT) | capacitated lot-sizing, MILP (SCIP) |
+| Objective | meet due dates, then utilisation, few changeovers, high-speed lines | no backlog > safety stock > low inventory |
 
 Live operation (state machines) and architecture, one A4 page each: [docs/diagrams-a4.pdf](docs/diagrams-a4.pdf)
 ([state machine](docs/live-state-machine.svg), [architecture](docs/architecture.svg); drawn by `python docs/make_diagrams.py`).
@@ -25,26 +30,29 @@ docker compose up -d --build
 ```
 
 Then open **http://localhost:8000** and sign in as `admin` (initial password: `docker compose logs | grep "Initial login"`, see [Users, roles, audit trail](#users-roles-audit-trail)). On first start the app creates a *Baseline* scenario from the
-synthetic dataset and plans 24 months automatically (about a minute).
+synthetic dataset and schedules its process orders automatically (about a minute).
 
-- **Tactical plan:** capacity heatmap per resource and month, with a corner mark where maintenance or a media fill
-  cuts capacity and a warning when media fills are too far apart. Click a month for its batches by line, the
-  downtime that month and any component that limits it, then schedule it.
-- **Schedule:** bars are labelled with the **process order number** and coloured by **product**; zoom to a week
-  (View buttons or Ctrl + scroll) to read the numbers on short steps. The month's batches become **process orders** (numbered like ERP orders, kept across re-solves).
-  A Gantt chart shows every step on every unit, cleanings, downtime, and an orange marker where a step waited for a
-  material release.
+- **Dashboard** (read-only, also for the supply planning team): orders packed after their SAP due date with the
+  reason (material release, capacity, hold, incident, due date shorter than the throughput time), orders that
+  cannot be scheduled, booked capacity per week for every line and equipment group, the look-ahead of firmed
+  planned orders, components not released in time, open incidents, holds and rejected batches, and key figures
+  (on-time share, line utilisation, changeovers, orders moved since publishing). Click an order to open it in the
+  schedule. Plan vs. actual appears once SAP confirmations are read.
+- **Schedule:** the open process orders in the window. Bars are labelled with the **process order number** and
+  coloured by **product**; a red edge marks an order packed after its due date; dashed rows at the bottom show the
+  firmed planned orders after the window per week. Zoom to a week (View buttons or Ctrl + scroll).
   - **Drag** a filling bar to another time or compatible line: the order is pinned there (📌).
   - **Right-click** any bar (or table row): show order and linked materials, pin here / unpin, move to the other
-    line, push later by a day or a week, set a "fill not before" date, clear constraints, re-optimise.
+    line, push later, "fill not before", hold, reject, unfreeze, re-optimise.
   - **Re-optimise** rebuilds the rest of the plan around the pins, starting from the current schedule;
-    **From scratch** ignores it.
-  - The order panel lists the **linked materials**: components, quantities, reserved lots with release status, and
-    which component a step waited for, plus packed date and earliest QA release.
-- **Master data:** edit demand (with a "+x % from/to" what-if tool), stock, materials, bill of materials,
-  components, component lots, products, lines, equipment, downtime and rules (incl. material policy).
-  Edits are validated before they are saved.
-- **Scenarios:** duplicate a scenario, change its data, re-plan and compare. Every scenario keeps its own data and results.
+    **From scratch** ignores it. "Keep SAP lines" keeps the line of each order's production version.
+  - The order panel shows the SAP data (status, due date, quantity, planned order) and the **linked materials**:
+    components, reserved lots with release status, and which component a step waited for.
+- **Capacity check** (optional): does the supply plan (monthly demand) fit over 24 months? Heatmap per resource and
+  month with maintenance and media-fill marks. It creates no orders.
+- **Master data:** process orders and planned orders (from SAP, read-only), stock, materials, bill of materials,
+  components, lots, products, lines, equipment, downtime and rules. Edits are validated before they are saved.
+- **Scenarios:** duplicate a scenario, change its data, reschedule and compare.
 
 Solves run in a background process, so the UI stays responsive. Data lives in the Docker volume
 `scheduling-data` and survives restarts and rebuilds. The port is bound to `127.0.0.1`; serve it behind HTTPS (reverse proxy) before opening it to other machines.
@@ -79,7 +87,7 @@ Sign-in is on by default (`AUTH_ENABLED=1`). On the first start an `admin` accou
 | Role | May |
 |---|---|
 | Viewer | read everything |
-| Planner | schedules, process orders, pins/holds/incidents, publish (signed), advance month, outbox / send to SAP |
+| Planner | schedules, pins/holds/rejects/incidents, publish (signed), demo day, outbox / send to SAP |
 | Data steward | master data, imports, data ownership, fetch from SAP, audit trail |
 | Administrator | everything, plus users |
 
@@ -119,45 +127,55 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
   with a sheet per table and the SAP mapping.
 - **Data ownership per table:** *maintained here*, *from SAP* (read-only in the screens, changes only by import) or
   *local override* (SAP data changed locally for a what-if, never written back).
-- **Outbox:** publishing a schedule queues new, changed and cancelled process orders in the structure of the S/4HANA
-  process order API (header + operations with work centres). Download as JSON or CSV, enter/upload in SAP, mark as
-  exported, or send them with the connector.
-- **S/4HANA connector (OData V2):** "Fetch from SAP" reads component lots (batch stock incl. stock type),
-  finished-goods stock, production versions, BOMs and planned independent requirements into the same preview as a
-  file upload; "Send to SAP" posts the outbox (CREATE = POST, CHANGE = PATCH, CANCEL = deletion flag). Paging,
+- **Orders from SAP:** process orders (COOIS list or `API_PROCESS_ORDER_2_SRV`: order, material, quantity, production
+  version, basic finish date, system status, planned order) and firmed planned orders (MD16 list or
+  `API_PLANNED_ORDERS`). A status line such as "REL PCNF PRC" is reduced to the most advanced status; CNF and TECO
+  orders are done and leave the schedule.
+- **Outbox:** publishing a schedule queues one **CHANGE** per process order whose line (production version) or dates
+  changed, in the structure of the S/4HANA process order API (header + operations with work centres). The tool
+  creates and cancels no orders; a rejected batch is flagged for the planner, who decides in SAP. Download as JSON
+  or CSV, enter/upload in SAP, mark as exported, or send them with the connector.
+- **S/4HANA connector (OData V2):** "Fetch from SAP" reads process orders, firmed planned orders, component lots
+  (batch stock incl. stock type), finished-goods stock, production versions, BOMs and planned independent
+  requirements into the same preview as a file upload; "Send to SAP" sends the outbox (CHANGE = PATCH). Paging,
   CSRF token handshake, basic auth and `sap-client` are handled; failed entries stay open with the error.
   - Configure a live system with `S4_BASE_URL`, `S4_USER`, `S4_PASSWORD`, `S4_CLIENT`.
   - Services, entity sets, field names and code values come from `server/s4_config.json`. The defaults follow common
     S/4HANA conventions but **must be verified against the target system**; point `S4_CONFIG` to an adjusted copy.
   - `S4_MOCK=1` (default in docker-compose) runs a built-in mock S/4HANA service seeded from the synthetic data with
-    a few differences (consumed and new batches, a usage decision, changed stock, a BOM quantity, a demand figure),
+    a few differences (consumed and new batches, a usage decision, changed stock, a BOM quantity, a demand figure,
+    a released process order),
     so the whole round trip can be tried without SAP.
 
 ## Rolling planning and disruptions
 
+- **Window:** from the planning time ("now") over `horizon_days` (42, the SAP opening period). Orders may finish
+  up to four weeks later; the dashboard shows them as late. Firmed planned orders up to `lookahead_days` (56)
+  after the window are shown, not scheduled.
 - **Planning time ("now"):** steps that started before it count as executed and never move; everything else
-  starts at or after it. Set it in the bar above the schedule (or "+1 day").
-- **Publish:** makes the current schedule the version the shop floor works with. Later solves report how many
-  orders moved against it.
+  starts at or after it. Set it in the bar above the schedule.
+- **Publish:** makes the current schedule the version the shop floor works with and queues the changed dates for
+  SAP. Later solves report how many orders moved against it.
 - **Frozen zone (default 72 h, `frozen_h`):** published orders that fill within 72 h of now stay where they are,
   marked 🔒. The freeze is not absolute:
   - **Incident:** "L2 down from … until (expected) …". A step already running finishes, then the resource is
     blocked. Orders hit by an incident leave the freeze and can move. Update the expected end, or mark it
     "resolved now".
   - **Hold:** a deviation or QA hold on an order (right-click): its remaining steps wait until the hold ends.
-  - **Reject:** the batch is cancelled and a replacement order (new number) is created.
+  - **Reject:** the batch leaves the schedule and is flagged on the schedule and the dashboard; the planner cancels
+    or replaces it in SAP (undo is possible).
   - **Unfreeze:** release a single order from the freeze by hand.
   - If a batch already in process cannot respect its hold times any more (for example a hold between
     compounding and filling), the plan is still built and the batch is reported (warning + rule violation) so it can
     be rejected, instead of the whole solve failing.
 - **Stability:** beyond the frozen zone, moving a published order costs `stability_weight` per hour, so a repair
   moves only what it has to.
-- **Advance to next month** (Tactical plan): the first month is closed. Its batches go into stock, the components
-  they used are taken off the lots, its demand leaves the horizon, and a new last month is added (same month a year
-  earlier +3 %). The plan is recomputed with **time fences**: the next month follows its process orders (frozen) and
-  changes in the two months after (`slushy_months`) cost `cost_plan_change_per_batch` per batch.
-- **Carry-over:** a month is scheduled from the real end of the previous one. Steps still running block their
-  equipment, and every line starts with the container and campaign count it ended with.
+- **Completed orders:** once SAP confirms an order (CNF) it leaves the schedule; equipment it still occupies stays
+  blocked and every line keeps its last container and campaign count.
+- **Demo without SAP ("▶ 1 day"):** one day passes: orders packed by then are confirmed (stock +, lots used up),
+  started ones become partly confirmed, the next ones are released, planned orders entering the opening period are
+  converted into process orders (new numbers) and the supply plan adds new planned orders at the end. Then the
+  schedule is re-optimised. With S/4HANA connected, fetching orders and lots replaces this.
 
 ## Process model
 
@@ -193,8 +211,7 @@ Constraints in the operational model:
 - **Freeze dryers:** one batch per cycle (62–130 h depending on product and fill volume) plus an 8 h turnaround.
 - **Assembly** (prefilled syringes: plunger rod, needle safety device) and **packaging** (all formats) follow inspection.
 - **Materials:** each process order explodes its bill of materials and **reserves component lots** first-in-first-out by
-  QC release date. Batches the tactical plan puts in earlier months draw first, so a month sees the stock that will
-  really be left. With policy `strict` a step starts only once the lots it consumes are released: drug substance gates
+  QC release date, in due-date order (earlier orders draw first). With policy `strict` a step starts only once the lots it consumes are released: drug substance gates
   thawing, excipients dispensing, primary packaging filling, devices assembly, cartons/leaflets/labels packaging.
   With policy `conditional` quarantined lots may be used and only the batch release waits for them.
 - **QA release (earliest)** = packaging end + QC/QA lead time (default 10 days), but not before the last reserved lot is released.
@@ -263,7 +280,9 @@ All master data is plain CSV, so an ERP extract can replace it:
 | `lots.csv` | component lots: quantity and QC release date |
 | `lines.csv` | line type, set-up, clean and extended-clean hours, fill rate per format |
 | `units.csv` | thaw units, booth, vessels, freeze dryers, inspection machines |
-| `demand.csv` | demand in units per material and month |
+| `process_orders.csv` | SAP process orders: material, quantity, production version, due date, status, planned order |
+| `planned_orders.csv` | firmed planned orders (look-ahead): material, quantity, start and finish date |
+| `demand.csv` | supply plan in units per material and month (capacity check only) |
 | `inventory.csv` | on hand and safety stock per material |
 | `production_versions.csv` | which line may make which material (SAP production versions) |
 | `downtime.csv` | shutdowns, maintenance, requalification, media fills; `kind` column; resource `SITE` blocks everything |
@@ -273,8 +292,8 @@ All master data is plain CSV, so an ERP extract can replace it:
 
 ```bash
 pip install -r requirements-dev.txt
-python run.py                 # tactical + operational for the first month, about 2 minutes
-python run.py --month 2027-09 # detail a different month
+python run.py                 # capacity check + schedule of the SAP process orders, about 2 minutes
+python run.py --now 2026-12-08T06:00   # schedule from another planning time
 python run.py --regen --start 2027-01 --months 24
 pytest -q
 ```
@@ -292,7 +311,7 @@ solver model, so a modelling error shows up as a violation instead of a plausibl
 pharmasched/          solver core (no web dependencies)
   data.py             master data model, CSV loader, calendar/downtime arithmetic
   synthetic.py        dataset generator
-  tactical.py         24-month MILP
+  tactical.py         24-month MILP (optional capacity check)
   operational.py      CP-SAT batch scheduler (greedy warm start) + utilisation KPIs
   materials.py        lot reservation per process order, material readiness
   validate.py         independent constraint checker
@@ -302,12 +321,13 @@ server/               FastAPI backend
   auth.py             users, roles, sessions, audit trail
   connector.py        file connector: uploads, change reports, workbook, outbox
   s4.py, s4_config.json, mock_s4.py   S/4HANA OData connector, its mapping, the demo service
-  rolling.py          planning time, freeze, incidents, carry-over, roll forward
+  rolling.py          planning time, freeze, incidents, carry-over, demo simulation of SAP
+  dashboard.py        late orders with reasons, weekly capacity, material readiness, disruptions, KPIs
   store.py            scenarios on disk, data validation, job table (SQLite)
   jobs.py             background solves in a separate process
   serialize.py        results -> JSON for the UI
 frontend/             React + TypeScript (Vite), Gantt with vis-timeline
-  src/views/          PlanView, ScheduleView, DataView
+  src/views/          DashboardView, ScheduleView, PlanView (capacity check), DataView, InterfacesView, AdminView
 run.py                command-line pipeline
 Dockerfile            two stages: build UI, then Python runtime
 docker-compose.yml    one service + data volume
@@ -315,21 +335,23 @@ docker-compose.yml    one service + data volume
 
 ### Operational solver note
 
-A month's schedule has a "cliff" around shutdowns: either every batch finishes before the year-end shutdown
-or one batch spills over and the end jumps by more than a week. The scheduler therefore first builds a greedy
-schedule (place each batch at the earliest time its whole chain fits) and gives it to CP-SAT as a warm start,
-which then improves it. 15–30 s is usually enough.
+The scheduler builds a greedy schedule first (earliest due date first; pinned orders first; each batch at the
+earliest time its whole chain fits). On a re-optimisation, batches already in process keep their previous
+placement and the greedy places the rest around them. Because these placements cover only part of the model's
+variables, a short first phase completes them into a full assignment, which CP-SAT then improves. 60 s is the
+default; 15–30 s already gives a usable plan.
 
 ## Modelling assumptions (to revisit)
 
 - The extended-cleaning counter is per line and independent of product; product changes are covered by the per-batch clean.
-- Each line starts the month right after an extended cleaning (counter = 0) and set up for its first container.
+- Without a previous schedule, each line starts right after an extended cleaning (counter = 0), set up for its first container.
 - An inspection changeover is placed in the gap before the next batch; it is not checked against downtime.
-- Thawing for the first batches may begin up to 72 h before the month starts.
+- Due date = SAP basic finish date: the batch must be packed by the end of that day; QC/QA release comes after.
 - Operations run 24/7; operator shifts and gowning capacity are not modelled yet.
-- The tactical model counts each batch in its fill month; lead times across month boundaries are ignored.
+- The capacity check counts each batch in its fill month; lead times across month boundaries are ignored.
 - QC/QA release is a fixed lead time after packaging; QC lab capacity is not modelled.
-- Lot reservation follows process order number; it does not yet re-sequence to minimise material waits.
+- Lots are reserved in due-date order; reservation does not yet re-sequence to minimise material waits.
+- Executed steps come from the last schedule before "now", not yet from SAP confirmations.
 
 ## Roadmap
 
@@ -341,3 +363,14 @@ which then improves it. 15–30 s is usually enough.
 6. **Sequence rules:** product-family changeover matrix, potency ordering, campaign windows (media-fill validated durations).
 7. **ERP interface:** import demand and stock from SAP extracts, export planned orders.
 8. **Single sign-on:** connect the sign-in to the company directory (SAML / OpenID Connect) instead of local accounts.
+## Roadmap
+
+1. **SAP feedback:** read order status and confirmations (actual start and finish per operation) instead of
+   treating the last schedule before "now" as executed; plan vs. actual on the dashboard.
+2. **Master recipe:** take step durations and resources from the S/4HANA master recipe.
+3. **Personnel:** shift calendars and gowned operators per area.
+4. **Sequence rules:** product-to-product cleaning matrix, potency ordering, isolator decontamination (VHP) and
+   autoclave capacity.
+5. **QC/QA lead time and shelf life:** lab capacity, batch record review, expiry-first lot use (FEFO).
+6. **Scenario comparison:** KPIs of two scenarios side by side.
+7. **Single sign-on:** company directory (SAML / OpenID Connect) instead of local accounts.

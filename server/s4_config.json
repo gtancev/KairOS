@@ -7,17 +7,37 @@
       "service": "API_MATERIAL_STOCK_SRV",
       "entity": "A_MatlStkInAcctMod",
       "filter": "Plant eq '{plant}' and Batch ne ''",
-      "fields": {"Material": "component", "Batch": "lot", "MatlWrhsStkQtyInMatlBaseUnit": "qty", "InventoryStockType": "status"},
-      "values": {"status": {"01": "UNRESTRICTED", "02": "QUALITY", "07": "BLOCKED"}},
+      "fields": {
+        "Material": "component",
+        "Batch": "lot",
+        "MatlWrhsStkQtyInMatlBaseUnit": "qty",
+        "InventoryStockType": "status"
+      },
+      "values": {
+        "status": {
+          "01": "UNRESTRICTED",
+          "02": "QUALITY",
+          "07": "BLOCKED"
+        }
+      },
       "aggregate": "sum",
       "only_known": "components",
-      "snapshot_removes": {"status": ["UNRESTRICTED", "QUALITY", "BLOCKED"]}
+      "snapshot_removes": {
+        "status": [
+          "UNRESTRICTED",
+          "QUALITY",
+          "BLOCKED"
+        ]
+      }
     },
     "inventory": {
       "service": "API_MATERIAL_STOCK_SRV",
       "entity": "A_MatlStkInAcctMod",
       "filter": "Plant eq '{plant}' and InventoryStockType eq '01'",
-      "fields": {"Material": "material", "MatlWrhsStkQtyInMatlBaseUnit": "on_hand_units"},
+      "fields": {
+        "Material": "material",
+        "MatlWrhsStkQtyInMatlBaseUnit": "on_hand_units"
+      },
       "aggregate": "sum",
       "only_known": "materials",
       "zero_missing": "on_hand_units"
@@ -26,9 +46,16 @@
       "service": "API_PRODUCTION_VERSION_SRV",
       "entity": "A_ProductionVersion",
       "filter": "Plant eq '{plant}'",
-      "fields": {"Material": "material", "ProductionVersion": "prod_version", "ProductionLine": "line_id",
-                 "ValidityStartDate": "valid_from", "ValidityEndDate": "valid_to"},
-      "work_center_columns": ["line_id"],
+      "fields": {
+        "Material": "material",
+        "ProductionVersion": "prod_version",
+        "ProductionLine": "line_id",
+        "ValidityStartDate": "valid_from",
+        "ValidityEndDate": "valid_to"
+      },
+      "work_center_columns": [
+        "line_id"
+      ],
       "only_known": "materials",
       "snapshot_removes": {}
     },
@@ -36,7 +63,11 @@
       "service": "API_BILL_OF_MATERIAL_SRV;v=0002",
       "entity": "MaterialBOMItem",
       "filter": "Plant eq '{plant}'",
-      "fields": {"Material": "material", "BillOfMaterialComponent": "component", "BillOfMaterialItemQuantity": "qty"},
+      "fields": {
+        "Material": "material",
+        "BillOfMaterialComponent": "component",
+        "BillOfMaterialItemQuantity": "qty"
+      },
       "only_known": "materials",
       "snapshot_removes": {}
     },
@@ -44,9 +75,67 @@
       "service": "API_PLND_INDEP_RQMT_SRV",
       "entity": "PlannedIndepRqmtItem",
       "filter": "Plant eq '{plant}'",
-      "fields": {"Product": "material", "WorkingDayDate": "month", "PlannedQuantity": "demand_units"},
+      "fields": {
+        "Product": "material",
+        "WorkingDayDate": "month",
+        "PlannedQuantity": "demand_units"
+      },
       "aggregate": "sum",
       "only_known": "materials"
+    },
+    "process_orders": {
+      "service": "API_PROCESS_ORDER_2_SRV",
+      "entity": "A_ProcessOrder_2",
+      "filter": "ProductionPlant eq '{plant}'",
+      "fields": {
+        "ManufacturingOrder": "order_no",
+        "Material": "material",
+        "TotalQuantity": "qty",
+        "ProductionUnit": "uom",
+        "ProductionVersion": "prod_version",
+        "MfgOrderPlannedEndDate": "due_date",
+        "PlannedOrder": "planned_order"
+      },
+      "status_flags": [
+        [
+          "OrderIsTechnicallyCompleted",
+          "TECO"
+        ],
+        [
+          "OrderIsConfirmed",
+          "CNF"
+        ],
+        [
+          "OrderIsPartiallyConfirmed",
+          "PCNF"
+        ],
+        [
+          "OrderIsReleased",
+          "REL"
+        ],
+        [
+          "OrderIsCreated",
+          "CRTD"
+        ]
+      ],
+      "only_known": "materials",
+      "known_column": "material"
+    },
+    "planned_orders": {
+      "service": "API_PLANNED_ORDERS",
+      "entity": "A_PlannedOrder",
+      "filter": "ProductionPlant eq '{plant}' and PlannedOrderIsFirm eq true",
+      "fields": {
+        "PlannedOrder": "planned_order",
+        "Material": "material",
+        "TotalQuantity": "qty",
+        "BaseUnit": "uom",
+        "PlndOrderPlannedStartDate": "start_date",
+        "PlndOrderPlannedEndDate": "due_date",
+        "PlannedOrderIsFirm": "firmed"
+      },
+      "only_known": "materials",
+      "known_column": "material"
     }
   },
   "process_orders": {
@@ -55,6 +144,12 @@
     "key_field": "ManufacturingOrder",
     "create": "POST",
     "change": "PATCH",
-    "cancel": {"method": "PATCH", "body": {"MfgOrderIsToBeDeleted": true}}
+    "cancel": {
+      "method": "PATCH",
+      "body": {
+        "MfgOrderIsToBeDeleted": true
+      }
+    },
+    "_note": "The scheduler only changes dates and lines of existing orders (CHANGE). Operation dates go to the operation entity if configured."
   }
 }

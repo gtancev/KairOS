@@ -55,9 +55,9 @@ async def lifespan(app: FastAPI):
             f.write_text(pw + "\n")
             os.chmod(f, 0o600)
             print(f"*** Initial login: admin / {pw}  (change it at first sign-in; also in {f}) ***", flush=True)
-    if not store.list():  # first start: a baseline scenario with a solved tactical plan
+    if not store.list():  # first start: a baseline scenario, scheduled
         s = store.create("Baseline (synthetic data)")
-        submit(s["id"], "tactical", {"time_limit": 60})
+        submit(s["id"], "operational", {"time_limit": 60})
     yield
     executor.shutdown(wait=False, cancel_futures=True)
 
@@ -287,28 +287,26 @@ class TacticalSolve(BaseModel):
 
 
 class OperationalSolve(BaseModel):
-    month: str = Field(pattern=r"^\d{4}-\d{2}$")
     time_limit: int = Field(60, ge=5, le=1800)
     fix_lines: bool = False
-    warm: bool = True  # start from the previous schedule of this month if there is one
+    warm: bool = True  # start from the previous schedule if there is one
 
 
 @app.post("/api/scenarios/{sid}/solve/tactical")
 def solve_tactical(sid: str, body: TacticalSolve, request: Request):
+    """Optional capacity check of the supply plan (monthly demand); creates no orders."""
     _scenario(sid)
     return submit(sid, "tactical", body.model_dump(), _user(request)["username"])
 
 
 @app.post("/api/scenarios/{sid}/solve/operational")
 def solve_operational(sid: str, body: OperationalSolve, request: Request):
+    """Schedule the open SAP process orders in the window from now (horizon_days)."""
     _scenario(sid)
     return submit(sid, "operational", body.model_dump(), _user(request)["username"])
 
 
-# ---------------------------------------------------------------------- process orders
-MONTH = r"^\d{4}-\d{2}$"
-
-
+# ---------------------------------------------------------------------- process orders (from SAP)
 class OrderChange(BaseModel):
     pin_line: str | None = None
     pin_fill_start: datetime | None = None
@@ -316,45 +314,35 @@ class OrderChange(BaseModel):
     hold_until: datetime | None = None  # deviation / QA hold
     hold_reason: str | None = Field(None, max_length=200)
     unfrozen: bool | None = None  # release this order from the frozen zone
+    rejected: bool | None = None  # undo a reject with false
 
 
 def _iso(v: datetime) -> str:
     return v.replace(tzinfo=None).isoformat(timespec="minutes")
 
 
-@app.get("/api/scenarios/{sid}/orders/{month}")
-def get_orders(sid: str, month: str = Path(pattern=MONTH)):
+@app.get("/api/scenarios/{sid}/orders")
+def get_orders(sid: str):
+    """Open process orders from SAP with the planner's decisions."""
     _scenario(sid)
-    doc = store.read_orders(sid, month)
-    if doc is None:
-        raise HTTPException(404, "no process orders for this month yet")
-    return doc
+    try:
+        return store.sync_orders(sid)
+    except Exception as e:  # unreadable data
+        raise HTTPException(400, str(e))
 
 
-@app.post("/api/scenarios/{sid}/orders/{month}/create")
-def create_orders(sid: str, month: str = Path(pattern=MONTH), replace: bool = False):
-    """Create process orders from the tactical plan (replace=true discards existing orders and pins)."""
-    _scenario(sid)
-    if store.read_orders(sid, month) is not None and not replace:
-        raise HTTPException(409, "process orders exist; pass replace=true to recreate them")
-    tac = store.read_result(sid, "tactical")
-    if tac is None or not any(r["month"] == month for r in tac["plan"]):
-        raise HTTPException(400, "the tactical plan has no batches in this month")
-    from pharmasched.data import load_dataset
-    ds = load_dataset(store.data_dir(sid))
-    return store.create_orders(sid, month, tac["plan"], {m.material: m.description for m in ds.materials.values()})
-
-
-@app.patch("/api/scenarios/{sid}/orders/{month}/{order_no}")
-def change_order(sid: str, body: OrderChange, order_no: str, month: str = Path(pattern=MONTH)):
+@app.patch("/api/scenarios/{sid}/orders/{order_no}")
+def change_order(sid: str, body: OrderChange, order_no: str):
     """Planner decisions on one order. Send only the fields to change; null clears a field."""
     _scenario(sid)
     changes = {}
     for k in body.model_fields_set:
         v = getattr(body, k)
         changes[k] = _iso(v) if isinstance(v, datetime) else v
+    if changes.get("rejected") is False:
+        changes["reject_reason"] = None
     try:
-        return store.update_order(sid, month, order_no, changes)
+        return store.update_order(sid, order_no, changes)
     except KeyError:
         raise HTTPException(404, "order not found")
 
@@ -363,12 +351,13 @@ class Reject(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
 
 
-@app.post("/api/scenarios/{sid}/orders/{month}/{order_no}/reject")
-def reject_order(sid: str, body: Reject, order_no: str, month: str = Path(pattern=MONTH)):
-    """Batch rejected or cannot be completed: cancel it and create a replacement order."""
+@app.post("/api/scenarios/{sid}/orders/{order_no}/reject")
+def reject_order(sid: str, body: Reject, order_no: str):
+    """The batch cannot be made: it leaves the schedule and is flagged for the planner in SAP
+    (cancel or replace it there). The scheduler creates and cancels no orders."""
     _scenario(sid)
     try:
-        return store.reject_order(sid, month, order_no, body.reason)
+        return store.reject_order(sid, order_no, body.reason)
     except KeyError:
         raise HTTPException(404, "order not found")
 
@@ -441,14 +430,14 @@ class Signature(BaseModel):
     comment: str = Field("", max_length=500)
 
 
-SIGN_MEANING = "Approved: schedule released to the shop floor and to SAP"
+SIGN_MEANING = "Approved: schedule released to the shop floor; changed order dates to SAP"
 
 
-@app.post("/api/scenarios/{sid}/publish/{month}")
-def publish(sid: str, request: Request, body: Signature | None = None, month: str = Path(pattern=MONTH)):
+@app.post("/api/scenarios/{sid}/publish")
+def publish(sid: str, request: Request, body: Signature | None = None):
     """The current schedule becomes the version the shop floor works with (frozen zone, stability).
     With sign-in enabled this is an electronic signature: password re-entry and a comment.
-    New and changed process orders go to the outbox for SAP."""
+    Changed dates and lines of process orders go to the outbox for SAP (CHANGE only)."""
     _scenario(sid)
     u = _user(request)
     body = body or Signature()
@@ -458,47 +447,65 @@ def publish(sid: str, request: Request, body: Signature | None = None, month: st
         if not body.comment.strip():
             raise HTTPException(400, "signature needs a comment")
     try:
-        out = store.publish(sid, month)
+        out = store.publish(sid)
     except KeyError:
-        raise HTTPException(404, "no schedule for this month yet")
+        raise HTTPException(404, "no schedule yet")
     sig = {"by": u["username"], "name": u.get("name"), "at": time.time(), "meaning": SIGN_MEANING, "comment": body.comment}
-    pub = store.read_result(sid, f"published_{month}")
+    pub = store.read_result(sid, "published")
     pub["signature"] = sig
-    store.write_result(sid, f"published_{month}", pub)
+    store.write_result(sid, "published", pub)
     request.state.audit = {"signature": {k: v for k, v in sig.items() if k != "at"}}
     from pharmasched.data import load_dataset
     ds = load_dataset(store.data_dir(sid))
     entries, state = store.outbox(sid), store.outbox_state(sid)
-    added, updated = outbox_entries(ds, store.read_result(sid, f"published_{month}"), store.read_orders(sid, month),
-                                    state, entries)
+    added, updated = outbox_entries(ds, pub, state, entries)
     store.save_outbox(sid, entries + added)
     store.save_outbox_state(sid, state)
     out["outbox"] = {"added": len(added), "updated": updated}
     return out
 
 
-@app.get("/api/scenarios/{sid}/published/{month}")
-def get_published(sid: str, month: str = Path(pattern=MONTH)):
+@app.get("/api/scenarios/{sid}/published")
+def get_published(sid: str):
     _scenario(sid)
-    r = store.read_result(sid, f"published_{month}")
+    r = store.read_result(sid, "published")
     if r is None:
-        raise HTTPException(404, "nothing published for this month")
+        raise HTTPException(404, "nothing published yet")
     return r
 
 
-@app.post("/api/scenarios/{sid}/roll")
-def roll(sid: str, request: Request):
-    """Close the first month (stock, lots, demand), add a new last month, and re-plan."""
+class Simulate(BaseModel):
+    days: float = Field(1, gt=0, le=14)
+
+
+@app.post("/api/scenarios/{sid}/simulate")
+def simulate(sid: str, body: Simulate, request: Request):
+    """Demo without SAP: time passes, SAP confirms finished orders, releases the next ones and the
+    planner converts planned orders entering the opening period. Then the schedule is re-optimised."""
     _scenario(sid)
     if any(j["status"] in ("queued", "running") for j in store.jobs(sid)):
         raise HTTPException(409, "a solve is still running for this scenario")
-    from .rolling import roll_forward
+    if store.read_result(sid, "operational") is None:
+        raise HTTPException(400, "schedule first: the simulation confirms orders along the schedule")
+    from .rolling import simulate_sap
     try:
-        summary = roll_forward(store, sid)
+        summary = simulate_sap(store, sid, body.days)
     except (ValueError, StoreError) as e:
         raise HTTPException(400, str(e))
-    summary["job"] = submit(sid, "tactical", {"time_limit": 60}, _user(request)["username"])
+    summary["job"] = submit(sid, "operational", {"time_limit": 60}, _user(request)["username"])
     return summary
+
+
+@app.get("/api/scenarios/{sid}/dashboard")
+def dashboard(sid: str):
+    """Where the shop floor cannot deliver what was planned: late orders, capacity, materials,
+    disruptions, key figures. Read-only, for planners and the supply planning team."""
+    _scenario(sid)
+    from .dashboard import build_dashboard
+    from pharmasched.data import load_dataset
+    return build_dashboard(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"),
+                           store.read_result(sid, "published"), store.read_orders(sid) or {"orders": []},
+                           store.incidents(sid), store.get(sid))
 
 
 @app.get("/api/jobs")
@@ -524,14 +531,12 @@ def tactical_result(sid: str):
     return r
 
 
-@app.get("/api/scenarios/{sid}/results/operational/{month}")
-def operational_result(sid: str, month: str):
+@app.get("/api/scenarios/{sid}/results/operational")
+def operational_result(sid: str):
     _scenario(sid)
-    if not month.replace("-", "").isdigit():
-        raise HTTPException(400, "bad month")
-    r = store.read_result(sid, f"operational_{month}")
-    if r is None or "unscheduled" not in r:  # missing, or written by an older version: reschedule
-        raise HTTPException(404, "no schedule for this month yet")
+    r = store.read_result(sid, "operational")
+    if r is None or "lookahead" not in r:  # missing, or written by an older version: reschedule
+        raise HTTPException(404, "no schedule yet")
     return r
 
 

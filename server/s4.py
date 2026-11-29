@@ -144,10 +144,15 @@ class S4Connector:
             row = {col: r.get(f, "") for f, col in t["fields"].items()}
             for col, vmap in t.get("values", {}).items():
                 row[col] = vmap.get(str(row[col]), str(row[col]))
+            if t.get("status_flags"):  # booleans per status -> the most advanced one
+                row["status"] = next((st for f, st in t["status_flags"] if str(r.get(f, "")).lower() in ("true", "x", "1")),
+                                     "CRTD")
             for col in t.get("work_center_columns", []):
                 row[col] = wc_to_line.get(str(row[col]), str(row[col]))
             for col in list(row):
-                if col in ("valid_from", "valid_to", "release_date"):
+                if col == "firmed":
+                    row[col] = "X" if str(row[col]).lower() in ("true", "x", "1") else ""
+                elif col in ("valid_from", "valid_to", "release_date", "due_date", "start_date"):
                     row[col] = odata_date(row[col])
                 elif col == "month":
                     row[col] = odata_date(row[col])[:7]
@@ -155,7 +160,7 @@ class S4Connector:
                     row[col] = parse_number(row[col])
                 else:
                     row[col] = str(row[col]).strip()
-            if known is not None and row[first] not in known:
+            if known is not None and row[t.get("known_column", first)] not in known:
                 continue
             rows.append(row)
         if t.get("aggregate") == "sum":

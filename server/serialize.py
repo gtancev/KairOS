@@ -5,7 +5,7 @@ import time
 
 from datetime import timedelta
 
-from pharmasched.data import Dataset, month_start
+from pharmasched.data import Dataset
 from pharmasched.materials import all_released
 from pharmasched.operational import OperationalResult, utilization
 from pharmasched.tactical import TacticalResult
@@ -56,12 +56,26 @@ def tactical_json(ds: Dataset, tr: TacticalResult, data_version: float) -> dict:
     }
 
 
+def lookahead(ds: Dataset, window_end) -> list:
+    """Firmed planned orders after the window (look-ahead, not scheduled in detail)."""
+    lim = window_end + timedelta(days=int(ds.params.get("lookahead_days", 56)))
+    out = []
+    for p in sorted(ds.planned_orders, key=lambda p: (p.start, p.planned_order)):
+        if p.start < lim and p.material in ds.materials:
+            m = ds.materials[p.material]
+            out.append({"planned_order": p.planned_order, "material": p.material, "description": m.description,
+                        "product_id": m.product_id, "format": m.fmt, "qty": p.qty, "firmed": p.firmed,
+                        "start": p.start.isoformat(timespec="minutes"), "due": (p.due - timedelta(days=1)).date().isoformat()})
+    return out
+
+
 def operational_json(ds: Dataset, res: OperationalResult, violations: list, data_version: float,
                      extra: dict | None = None) -> dict:
     """extra (rolling planning): now, frozen_h, frozen/affected/cancelled order sets, incidents, published_at."""
     extra = extra or {}
     iso = lambda h: res.to_datetime(h).isoformat(timespec="minutes")
-    as_of = month_start(ds.months()[0])  # planning date: lots released before it are "released"
+    as_of = extra.get("now") or res.to_datetime(res.month_start_h)  # lots released before it are "released"
+    sap = extra.get("orders", {})
     qa_days = ds.params.get("qa_release_days", 10)
     lot_status = {(l.component, l.lot): l.status for l in ds.lots}
     batches = []
@@ -114,7 +128,14 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         r["packed"] = packed.isoformat(timespec="minutes")
         r["qa_release"] = qa.isoformat(timespec="minutes")
         r["done"] = iso(b["insp_e"])
-        r["late"] = b["fill_e"] > res.month_end_h
+        o = sap.get(b["order_no"], {})
+        r["due"] = o.get("due")
+        r["status"] = o.get("status") or b.get("status", "")
+        r["qty"] = o.get("qty")
+        r["prod_version"] = o.get("prod_version")
+        r["planned_order"] = o.get("planned_order")
+        r["tardiness_h"] = b.get("tardiness_h", 0)
+        r["late"] = r["tardiness_h"] > 0
         r["pin_line"] = b.get("pin_line")
         r["pin_fill_start"] = iso(b["pin_fill_start_h"]) if b.get("pin_fill_start_h") is not None else None
         r["not_before"] = iso(b["not_before_h"]) if b.get("not_before_h") is not None else None
@@ -146,10 +167,12 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         "solve_time_s": res.solve_time_s,
         "origin": res.origin.isoformat(timespec="minutes"),
         "window_start": iso(0),
-        "month_start": iso(res.month_start_h),
-        "month_end": iso(res.month_end_h),
+        "month_start": iso(res.month_start_h),  # window start (kept name for the UI)
+        "month_end": iso(res.month_end_h),  # window end
+        "horizon_days": (res.month_end_h - res.month_start_h) / 24,
         "makespan": iso(res.makespan_h),
         "makespan_days": (res.makespan_h - res.month_start_h) / 24,
+        "lookahead": lookahead(ds, res.to_datetime(res.month_end_h)),
         "material_policy": ds.params.get("material_policy", "strict"),
         "resources": resources,
         "batches": batches,
@@ -158,7 +181,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         "downtime_events": {
             r: [{"start": d.start.isoformat(timespec="minutes"), "end": d.end.isoformat(timespec="minutes"),
                  "kind": d.kind, "reason": d.reason}
-                for d in ds.downtime_events(r, res.origin, res.to_datetime(res.month_end_h + 24 * 40))]
+                for d in ds.downtime_events(r, res.origin, res.to_datetime(res.month_end_h + 24 * 70))]
             for r in list(ds.lines) + list(ds.units)
         },
         "utilization": util,

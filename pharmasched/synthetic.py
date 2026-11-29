@@ -223,6 +223,7 @@ def generate(out_dir: str | Path, start: str = "2026-12", months: int = 24, seed
     write("demand.csv", ["material", "month", "demand_units"], demand_rows)
     write("inventory.csv", ["material", "on_hand_units", "safety_stock_units"], inv_rows)
     _write_materials(write, rng, mats, demand_rows, start, months)
+    _write_orders(write, rng, mats, demand_rows, start)
 
     write(
         "downtime.csv",
@@ -231,6 +232,55 @@ def generate(out_dir: str | Path, start: str = "2026-12", months: int = 24, seed
     )
     (out / "params.json").write_text(json.dumps(DEFAULT_PARAMS, indent=2) + "\n")
     return out
+
+
+LOOKAHEAD_MONTHS = 4  # planned orders exist in SAP this far ahead (the supply plan goes further)
+FIRST_PLANNED_ORDER = 50010001
+
+
+def lead_days(fmt: str, lyo_h) -> int:
+    """Rough throughput time thaw -> packed, used to place planned start dates."""
+    return 6 + (math.ceil((int(lyo_h or 0) + 8) / 24) if fmt == "LYO" else 0)
+
+
+def _write_orders(write, rng, mats, demand_rows, start):
+    """Supply plan as SAP holds it: firmed planned orders (from the supply planning system), of
+    which those starting within the opening period are already converted into process orders."""
+    now = month_start(start)
+    horizon = DEFAULT_PARAMS["horizon_days"]
+    info = {m[0]: m for m in mats}
+    batches = []  # (due, material)
+    carry = {}
+    for mat, mon, d in sorted(demand_rows, key=lambda r: (r[0], r[1])):
+        if mon >= add_months(start, LOOKAHEAD_MONTHS):
+            continue
+        exact = d / info[mat][3] + carry.get(mat, 0.0)
+        n = int(round(exact))
+        carry[mat] = exact - n
+        ms = month_start(mon)
+        days = (month_start(add_months(mon, 1)) - ms).days
+        for k in range(n):
+            due = ms + timedelta(days=int((k + 0.5) * days / n) + rng.randint(-2, 2))
+            batches.append((due, mat))
+    batches.sort()
+    po, plo = [], []
+    order_no, plan_no = DEFAULT_PARAMS["order_number_start"], FIRST_PLANNED_ORDER
+    for due, mat in batches:
+        m = info[mat]
+        lead = lead_days(m[2], m[9])
+        due = max(due, now + timedelta(days=lead + 2))
+        begin = due - timedelta(days=lead)
+        pv = "0001"
+        if begin < now + timedelta(days=horizon):
+            status = "REL" if begin < now + timedelta(days=7) else "CRTD"
+            po.append((str(order_no), mat, m[3], "ST", pv, (due - timedelta(days=1)).date().isoformat(), status, str(plan_no)))
+            order_no += 1
+        else:
+            plo.append((str(plan_no), mat, m[3], "ST", begin.date().isoformat(), (due - timedelta(days=1)).date().isoformat(), "X"))
+        plan_no += 1
+    write("process_orders.csv", ["order_no", "material", "qty", "uom", "prod_version", "due_date", "status",
+                                 "planned_order"], po)
+    write("planned_orders.csv", ["planned_order", "material", "qty", "uom", "start_date", "due_date", "firmed"], plo)
 
 
 def _write_materials(write, rng, mats, demand_rows, start, months):

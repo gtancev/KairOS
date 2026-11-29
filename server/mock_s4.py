@@ -13,7 +13,7 @@ import os
 import re
 import secrets
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -29,11 +29,12 @@ def _odate(d: datetime) -> str:
 
 def _match(row: dict, flt: str) -> bool:
     for cond in [c.strip() for c in re.split(r"\s+and\s+", flt or "") if c.strip()]:
-        m = re.fullmatch(r"(\w+)\s+(eq|ne)\s+'(.*)'", cond)
+        m = re.fullmatch(r"(\w+)\s+(eq|ne)\s+(?:'(.*)'|(true|false))", cond)
         if not m:
             continue
-        f, op, v = m.groups()
-        if (str(row.get(f, "")) == v) != (op == "eq"):
+        f, op, v, b = m.groups()
+        val = str(row.get(f, "")) if b is None else str(row.get(f, "")).lower()
+        if (val == (v if b is None else b)) != (op == "eq"):
             return False
     return True
 
@@ -93,13 +94,31 @@ class MockS4:
         pir = [{"Product": m, "Plant": plant, "WorkingDayDate": _odate(month_start(mon)),
                 "PlannedQuantity": f"{q * (1.05 if (m, mon) == bump else 1):.0f}"}
                for (m, mon), q in sorted(ds.demand.items())]
+        # process orders (converted) and firmed planned orders; one order was released meanwhile
+        flags = {"REL": "OrderIsReleased", "PCNF": "OrderIsPartiallyConfirmed", "CNF": "OrderIsConfirmed",
+                 "TECO": "OrderIsTechnicallyCompleted"}
+        porders = []
+        for i, o in enumerate(ds.process_orders):
+            status = "REL" if (i == len(ds.process_orders) - 1 or o.status == "REL") else o.status
+            rec = {"ManufacturingOrder": o.order_no, "Material": o.material, "ProductionPlant": plant,
+                   "TotalQuantity": f"{o.qty:.3f}", "ProductionUnit": "ST", "ProductionVersion": o.prod_version,
+                   "MfgOrderPlannedEndDate": _odate(o.due - timedelta(days=1)), "PlannedOrder": o.planned_order,
+                   "OrderIsCreated": True}
+            for st, f in flags.items():
+                rec[f] = st == status
+            porders.append(rec)
+        plorders = [{"PlannedOrder": o.planned_order, "Material": o.material, "ProductionPlant": plant,
+                     "TotalQuantity": f"{o.qty:.3f}", "BaseUnit": "ST", "PlndOrderPlannedStartDate": _odate(o.start),
+                     "PlndOrderPlannedEndDate": _odate(o.due - timedelta(days=1)), "PlannedOrderIsFirm": o.firmed}
+                    for o in ds.planned_orders]
         po = cfg["process_orders"]
         self.records = {
             (t["lots"]["service"], t["lots"]["entity"]): stock,
             (t["production_versions"]["service"], t["production_versions"]["entity"]): pv,
             (t["bom"]["service"], t["bom"]["entity"]): bom,
             (t["demand"]["service"], t["demand"]["entity"]): pir,
-            (po["service"], po["entity"]): self.received,
+            (po["service"], po["entity"]): porders,
+            (t["planned_orders"]["service"], t["planned_orders"]["entity"]): plorders,
         }
         self.cfg = cfg
 
@@ -120,6 +139,7 @@ class MockS4:
             if rows is None:
                 return 404, {}, b'{"error":{"message":{"value":"Resource not found"}}}'
             rows = [r for r in rows if _match(r, q.get("$filter", [""])[0])]
+            rows = [{k: v for k, v in r.items()} for r in rows]
             skip, top = int(q.get("$skip", ["0"])[0]), int(q.get("$top", ["1000000"])[0])
             return 200, out, json.dumps({"d": {"results": rows[skip:skip + top]}}).encode()
         if h.get("x-csrf-token") != self.token:

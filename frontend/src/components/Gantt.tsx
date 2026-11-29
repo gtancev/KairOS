@@ -84,6 +84,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
           fill && b.frozen ? "frozen" : "",
           b.affected ? "affected" : "",
           b.hold_until && (!res.now || b.hold_until > res.now) ? "onhold" : "",
+          b.late && i === b.steps.length - 1 ? "late" : "",
         ].filter(Boolean).join(" ");
         const id = `${b.order_no}|${i}`;
         if (!UNLABELLED.has(s.step)) {
@@ -101,7 +102,8 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
           style: `background-color:${bg};border-color:${light ? "transparent" : color};color:${fg}`,
           editable: fill && !done ? { updateTime: true, updateGroup: true, remove: false } : false,
           title: esc(
-            `Process order ${b.order_no} · ${b.material}\n${b.description} · ${b.container}\n${s.step} on ${s.resource}\n${fmtTime(s.start)} – ${fmtTime(s.end)}` +
+            `Process order ${b.order_no} · ${b.material} · SAP ${b.status ?? ""}\n${b.description} · ${b.container}\n${s.step} on ${s.resource}\n${fmtTime(s.start)} – ${fmtTime(s.end)}` +
+              (b.due ? `\ndue ${b.due}${b.late && b.tardiness_h ? ` · packed ${(b.tardiness_h / 24).toFixed(1)} days late` : ""}` : "") +
               (waited.has(s.step) ? "\nwaited for material release" : "") +
               (done ? "\nstarted before now (executed)" : "") +
               (fill && b.frozen ? "\nfrozen (published, inside the frozen zone)" : "") +
@@ -164,11 +166,43 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
       lastPool = r.pool;
       return { id: r.id, content: esc(r.label), order: i, className: first ? "pool-first" : "", title: r.title ?? r.label };
     });
+    // look-ahead: firmed planned orders after the window, one bar per format and week (not scheduled in detail)
+    const FMT_LABEL: Record<string, string> = { VIAL: "liquid vials", LYO: "lyo vials", PFS: "syringes" };
+    const weeks: Record<string, { fmt: string; start: Date; list: typeof res.lookahead }> = {};
+    for (const p of res.lookahead ?? []) {
+      const d = new Date(p.start);
+      const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+      const key = `${p.format}|${monday.toISOString().slice(0, 10)}`;
+      (weeks[key] ??= { fmt: p.format, start: monday, list: [] }).list.push(p);
+    }
+    Object.entries(weeks).forEach(([key, w]) => {
+      items.push({
+        id: `look|${key}`,
+        group: `look-${w.fmt}`,
+        start: w.start,
+        end: new Date(w.start.getTime() + 7 * 86400e3 - 3600e3),
+        content: `${w.list.length} planned`,
+        editable: false,
+        className: "lookahead",
+        title: esc(
+          `Firmed planned orders, start in this week (${FMT_LABEL[w.fmt]}):\n` +
+            w.list.map((p) => `${p.planned_order} · ${p.material} · ${p.description} · due ${p.due}`).join("\n") +
+            "\n\nNot scheduled yet: converted into process orders when they enter the opening period",
+        ),
+      });
+    });
+    if ((res.lookahead ?? []).length) {
+      ["VIAL", "LYO", "PFS"].forEach((f, i) =>
+        groups.push({ id: `look-${f}`, content: esc(`Look-ahead ${FMT_LABEL[f]}`), order: 1000 + i,
+          className: i === 0 ? "pool-first lookahead-group" : "lookahead-group", title: "Firmed planned orders (from the supply plan)" }),
+      );
+    }
     if (res.now && res.frozen_until) {
       items.push({ id: "frozenzone", start: res.now, end: res.frozen_until, type: "background", className: "frozenzone",
         title: `Frozen zone until ${fmtTime(res.frozen_until)}: published orders stay unless an incident or hold hits them` });
     }
     const end = new Date(Math.max(new Date(res.makespan).getTime(), new Date(res.month_end).getTime()) + 12 * 3600e3);
+    const lookEnd = Math.max(end.getTime(), ...Object.values(weeks).map((w) => w.start.getTime() + 7 * 86400e3));
     const ds = new DataSet(items);
     itemsRef.current = ds;
     const hour = 3600e3;
@@ -182,7 +216,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
       start: res.window_start,
       end,
       min: res.window_start,
-      max: new Date(end.getTime() + 20 * 86400e3),
+      max: new Date(lookEnd + 7 * 86400e3),
       zoomMin: 6 * hour,
       zoomKey: "ctrlKey",
       margin: { item: { horizontal: 0, vertical: 2 } },
@@ -193,7 +227,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
       snap: (date: Date) => new Date(Math.round(date.getTime() / hour) * hour),
       onMove: (item: { id: string; group: string; start: Date }, callback: (i: unknown) => void) => {
         const b = byNo[String(item.id).split("|")[0]];
-        if (!b || lineType[item.group] !== LINE_TYPE[b.format]) {
+        if (!b || String(item.id).startsWith("look|") || lineType[item.group] !== LINE_TYPE[b.format]) {
           callback(null); // not a compatible filling line: snap back
           return;
         }
@@ -203,17 +237,15 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
     } as never);
     // setCustomTimeTitle exists at runtime but is missing from the bundled typings
     const t = timeline as unknown as { setCustomTimeTitle: (title: string, id: string) => void };
-    timeline.addCustomTime(res.month_start, "month-start");
-    t.setCustomTimeTitle(`Month start ${fmtTime(res.month_start)}`, "month-start");
     timeline.addCustomTime(res.month_end, "month-end");
-    t.setCustomTimeTitle(`Month end ${fmtTime(res.month_end)}`, "month-end");
+    t.setCustomTimeTitle(`End of the scheduling window (opening period) ${fmtTime(res.month_end)}`, "month-end");
     if (res.now) {
       timeline.addCustomTime(res.now, "now-line");
       t.setCustomTimeTitle(`Now (planning time) ${fmtTime(res.now)}`, "now-line");
     }
     timeline.on("select", (p: { items: (string | number)[] }) => {
       const id = String(p.items[0] ?? "");
-      cb.current.onSelect(id.includes("|") && !/^(clean|down)\|/.test(id) ? id.split("|")[0] : null);
+      cb.current.onSelect(id.includes("|") && !/^(clean|down|look)\|/.test(id) ? id.split("|")[0] : null);
     });
     timeline.on("contextmenu", (p: { item: string | null; event: MouseEvent }) => {
       const id = String(p.item ?? "");
@@ -266,7 +298,7 @@ export function Gantt({ res, orders, selected, onSelect, onContextMenu, onDrop }
         <span className="note">View</span>
         {(
           [
-            ["month", "Month"],
+            ["month", "Window"],
             ["2w", "2 weeks"],
             ["1w", "Week"],
           ] as const

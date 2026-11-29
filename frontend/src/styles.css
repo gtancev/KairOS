@@ -199,3 +199,16 @@ label.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10
 label.field input { font-size: 14px; color: var(--fg); }
 .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: grid; place-items: center; z-index: 200; padding: 16px; }
 .modal { width: 440px; max-width: 100%; margin: 0; }
+
+/* rolling window: late orders, look-ahead of planned orders, dashboard */
+.gantt .vis-item.late { box-shadow: inset -4px 0 0 var(--danger); }
+.gantt .vis-item.lookahead { background: transparent; border: 1px dashed var(--muted); color: var(--muted); font-size: 11px; border-radius: 4px; }
+.gantt .vis-label.lookahead-group { color: var(--muted); font-style: italic; }
+.gantt .vis-custom-time.month-end { background-color: var(--muted); width: 2px; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+.dash-grid .panel { margin-bottom: 0; }
+.reasons { margin: 0; padding-left: 16px; font-size: 12px; }
+.loadcell { text-align: center; font-variant-numeric: tabular-nums; min-width: 52px; }
+.clickrow { cursor: pointer; }
+.clickrow:hover { background: var(--hover); }
+.muted { color: var(--muted); }

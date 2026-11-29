@@ -148,6 +148,42 @@ TABLES: dict = {
         },
         "aliases": {"GSTRP": "start", "GLTRP": "end", "KTEXT": "reason"},
     },
+    "process_orders": {
+        "title": "Process orders", "key": ["order_no"],
+        "sap_object": "Process orders (AFKO/AFPO/AUFK, status JEST), converted from planned orders",
+        "api": "API_PROCESS_ORDER_2_SRV (A_ProcessOrder_2)",
+        "columns": {
+            "order_no": ("AUFK-AUFNR", "process order number"),
+            "material": ("AFPO-MATNR", "material number"),
+            "qty": ("AFKO-GAMNG", "order quantity"),
+            "uom": ("AFKO-GMEIN", "unit of measure"),
+            "prod_version": ("AFPO-VERID", "production version (line)"),
+            "due_date": ("AFKO-GLTRP", "basic finish date: packed by the end of this day"),
+            "status": ("JEST system status", "CRTD, REL, PCNF, CNF or TECO"),
+            "planned_order": ("AFPO-PLNUM", "planned order it was converted from"),
+        },
+        "aliases": {"AUFNR": "order_no", "ManufacturingOrder": "order_no", "MATNR": "material", "Material": "material",
+                    "GAMNG": "qty", "TotalQuantity": "qty", "GMEIN": "uom", "ProductionUnit": "uom",
+                    "VERID": "prod_version", "ProductionVersion": "prod_version", "GLTRP": "due_date",
+                    "MfgOrderPlannedEndDate": "due_date", "PLNUM": "planned_order", "PlannedOrder": "planned_order"},
+    },
+    "planned_orders": {
+        "title": "Planned orders (look-ahead)", "key": ["planned_order"],
+        "sap_object": "Planned orders (PLAF), firmed by the supply planning system", "api": "API_PLANNED_ORDERS (A_PlannedOrder)",
+        "columns": {
+            "planned_order": ("PLAF-PLNUM", "planned order number"),
+            "material": ("PLAF-MATNR", "material number"),
+            "qty": ("PLAF-GSMNG", "total quantity"),
+            "uom": ("PLAF-MEINS", "unit of measure"),
+            "start_date": ("PLAF-PSTTR", "order start date"),
+            "due_date": ("PLAF-PEDTR", "order finish date"),
+            "firmed": ("PLAF-AUFFX", "firming indicator (X)"),
+        },
+        "aliases": {"PLNUM": "planned_order", "PlannedOrder": "planned_order", "MATNR": "material", "Material": "material",
+                    "GSMNG": "qty", "TotalQuantity": "qty", "MEINS": "uom", "BaseUnit": "uom", "PSTTR": "start_date",
+                    "PlndOrderPlannedStartDate": "start_date", "PEDTR": "due_date", "PlndOrderPlannedEndDate": "due_date",
+                    "AUFFX": "firmed", "PlannedOrderIsFirm": "firmed"},
+    },
     "products": {
         "title": "Products", "key": ["product_id"],
         "sap_object": "Product hierarchy + bulk master recipe", "api": "product hierarchy / master recipe",
@@ -176,7 +212,7 @@ TABLES: dict = {
 
 UOM = {"ST": "pc", "PC": "pc", "KG": "kg", "G": "g", "L": "l", "EA": "pc"}
 SAP_UOM = {v: k for k, v in UOM.items() if k in ("ST", "KG", "G", "L")}
-DATE_COLUMNS = {"release_date", "start", "end", "valid_from", "valid_to"}
+DATE_COLUMNS = {"release_date", "start", "end", "valid_from", "valid_to", "due_date", "start_date"}
 NUMBER_COLUMNS = {"qty", "batch_units", "on_hand_units", "safety_stock_units", "demand_units", "inspection_h",
                   "assembly_h", "packaging_h", "lyo_cycle_h", "thaw_h", "compounding_h", "setup_h", "clean_h",
                   "ext_clean_h", "volume_ml", "fill_speed_factor", "preference_cost"}
@@ -294,6 +330,28 @@ LABELS: dict = {
         "demand_units": ["Planned quantity", "Planned Quantity", "Plnd qty", "Planned qty", "Quantity",
                          "Planmenge", "Plan-Menge", "Menge"],
     },
+    "process_orders": {  # COOIS (order information system, order headers), COR3 lists
+        "order_no": ["Order", "Process order", "Order Number", "Auftrag", "Prozessauftrag", "Auftragsnummer"],
+        "material": ["Material", "Material Number", "Materialnummer"],
+        "qty": ["Order quantity", "Order Quantity", "Target quantity", "Total quantity", "Auftragsmenge", "Sollmenge",
+                "Gesamtmenge"],
+        "uom": ["Unit of measure", "Unit", "Base Unit of Measure", "Mengeneinheit", "ME", "BME"],
+        "prod_version": ["Production Version", "Production version", "Prod. Version", "Version", "Fertigungsversion",
+                         "FVers"],
+        "due_date": ["Basic finish date", "Basic fin. date", "Basic fin.", "Basic finish", "Eckende", "Eckendtermin"],
+        "status": ["System Status", "System status", "Status", "Systemstatus"],
+        "planned_order": ["Planned order", "Planned Order", "Planauftrag"],
+    },
+    "planned_orders": {  # MD16 / COOIS (planned orders)
+        "planned_order": ["Planned order", "Planned Order", "Planauftrag"],
+        "material": ["Material", "Material Number", "Materialnummer"],
+        "qty": ["Order quantity", "Total quantity", "Planned order quantity", "Quantity", "Gesamtmenge",
+                "Planauftragsmenge", "Menge"],
+        "uom": ["Unit of measure", "Unit", "Base Unit of Measure", "Mengeneinheit", "ME", "BME"],
+        "start_date": ["Order start", "Order start date", "Start date", "Basic start date", "Eckstart", "Starttermin"],
+        "due_date": ["Order finish", "Order finish date", "Finish date", "Basic finish date", "Eckende", "Endtermin"],
+        "firmed": ["Firming", "Firmed", "Firming indicator", "Fixiert", "Fixierungskennzeichen", "Fix."],
+    },
     "downtime": {  # IW38 / IW39 (maintenance order list)
         "resource": ["Main work center", "Main WorkCtr", "Work center", "Work Center", "Arbeitsplatz",
                      "Verantw. Arbeitsplatz", "Haupt-Arbeitsplatz"],
@@ -335,9 +393,23 @@ TRANSACTIONS = [  # recognised list exports: (code, what, table, columns that mu
     ("CS12/CS13", "BOM explosion", "bom", {"material", "component", "qty"}),
     ("MD63", "planned independent requirements", "demand", {"material", "month", "demand_units"}),
     ("IW38", "maintenance orders", "downtime", {"resource", "start", "end"}),
+    ("COOIS", "process orders", "process_orders", {"order_no", "material", "due_date"}),
+    ("MD16", "planned orders", "planned_orders", {"planned_order", "material", "due_date"}),
 ]
 AGGREGATE = {"lots": "qty", "inventory": "on_hand_units", "demand": "demand_units"}  # several rows per key: sum
 TOTAL_MARKERS = ("*", "total", "summe", "gesamt", "subtotal", "zwischensumme")
+
+
+ORDER_STATUS_RANK = ("DLFL", "TECO", "CNF", "PCNF", "REL", "CRTD")  # most advanced first
+
+
+def order_status(text: str) -> str:
+    """SAP system status line ("REL  PCNF PRC MACM") -> the one status the scheduler needs."""
+    codes = set(str(text).upper().replace(",", " ").split())
+    for c in ORDER_STATUS_RANK:
+        if c in codes:
+            return "DLT" if c == "DLFL" else c
+    return str(text).strip().upper() or "CRTD"
 
 
 def hnorm(h) -> str:
@@ -430,7 +502,7 @@ def normalize(table: str, rows: list, target_columns: list, column_map: dict | N
                 elif c == "uom":
                     v[c] = UOM.get(v[c].upper(), v[c])
                 elif c == "status":
-                    v[c] = v[c].upper()
+                    v[c] = order_status(v[c]) if table == "process_orders" else v[c].upper()
             if any(not v.get(c) for c in key if c in mapping.values() or (c == "status")):
                 skipped += 1  # subtotal / total lines have no key
                 continue

@@ -380,11 +380,12 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
 
       <div className="split">
         <div className="panel">
-          <h3>Outbox: process orders to SAP</h3>
+          <h3>Outbox: schedule changes to SAP</h3>
           <p className="note">
-            Filled when a schedule is published: new orders (CREATE), changed dates or lines (CHANGE), rejected batches
-            (CANCEL), in the structure of the S/4HANA process order API (operations with work centres). Download, enter
-            or upload in SAP, then mark as exported. The S/4HANA connector will later send them directly.
+            Filled when a schedule is published: for every process order whose line (production version) or dates changed,
+            one CHANGE in the structure of the S/4HANA process order API (header and operations with work centres). The
+            scheduler creates and cancels no orders; that stays in SAP. Download, enter or upload in SAP, then mark as
+            exported, or send with the S/4HANA connector.
           </p>
           <div className="toolbar">
             <span className="pill warn">{openEntries.length} open</span>
@@ -423,10 +424,10 @@ export function InterfacesView({ scenario, onSaved, onError }: Props) {
                   return (
                     <tr key={e.id}>
                       <td>
-                        <span className={`pill ${e.kind === "CANCEL" ? "warn" : e.kind === "CREATE" ? "pin" : ""}`}>{e.kind}</span>
+                        <span className="pill">{e.kind}</span>
                       </td>
                       <td>{e.order_no}</td>
-                      <td>{p.Material ?? ""}</td>
+                      <td>{e.material ?? p.Material ?? ""}</td>
                       <td>{p.ProductionVersion ?? ""}</td>
                       <td>{p.MfgOrderPlannedStartDate ? `${p.MfgOrderPlannedStartDate} ${String(p.MfgOrderPlannedStartTime).slice(0, 5)}` : ""}</td>
                       <td>{p.MfgOrderPlannedEndDate ? `${p.MfgOrderPlannedEndDate} ${String(p.MfgOrderPlannedEndTime).slice(0, 5)}` : ""}</td>

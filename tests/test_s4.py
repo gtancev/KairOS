@@ -44,6 +44,12 @@ def test_fetch_from_s4_into_preview(tmp_path, monkeypatch):
     assert bom["summary"]["changed"] == 1 and bom["summary"]["removed"] == 0
     dem = c.post(f"/api/scenarios/{sid}/s4/fetch/demand").json()
     assert dem["summary"]["changed"] == 1 and dem["summary"]["added"] == 0
+    # process orders (status from the SAP flags; one order was released meanwhile) and firmed planned orders
+    po = c.post(f"/api/scenarios/{sid}/s4/fetch/process_orders").json()
+    assert po["errors"] == [] and po["summary"]["added"] == 0 and po["summary"]["removed"] == 0
+    assert [ch["fields"]["status"] for ch in po["changed"]] == [["CRTD", "REL"]]
+    pl = c.post(f"/api/scenarios/{sid}/s4/fetch/planned_orders").json()
+    assert pl["errors"] == [] and pl["summary"]["changed"] == 0 and pl["summary"]["added"] == 0
 
 
 def test_send_outbox_to_s4(tmp_path, monkeypatch):
@@ -55,7 +61,7 @@ def test_send_outbox_to_s4(tmp_path, monkeypatch):
         {"id": "a", "kind": "CREATE", "order_no": "1000001", "status": "open", "payload": head},
         {"id": "b", "kind": "CHANGE", "order_no": "1000002", "status": "open", "payload": {**head, "ManufacturingOrder": "1000002"}},
         {"id": "c", "kind": "CANCEL", "order_no": "1000003", "status": "open", "payload": {"ManufacturingOrder": "1000003"}},
-    ])
+    ])  # the scheduler itself only queues CHANGE; the connector still supports all three
     c.post("/api/s4/test")
     mock.token = "rotated"  # the connector's token is now stale: it must fetch a new one and retry
     r = c.post(f"/api/scenarios/{sid}/s4/send").json()

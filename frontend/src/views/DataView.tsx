@@ -3,7 +3,9 @@ import { api, Scenario, Table } from "../api";
 import { monthLabel } from "../util";
 
 const TABS: [string, string, string][] = [
-  ["demand", "Demand", "Demand in units per ERP material and month. The tactical plan converts it into whole batches."],
+  ["process_orders", "Process orders", "Process orders from SAP (converted from the planned orders of the supply plan): material, quantity, production version, due date (basic finish date: packed by the end of that day) and SAP status. Orders with status CNF or TECO are done and no longer scheduled. The scheduler only decides when and on which line they run."],
+  ["planned_orders", "Planned orders", "Firmed planned orders from SAP (created by the supply planning system). Shown as a look-ahead after the scheduling window; they become process orders when the planner converts them."],
+  ["demand", "Demand", "Supply plan per ERP material and month, for the optional capacity check only (the process orders come from SAP)."],
   ["inventory", "Stock", "On-hand stock and safety stock per material, in units."],
   ["materials", "Materials", "ERP material numbers: product, format (VIAL, LYO, PFS), container (vial / syringe size), batch size in units, visual inspection, assembly (0 = none) and packaging hours, freeze-drying cycle hours (LYO only; larger fill volumes dry longer)."],
   ["containers", "Containers", "Vial and syringe sizes. The fill speed factor scales the line's fill rate. A change of container between consecutive batches costs a changeover on the filling line and on visual inspection (hours under Rules)."],

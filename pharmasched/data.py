@@ -68,6 +68,10 @@ DEFAULT_PARAMS: dict = {
     "cost_backlog_per_batch": 1000,
     "cost_ss_shortfall_per_batch": 50,
     "cost_holding_per_batch_month": 2,
+    # shop-floor scheduling window (process orders come from SAP, converted from planned orders)
+    "horizon_days": 42,  # scheduling window from "now"; matches the SAP opening period
+    "lookahead_days": 56,  # firmed planned orders this far beyond the window are shown as a look-ahead
+    "tardiness_weight": 500,  # cost per hour an order finishes (packed) after its due date
     # rolling planning
     "frozen_h": 72,  # published orders filling within this many hours of "now" stay fixed
     "stability_weight": 30,  # cost per hour of moving a published order (beyond the frozen zone)
@@ -160,6 +164,34 @@ class Lot:
 
 
 @dataclass(frozen=True)
+class ProcessOrder:
+    """A process order from SAP (converted from a planned order). The scheduler decides only
+    when and where it runs; quantity, material and due date belong to SAP."""
+    order_no: str
+    material: str
+    qty: float
+    due: datetime  # basic finish date: packed by then
+    status: str = "CRTD"  # SAP system status: CRTD, REL, PCNF, CNF, TECO
+    prod_version: str = ""
+    planned_order: str = ""
+
+    @property
+    def open(self) -> bool:
+        return self.status not in ("CNF", "TECO", "DLT")
+
+
+@dataclass(frozen=True)
+class PlannedOrder:
+    """A firmed planned order (created by the supply planning system); look-ahead only."""
+    planned_order: str
+    material: str
+    qty: float
+    start: datetime
+    due: datetime
+    firmed: bool = True
+
+
+@dataclass(frozen=True)
 class Line:
     line_id: str
     name: str
@@ -247,6 +279,8 @@ class Dataset:
     containers: dict = field(default_factory=dict)  # container -> Container
     prod_versions: dict = field(default_factory=dict)  # material -> {line_id: production version}
     unit_work_center: dict = field(default_factory=dict)  # unit_id -> SAP work centre
+    process_orders: list = field(default_factory=list)  # [ProcessOrder]
+    planned_orders: list = field(default_factory=list)  # [PlannedOrder]
 
     def can_fill(self, line: "Line", m: "Material") -> bool:
         """Technically possible and, if production versions are maintained, released for the line."""
@@ -314,6 +348,13 @@ class Dataset:
 
     def pool_available_hours(self, pool: str, start: datetime, end: datetime) -> float:
         return sum(self.available_hours(u, start, end) for u in self.units_in(pool))
+
+
+def parse_day(v: str) -> datetime:
+    """A date (end of a due day = 24:00 is represented by the next midnight) or datetime."""
+    v = (v or "").strip()
+    d = datetime.fromisoformat(v)
+    return d + timedelta(days=1) if len(v) == 10 else d
 
 
 def _rows(path: Path):
@@ -390,8 +431,17 @@ def load_dataset(data_dir: str | Path) -> Dataset:
     if (d / "production_versions.csv").exists():
         for r in _rows(d / "production_versions.csv"):
             prod_versions.setdefault(r["material"], {})[r["line_id"]] = r["prod_version"]
+    pos, plos = [], []
+    if (d / "process_orders.csv").exists():
+        pos = [ProcessOrder(r["order_no"], r["material"], float(r.get("qty") or 0), parse_day(r["due_date"]),
+                            (r.get("status") or "CRTD").upper(), r.get("prod_version") or "", r.get("planned_order") or "")
+               for r in _rows(d / "process_orders.csv")]
+    if (d / "planned_orders.csv").exists():
+        plos = [PlannedOrder(r["planned_order"], r["material"], float(r.get("qty") or 0), datetime.fromisoformat(r["start_date"].strip()),
+                             parse_day(r["due_date"]), (r.get("firmed") or "").strip().upper() in ("X", "1", "TRUE", "YES"))
+                for r in _rows(d / "planned_orders.csv")]
     ds = Dataset(products, materials, lines, units, demand, inventory, downtime, params, components, bom, lots,
-                 containers, prod_versions, unit_wc)
+                 containers, prod_versions, unit_wc, pos, plos)
     if params.get("media_fill_after_maintenance"):
         _add_media_fills(ds)
     return ds

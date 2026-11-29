@@ -8,9 +8,10 @@ import { JobsIndicator } from "./components/JobsIndicator";
 import { PlanView } from "./views/PlanView";
 import { ScheduleView } from "./views/ScheduleView";
 import { DataView } from "./views/DataView";
+import { DashboardView } from "./views/DashboardView";
 import { InterfacesView } from "./views/InterfacesView";
 
-type Tab = "plan" | "schedule" | "data" | "io" | "admin";
+type Tab = "dashboard" | "plan" | "schedule" | "data" | "io" | "admin";
 
 const read = (k: string) => {
   try {
@@ -63,8 +64,8 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
   const session = useSession();
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [current, setCurrent] = useState<string | null>(read("scenario"));
-  const [tab, setTab] = useState<Tab>((read("tab") as Tab) || "plan");
-  const [month, setMonth] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>((read("tab") as Tab) || "dashboard");
+  const [focus, setFocus] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -124,8 +125,8 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
     prevJobs.current[j.id] = j.status;
     setJobs((js) => [j, ...js]);
   };
-  const openMonth = (m: string) => {
-    setMonth(m);
+  const openOrder = (o: string) => {
+    setFocus(o);
     setTab("schedule");
   };
 
@@ -133,7 +134,7 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
     <>
       <header className="topbar">
         <div className="brand">
-          Aseptic scheduling<small>fill-finish planning</small>
+          Aseptic scheduling<small>shop-floor scheduling</small>
         </div>
         <ScenarioBar
           scenarios={scenarios}
@@ -160,8 +161,9 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
       <nav className="tabs">
         {(
           [
-            ["plan", "Tactical plan"],
+            ["dashboard", "Dashboard"],
             ["schedule", "Schedule"],
+            ["plan", "Capacity check"],
             ["data", "Master data"],
             ["io", "SAP interface"],
             ...((can(session, "audit") || can(session, "admin") ? [["admin", session.auth_enabled ? "Admin" : "Audit trail"]] : []) as [Tab, string][]),
@@ -180,13 +182,14 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
         )}
         {!scenario ? (
           <div className="empty">Loading scenarios…</div>
+        ) : tab === "dashboard" ? (
+          <DashboardView scenario={scenario} refresh={refresh} onOpenOrder={openOrder} onError={setError} />
         ) : tab === "plan" ? (
           <PlanView
             scenario={scenario}
             jobs={scenarioJobs}
             refresh={refresh}
             onJob={onJob}
-            onOpenMonth={openMonth}
             onError={setError}
             onScenario={() => loadScenarios()}
           />
@@ -195,8 +198,7 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
             scenario={scenario}
             jobs={scenarioJobs}
             refresh={refresh}
-            month={month}
-            setMonth={setMonth}
+            focus={focus}
             onJob={onJob}
             onError={setError}
             onScenario={() => loadScenarios()}

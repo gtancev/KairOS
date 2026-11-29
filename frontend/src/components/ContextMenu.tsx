@@ -126,14 +126,14 @@ export function ContextMenu({ batch, order, res, x, y, busy, onClose, onChange, 
       <button
         className="mi"
         onClick={() => {
-          const reason = window.prompt(`Reject batch ${batch.order_no}? It is cancelled and a replacement order is created.\nReason:`, "");
+          const reason = window.prompt(`Reject batch ${batch.order_no}? It leaves the schedule and is flagged for the planner, who cancels or replaces it in SAP.\nReason:`, "");
           if (reason) {
             onReject(reason);
             onClose();
           }
         }}
       >
-        ✕ Reject batch, create replacement order…
+        ✕ Reject batch (flag for SAP)…
       </button>
       {batch.frozen && (
         <button className="mi" onClick={() => act({ unfrozen: true })}>

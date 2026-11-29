@@ -2,6 +2,7 @@
 import base64
 import importlib
 import json
+from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
 
@@ -73,32 +74,38 @@ def test_outbox_after_publish(tmp_path, monkeypatch):
         run_job(str(tmp_path), j["id"])
         assert m.store.job(j["id"])["status"] == "done"
 
-    job("tactical", time_limit=20)
-    job("operational", month="2026-12", time_limit=10)
-    out = c.post(f"/api/scenarios/{sid}/publish/2026-12").json()
-    n = len(m.store.read_result(sid, "operational_2026-12")["batches"])
+    job("operational", time_limit=10)
+    out = c.post(f"/api/scenarios/{sid}/publish").json()
+    n = len(m.store.read_result(sid, "operational")["batches"])
     assert out["outbox"]["added"] == n
     entries = c.get(f"/api/scenarios/{sid}/outbox").json()
+    assert {e["kind"] for e in entries} == {"CHANGE"}  # schedule changes only: SAP owns the orders
     e = entries[0]
-    assert e["kind"] == "CREATE" and e["status"] == "open"
+    assert e["status"] == "open" and e["material"]
     p = e["payload"]
-    assert p["ProductionPlant"] == "1000" and p["ManufacturingOrderType"] == "PI01" and p["ProductionVersion"]
+    assert p["ManufacturingOrder"] == e["order_no"] and p["ProductionVersion"] and p["MfgOrderPlannedStartDate"]
+    assert not {"Material", "MfgOrderPlannedTotalQty", "ManufacturingOrderType"} & set(p)
     ops = p["to_ProcessOrderOperation"]
     assert ops[0]["ManufacturingOrderOperation"] == "0010" and ops[0]["WorkCenter"].startswith("THAW")
     js = json.loads(c.get(f"/api/scenarios/{sid}/outbox/export?fmt=json").content)
     assert len(js["entries"]) == n
     csv_text = c.get(f"/api/scenarios/{sid}/outbox/export?fmt=csv").text
-    assert csv_text.splitlines()[0].startswith("entry,kind,ManufacturingOrder")
+    assert csv_text.splitlines()[0].startswith("entry,kind,ManufacturingOrder,Material")
     c.post(f"/api/scenarios/{sid}/outbox/mark-exported", json={"ids": [x["id"] for x in entries]})
     # publishing again without changes adds nothing
-    assert c.post(f"/api/scenarios/{sid}/publish/2026-12").json()["outbox"]["added"] == 0
-    # reject an order: CANCEL for it, CREATE for its replacement
-    victim = entries[-1]["order_no"]
-    m.store.reject_order(sid, "2026-12", victim, "test")
-    job("operational", month="2026-12", time_limit=10)
-    c.post(f"/api/scenarios/{sid}/publish/2026-12")
+    assert c.post(f"/api/scenarios/{sid}/publish").json()["outbox"]["added"] == 0
+    # pin one order two days later: one CHANGE for it (others may move too); a rejected order sends nothing
+    b = sorted(m.store.read_result(sid, "operational")["batches"], key=lambda b: b["fill_start"])[-1]
+    later = (datetime.fromisoformat(b["fill_start"]) + timedelta(days=2)).isoformat(timespec="minutes")
+    c.patch(f"/api/scenarios/{sid}/orders/{b['order_no']}", json={"pin_fill_start": later, "pin_line": b["line_id"]})
+    victim = entries[0]["order_no"]
+    assert c.post(f"/api/scenarios/{sid}/orders/{victim}/reject", json={"reason": "test"}).status_code == 200
+    job("operational", time_limit=10)
+    c.post(f"/api/scenarios/{sid}/publish")
     new = [x for x in c.get(f"/api/scenarios/{sid}/outbox").json() if x["status"] == "open"]
-    kinds = {(x["kind"], x["order_no"]) for x in new}
-    assert ("CANCEL", victim) in kinds
-    replacement = next(o["order_no"] for o in m.store.read_orders(sid, "2026-12")["orders"] if o.get("replaces") == victim)
-    assert ("CREATE", replacement) in kinds
+    assert b["order_no"] in {x["order_no"] for x in new} and victim not in {x["order_no"] for x in new}
+    assert {x["kind"] for x in new} == {"CHANGE"}
+    # the dashboard shows the rejected order for the planner
+    d = c.get(f"/api/scenarios/{sid}/dashboard").json()
+    assert victim in {r["order_no"] for r in d["disruptions"]["rejected"]}
+    assert d["kpis"]["scheduled"] == n - 1 and d["capacity"]["rows"] and "at_risk" in d

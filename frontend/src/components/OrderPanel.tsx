@@ -30,12 +30,25 @@ export function OrderPanel({ batch, order, onChange }: Props) {
         {batch.material} · {batch.description}
       </p>
       <dl className="kv" style={{ marginBottom: 10 }}>
+        <dt>SAP</dt>
+        <dd>
+          {batch.status || "–"} · due {batch.due ? `${batch.due.slice(8, 10)}.${batch.due.slice(5, 7)}.${batch.due.slice(0, 4)}` : "–"}
+          {batch.qty ? ` · ${batch.qty.toLocaleString()} pcs` : ""}
+          {batch.planned_order ? <span className="note"> · from planned order {batch.planned_order}</span> : null}
+          {batch.late && batch.tardiness_h ? (
+            <span className="pill warn" style={{ marginLeft: 6 }}>
+              {(batch.tardiness_h / 24).toFixed(1)} days late
+            </span>
+          ) : null}
+        </dd>
         <dt>Container</dt>
         <dd>{batch.container}</dd>
         <dt>Filling</dt>
         <dd>
           {batch.line_id} · {fmtTime(batch.fill_start)}
-          {batch.line_id !== batch.planned_line && <span className="note"> (plan: {batch.planned_line})</span>}
+          {batch.planned_line && batch.line_id !== batch.planned_line && (
+            <span className="note"> (SAP version: {batch.planned_line}, changed on publish)</span>
+          )}
         </dd>
         <dt>Packed</dt>
         <dd>{fmtTime(batch.packed)}</dd>

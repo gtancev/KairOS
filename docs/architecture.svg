@@ -2,11 +2,11 @@
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3a4250"/></marker></defs>
 <rect width="794" height="1123" fill="#ffffff"/>
 <text x="40" y="52" font-size="22" text-anchor="start" font-weight="bold" fill="#1d2430">Pharma manufacturing scheduling — architecture</text>
-<text x="40" y="74" font-size="11.5" text-anchor="start" font-weight="normal" fill="#5b6472">One Docker container today; dashed parts are needed for live operation</text>
+<text x="40" y="74" font-size="11.5" text-anchor="start" font-weight="normal" fill="#5b6472">Shop-floor scheduler in one Docker container; dashed parts are needed for live operation</text>
 <line x1="40" y1="86" x2="754" y2="86" stroke="#c9ced6"/>
 <rect x="40" y="104" width="714" height="52" rx="9" fill="#ffffff" stroke="#5b6472" stroke-width="1.6"/>
 <text x="397.0" y="127.75" font-size="12.5" text-anchor="middle" font-weight="bold" fill="#1d2430">Browser — planners, data stewards, QA, administrators, viewers</text>
-<text x="397.0" y="141.75" font-size="10" text-anchor="middle" font-weight="normal" fill="#3a4250">Gantt, capacity heatmap, master data, SAP interface, users and audit trail</text>
+<text x="397.0" y="141.75" font-size="10" text-anchor="middle" font-weight="normal" fill="#3a4250">dashboard, Gantt schedule, capacity check, master data, SAP interface, users and audit trail</text>
 <path d="M397,156 L397,184" fill="none" stroke="#3a4250" stroke-width="1.4" marker-end="url(#a)"/>
 <text x="405" y="175" font-size="10" text-anchor="start" font-weight="normal" fill="#3a4250" font-style="italic">HTTPS</text>
 <rect x="40" y="186" width="714" height="44" rx="9" fill="#ffffff" stroke="#5b6472" stroke-width="1.6" stroke-dasharray="6 4"/>
@@ -17,12 +17,12 @@
 <text x="54" y="288" font-size="11.5" text-anchor="start" font-weight="bold" fill="#3a4250">Docker container · pharmasched (docker compose, port 8000)</text>
 <rect x="60" y="300" width="674" height="50" rx="9" fill="#ffffff" stroke="#5b6472" stroke-width="1.6"/>
 <text x="397.0" y="322.75" font-size="12.5" text-anchor="middle" font-weight="bold" fill="#1d2430">Frontend — React + TypeScript (built with Vite, served by the API)</text>
-<text x="397.0" y="336.75" font-size="10" text-anchor="middle" font-weight="normal" fill="#3a4250">plan · schedule · master data · SAP interface · admin; vis-timeline Gantt with right-click actions</text>
+<text x="397.0" y="336.75" font-size="10" text-anchor="middle" font-weight="normal" fill="#3a4250">dashboard · schedule · capacity check · master data · SAP interface · admin; Gantt with right-click actions</text>
 <path d="M397,350 L397,370" fill="none" stroke="#3a4250" stroke-width="1.4" marker-end="url(#a)"/>
 <rect x="60" y="372" width="674" height="62" rx="9" fill="#ffffff" stroke="#5b6472" stroke-width="1.6"/>
 <text x="397.0" y="394.25" font-size="12.5" text-anchor="middle" font-weight="bold" fill="#1d2430">API — FastAPI</text>
 <text x="397.0" y="408.25" font-size="10" text-anchor="middle" font-weight="normal" fill="#3a4250">security middleware: login, roles (viewer / planner / data steward / admin), audit of every change,</text>
-<text x="397.0" y="421.25" font-size="10" text-anchor="middle" font-weight="normal" fill="#3a4250">e-signature on publish; scenarios, orders, incidents, publish, import, outbox</text>
+<text x="397.0" y="421.25" font-size="10" text-anchor="middle" font-weight="normal" fill="#3a4250">e-signature on publish; orders, incidents, publish, dashboard, import, outbox</text>
 <path d="M397,434 L397,456" fill="none" stroke="#3a4250" stroke-width="1.4" marker-end="url(#a)"/>
 <rect x="60.0" y="458" width="124" height="92" rx="9" fill="#e8f0fb" stroke="#2f6fb5" stroke-width="1.6"/>
 <text x="122.0" y="489.0" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#1d2430">Files &amp; outbox</text>
@@ -37,7 +37,7 @@
 <text x="397.0" y="489.0" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#1d2430">Rolling plan</text>
 <text x="397.0" y="502.5" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">now, frozen zone,</text>
 <text x="397.0" y="515.0" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">incidents, carry-</text>
-<text x="397.0" y="527.5" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">over, roll forward</text>
+<text x="397.0" y="527.5" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">over, demo SAP day</text>
 <rect x="472.5" y="458" width="124" height="92" rx="9" fill="#ffffff" stroke="#2f6fb5" stroke-width="1.6" stroke-dasharray="6 4"/>
 <text x="534.5" y="489.0" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#1d2430">Sync scheduler</text>
 <text x="534.5" y="502.5" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">daily pull of status,</text>
@@ -52,13 +52,13 @@
 <rect x="60" y="574" width="674" height="112" rx="10" fill="#eef6ee" stroke="#3d8a4a" stroke-width="1.4"/>
 <text x="72" y="592" font-size="11.5" text-anchor="start" font-weight="bold" fill="#2e6b39">Core library · pharmasched (Python, OR-Tools)</text>
 <rect x="72" y="602" width="118" height="72" rx="9" fill="#eef6ee" stroke="#3d8a4a" stroke-width="1.6"/>
-<text x="131.0" y="629.25" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#1d2430">Tactical</text>
-<text x="131.0" y="642.75" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">24-month lot sizing</text>
-<text x="131.0" y="655.25" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">MILP (SCIP)</text>
+<text x="131.0" y="629.25" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#1d2430">Shop floor</text>
+<text x="131.0" y="642.75" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">window schedule,</text>
+<text x="131.0" y="655.25" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">due dates, CP-SAT</text>
 <rect x="204" y="602" width="118" height="72" rx="9" fill="#eef6ee" stroke="#3d8a4a" stroke-width="1.6"/>
-<text x="263.0" y="629.25" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#1d2430">Operational</text>
-<text x="263.0" y="642.75" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">minute schedule</text>
-<text x="263.0" y="655.25" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">CP-SAT</text>
+<text x="263.0" y="629.25" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#1d2430">Capacity check</text>
+<text x="263.0" y="642.75" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">24 months, MILP,</text>
+<text x="263.0" y="655.25" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">optional</text>
 <rect x="336" y="602" width="118" height="72" rx="9" fill="#eef6ee" stroke="#3d8a4a" stroke-width="1.6"/>
 <text x="395.0" y="629.25" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#1d2430">Materials</text>
 <text x="395.0" y="642.75" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">FIFO lot reservation,</text>
@@ -88,14 +88,14 @@
 <text x="619.0" y="789.25" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">column profiles, sources</text>
 <rect x="40" y="874" width="260" height="116" rx="9" fill="#fdf1dc" stroke="#b8730f" stroke-width="1.6"/>
 <text x="170.0" y="917.25" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d2430">SAP list exports</text>
-<text x="170.0" y="930.75" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">MB52, C223, CS12/CS13, MD63,</text>
-<text x="170.0" y="943.25" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">IW38 — CSV or Excel,</text>
-<text x="170.0" y="955.75" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">English or German headings</text>
+<text x="170.0" y="930.75" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">COOIS, MD16, MB52, C223,</text>
+<text x="170.0" y="943.25" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">CS12/CS13, IW38 — CSV or</text>
+<text x="170.0" y="955.75" font-size="9.5" text-anchor="middle" font-weight="normal" fill="#3a4250">Excel, English or German</text>
 <rect x="324" y="874" width="430" height="116" rx="9" fill="#fdf1dc" stroke="#b8730f" stroke-width="1.6"/>
 <text x="338" y="894" font-size="12" text-anchor="start" font-weight="bold" fill="#1d2430">SAP S/4HANA · OData V2 APIs</text>
-<text x="338" y="912" font-size="9.5" text-anchor="start" font-weight="normal" fill="#3a4250">read: material stock (lots, stock type), production versions, BOM,</text>
-<text x="338" y="925" font-size="9.5" text-anchor="start" font-weight="normal" fill="#3a4250">planned independent requirements</text>
-<text x="338" y="938" font-size="9.5" text-anchor="start" font-weight="normal" fill="#3a4250">write: process orders with operations (CREATE / CHANGE / CANCEL)</text>
+<text x="338" y="912" font-size="9.5" text-anchor="start" font-weight="normal" fill="#3a4250">read: process orders, firmed planned orders (from Kinaxis), stock</text>
+<text x="338" y="925" font-size="9.5" text-anchor="start" font-weight="normal" fill="#3a4250">and lots (stock type), production versions, BOM</text>
+<text x="338" y="938" font-size="9.5" text-anchor="start" font-weight="normal" fill="#3a4250">write: new dates and lines of process orders (CHANGE only)</text>
 <rect x="338" y="952" width="402" height="28" rx="6" fill="#fff" stroke="#b8730f" stroke-dasharray="5 3"/>
 <text x="346" y="970" font-size="9.5" text-anchor="start" font-weight="normal" fill="#3a4250">to build: order status, confirmations, master recipe, maintenance orders</text>
 <path d="M60,504 L24,504 L24,932 L38,932" fill="none" stroke="#3a4250" stroke-width="1.4" marker-start="url(#a)" marker-end="url(#a)"/>
@@ -103,6 +103,7 @@
 <path d="M734,504 L772,504 L772,932 L756,932" fill="none" stroke="#3a4250" stroke-width="1.4" marker-start="url(#a)" marker-end="url(#a)"/>
 <text transform="rotate(90 780 720)" x="780" y="720" font-size="10" text-anchor="middle" font-weight="normal" fill="#3a4250" font-style="italic">HTTPS (Cloud Connector / API gateway)</text>
 <text x="338" y="1008" font-size="9.5" text-anchor="start" font-weight="normal" fill="#5b6472" font-style="italic">Demo and tests: a built-in mock S/4 answers the same calls (S4_MOCK=1).</text>
+<text x="40" y="1008" font-size="9.5" text-anchor="start" font-weight="normal" fill="#5b6472" font-style="italic">Kinaxis is not connected to the tool: it reaches it through SAP.</text>
 <rect x="40" y="1039" width="26" height="16" rx="4" fill="#e8f0fb" stroke="#2f6fb5" stroke-width="1.4"/>
 <text x="74" y="1052" font-size="10.5" text-anchor="start" font-weight="normal" fill="#1d2430">service</text>
 <rect x="135.2" y="1039" width="26" height="16" rx="4" fill="#eef6ee" stroke="#3d8a4a" stroke-width="1.4"/>

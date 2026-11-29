@@ -2,7 +2,7 @@
 
 Import:   CSV / Excel upload -> normalise (tool or SAP headers) -> preview (change report)
           -> apply (replace or merge) -> import log
-Export:   templates / whole workbook (with a Mapping sheet), and the process-order outbox
+Export:   templates / whole workbook (with a Mapping sheet), and the outbox of schedule changes
 A future S/4HANA connector implements the same import tables and consumes the same outbox.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ import json
 from datetime import datetime
 
 from pharmasched.data import Dataset
-from pharmasched.sapmap import SAP_UOM, TABLES, mapping_rows, normalize
+from pharmasched.sapmap import TABLES, mapping_rows, normalize
 
 STEP_OPERATIONS = [  # tool step -> SAP operation number and text
     ("thaw", "0010", "Thaw drug substance"),
@@ -153,8 +153,9 @@ def _split(iso: str):
 
 
 def order_payload(ds: Dataset, b: dict) -> dict:
-    """A process order in the shape of the S/4HANA process order API (A2X)."""
-    mat = ds.materials[b["material"]]
+    """Schedule of an existing process order in the shape of the S/4HANA process order API (A2X):
+    production version (= line) and planned dates of the header and of every operation.
+    Material, quantity and due date belong to SAP and are not sent."""
     steps = {s["step"]: s for s in b["steps"]}
     ops = []
     for step, op, text in STEP_OPERATIONS:
@@ -172,12 +173,7 @@ def order_payload(ds: Dataset, b: dict) -> dict:
     ed, et = _split(last)
     return {
         "ManufacturingOrder": b["order_no"],
-        "ManufacturingOrderType": ds.params.get("order_type", "PI01"),
-        "Material": b["material"],
-        "ProductionPlant": ds.params.get("plant", "1000"),
         "ProductionVersion": ds.prod_versions.get(b["material"], {}).get(b["line_id"], ""),
-        "MfgOrderPlannedTotalQty": str(mat.batch_units),
-        "ProductionUnit": SAP_UOM.get("pc", "ST"),
         "MfgOrderPlannedStartDate": sd, "MfgOrderPlannedStartTime": st,
         "MfgOrderPlannedEndDate": ed, "MfgOrderPlannedEndTime": et,
         "to_ProcessOrderOperation": ops,
@@ -188,9 +184,10 @@ def signature(payload: dict) -> str:
     return hashlib.sha1(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:12]
 
 
-def outbox_entries(ds: Dataset, published: dict, orders_doc: dict | None, state: dict, existing: list) -> tuple:
-    """New outbox entries after a publish. state: order_no -> last queued signature.
-    Open entries for the same order are updated in place (an open CREATE stays a CREATE)."""
+def outbox_entries(ds: Dataset, published: dict, state: dict, existing: list) -> tuple:
+    """CHANGE entries after a publish for every process order whose line or dates differ from
+    what was last sent. state: order_no -> last queued signature. An open entry for the same
+    order is updated in place, so SAP only receives the latest schedule."""
     now = datetime.now().isoformat(timespec="seconds")
     open_by_order = {e["order_no"]: e for e in existing if e["status"] == "open"}
     added, updated = [], 0
@@ -199,36 +196,30 @@ def outbox_entries(ds: Dataset, published: dict, orders_doc: dict | None, state:
         sig = signature(p)
         if state.get(b["order_no"]) == sig:
             continue
-        kind = "CHANGE" if b["order_no"] in state else "CREATE"
         e = open_by_order.get(b["order_no"])
         if e:
-            e.update({"payload": p, "updated": now, "kind": e["kind"] if e["kind"] == "CREATE" else kind})
+            e.update({"payload": p, "updated": now})
             updated += 1
         else:
-            added.append({"id": f"{b['order_no']}-{len(existing) + len(added) + 1}", "created": now, "kind": kind,
-                          "order_no": b["order_no"], "month": published.get("month"), "status": "open", "payload": p})
+            added.append({"id": f"{b['order_no']}-{len(existing) + len(added) + 1}", "created": now, "kind": "CHANGE",
+                          "order_no": b["order_no"], "material": b["material"], "status": "open", "payload": p})
         state[b["order_no"]] = sig
-    for o in (orders_doc or {}).get("orders", []):
-        if o.get("status") == "cancelled" and state.get(o["order_no"]) not in (None, "CANCELLED"):
-            added.append({"id": f"{o['order_no']}-{len(existing) + len(added) + 1}", "created": now, "kind": "CANCEL",
-                          "order_no": o["order_no"], "month": published.get("month"), "status": "open",
-                          "payload": {"ManufacturingOrder": o["order_no"], "reason": o.get("reject_reason", "")}})
-            state[o["order_no"]] = "CANCELLED"
     return added, updated
 
 
 def outbox_csv(entries: list) -> bytes:
     """Flat CSV: one row per operation (header data repeated)."""
     out = io.StringIO()
-    cols = ["entry", "kind", "ManufacturingOrder", "ManufacturingOrderType", "Material", "ProductionPlant",
-            "ProductionVersion", "MfgOrderPlannedTotalQty", "ProductionUnit", "ManufacturingOrderOperation",
+    cols = ["entry", "kind", "ManufacturingOrder", "Material", "ProductionVersion", "MfgOrderPlannedStartDate",
+            "MfgOrderPlannedStartTime", "MfgOrderPlannedEndDate", "MfgOrderPlannedEndTime", "ManufacturingOrderOperation",
             "MfgOrderOperationText", "WorkCenter", "OpPlannedStartDate", "OpPlannedStartTime", "OpPlannedEndDate",
-            "OpPlannedEndTime", "reason"]
+            "OpPlannedEndTime"]
     w = csv.DictWriter(out, fieldnames=cols, extrasaction="ignore", lineterminator="\n")
     w.writeheader()
     for e in entries:
         p = e["payload"]
-        head = {"entry": e["id"], "kind": e["kind"], **{k: v for k, v in p.items() if not isinstance(v, list)}}
+        head = {"entry": e["id"], "kind": e["kind"], "Material": e.get("material", ""),
+                **{k: v for k, v in p.items() if not isinstance(v, list)}}
         ops = p.get("to_ProcessOrderOperation") or [{}]
         for op in ops:
             w.writerow({**head, **op})

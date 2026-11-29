@@ -15,6 +15,7 @@ import sqlite3
 import tempfile
 import time
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
 from pharmasched.data import load_dataset
@@ -33,10 +34,11 @@ TABLES = {
     "bom": "bom.csv",
     "lots": "lots.csv",
     "production_versions": "production_versions.csv",
+    "process_orders": "process_orders.csv",
+    "planned_orders": "planned_orders.csv",
 }
 SOURCES = ("local", "sap", "override")  # maintained here / from SAP (read-only) / SAP data changed locally
 
-FIRST_ORDER_NO = 1000001
 
 
 class StoreError(ValueError):
@@ -102,6 +104,12 @@ def check_dataset(data_dir: Path) -> None:
                 probs.append(f"production versions: unknown line {lid} for {mat}")
             elif not ds.lines[lid].can_fill(ds.materials[mat]):
                 probs.append(f"production versions: line {lid} cannot fill {mat} ({ds.materials[mat].fmt})")
+    for po in ds.process_orders + ds.planned_orders:
+        if po.material not in ds.materials:
+            probs.append(f"{'process' if hasattr(po, 'order_no') else 'planned'} order "
+                         f"{getattr(po, 'order_no', None) or po.planned_order}: unknown material {po.material}")
+    if len({po.order_no for po in ds.process_orders}) != len(ds.process_orders):
+        probs.append("process orders: duplicate order numbers")
     if ds.params.get("material_policy") not in ("strict", "conditional"):
         probs.append("params: material_policy must be strict or conditional")
     known = set(ds.units) | set(ds.lines) | {"SITE"}
@@ -150,8 +158,8 @@ class Store:
         res = self._dir(sid) / "results"
         meta["results"] = {
             "tactical": (res / "tactical.json").exists(),
-            "operational": sorted(p.stem.split("_", 1)[1] for p in res.glob("operational_*.json")),
-            "published": sorted(p.stem.split("_", 1)[1] for p in res.glob("published_*.json")),
+            "operational": (res / "operational.json").exists(),
+            "published": (res / "published.json").exists(),
         }
         meta["first_month"] = self._first_month(sid)
         if not meta.get("now") and meta["first_month"]:
@@ -199,7 +207,8 @@ class Store:
     # ------------------------------------------------------------------ interface: ownership, imports, outbox
     def sources(self, sid: str) -> dict:
         meta = self.get(sid)
-        return {t: meta.get("sources", {}).get(t, "local") for t in list(TABLES) + ["params"]}
+        default = {"process_orders": "sap", "planned_orders": "sap"}  # orders always belong to SAP
+        return {t: meta.get("sources", {}).get(t, default.get(t, "local")) for t in list(TABLES) + ["params"]}
 
     def set_sources(self, sid: str, changes: dict) -> dict:
         meta = self.get(sid)
@@ -263,13 +272,13 @@ class Store:
     def save_outbox_state(self, sid: str, state: dict) -> None:
         self.write_result(sid, "outbox_state", state)
 
-    def publish(self, sid: str, month: str) -> dict:
-        res = self.read_result(sid, f"operational_{month}")
+    def publish(self, sid: str) -> dict:
+        res = self.read_result(sid, "operational")
         if res is None:
-            raise KeyError(month)
+            raise KeyError("operational")
         res["published_at"] = time.time()
-        self.write_result(sid, f"published_{month}", res)
-        return {"month": month, "published_at": res["published_at"]}
+        self.write_result(sid, "published", res)
+        return {"published_at": res["published_at"]}
 
     def _save_meta(self, sid: str, meta: dict) -> None:
         meta = {k: v for k, v in meta.items() if k != "results"}
@@ -371,63 +380,59 @@ class Store:
         tmp.replace(p)
 
     # ------------------------------------------------------------------ process orders
-    def read_orders(self, sid: str, month: str) -> dict | None:
-        return self.read_result(sid, f"orders_{month}")
+    # Orders come from SAP (process_orders table). The orders document adds the planner's
+    # decisions per order (pins, holds, reject) and survives every re-import.
+    PLANNER_FIELDS = ("pin_line", "pin_fill_start", "not_before", "hold_until", "hold_reason", "unfrozen",
+                      "rejected", "reject_reason")
 
-    def write_orders(self, sid: str, month: str, doc: dict) -> None:
-        self.write_result(sid, f"orders_{month}", doc)
+    def read_orders(self, sid: str) -> dict | None:
+        return self.read_result(sid, "orders")
 
-    def create_orders(self, sid: str, month: str, plan: list, descriptions: dict) -> dict:
-        """One process order per planned batch of the month (ERP: convert planned orders)."""
-        meta = self.get(sid)
-        nxt = int(meta.get("next_order_no", FIRST_ORDER_NO))
+    def write_orders(self, sid: str, doc: dict) -> None:
+        self.write_result(sid, "orders", doc)
+
+    def sync_orders(self, sid: str, ds=None) -> dict:
+        """Open SAP process orders + the planner's decisions kept from before."""
+        ds = ds or load_dataset(self.data_dir(sid))
+        old = self.read_orders(sid) or {"orders": []}
+        prev = {o["order_no"]: o for o in old["orders"]}
+        line_of = {(m, v): l for m, lv in ds.prod_versions.items() for l, v in lv.items()}
         orders = []
-        for r in sorted((r for r in plan if r["month"] == month), key=lambda r: (r["material"], r["line_id"])):
-            for _ in range(int(r["batches"])):
-                orders.append({"order_no": str(nxt), "material": r["material"],
-                               "description": descriptions.get(r["material"], ""), "planned_line": r["line_id"],
-                               "pin_line": None, "pin_fill_start": None, "not_before": None})
-                nxt += 1
-        meta["next_order_no"] = nxt
-        self._save_meta(sid, meta)
-        doc = {"month": month, "created": time.time(), "orders": orders, "changed": True}
-        self.write_orders(sid, month, doc)
+        for po in sorted(ds.process_orders, key=lambda o: (o.due, o.order_no)):
+            if not po.open or po.material not in ds.materials:
+                continue
+            o = {"order_no": po.order_no, "material": po.material, "description": ds.materials[po.material].description,
+                 "qty": po.qty, "due": (po.due - timedelta(days=1)).date().isoformat(), "status": po.status,
+                 "prod_version": po.prod_version, "planned_order": po.planned_order,
+                 "planned_line": line_of.get((po.material, po.prod_version))}
+            for k in self.PLANNER_FIELDS:
+                if k in prev.get(po.order_no, {}):
+                    o[k] = prev[po.order_no][k]
+            orders.append(o)
+        keys = lambda d: [(o["order_no"], o["status"], o["due"]) for o in d["orders"]]
+        doc = {"created": old.get("created", time.time()), "orders": orders,
+               "changed": old.get("changed", True) or keys(old) != [(o["order_no"], o["status"], o["due"]) for o in orders],
+               "edited": old.get("edited", 0)}
+        self.write_orders(sid, doc)
         return doc
 
-    def update_order(self, sid: str, month: str, order_no: str, changes: dict) -> dict:
-        doc = self.read_orders(sid, month)
-        if doc is None:
-            raise KeyError(month)
+    def update_order(self, sid: str, order_no: str, changes: dict) -> dict:
+        doc = self.read_orders(sid) or self.sync_orders(sid)
         for o in doc["orders"]:
             if o["order_no"] == order_no:
-                for k in ("pin_line", "pin_fill_start", "not_before", "hold_until", "hold_reason", "unfrozen"):
+                for k in self.PLANNER_FIELDS:
                     if k in changes:
                         o[k] = changes[k]
                 doc["changed"] = True
                 doc["edited"] = time.time()
-                self.write_orders(sid, month, doc)
+                self.write_orders(sid, doc)
                 return doc
         raise KeyError(order_no)
 
-    def reject_order(self, sid: str, month: str, order_no: str, reason: str) -> dict:
-        """Batch rejected (or cannot be completed): cancel it and create a replacement order."""
-        doc = self.read_orders(sid, month)
-        if doc is None:
-            raise KeyError(month)
-        o = next((o for o in doc["orders"] if o["order_no"] == order_no), None)
-        if o is None:
-            raise KeyError(order_no)
-        o["status"], o["reject_reason"] = "cancelled", reason
-        meta = self.get(sid)
-        nxt = int(meta.get("next_order_no", FIRST_ORDER_NO))
-        doc["orders"].append({"order_no": str(nxt), "material": o["material"], "description": o.get("description", ""),
-                              "planned_line": o.get("planned_line"), "pin_line": None, "pin_fill_start": None,
-                              "not_before": None, "replaces": order_no})
-        meta["next_order_no"] = nxt + 1
-        self._save_meta(sid, meta)
-        doc["changed"], doc["edited"] = True, time.time()
-        self.write_orders(sid, month, doc)
-        return doc
+    def reject_order(self, sid: str, order_no: str, reason: str) -> dict:
+        """The batch cannot be made (rejected, or cannot be completed): it leaves the schedule and
+        is flagged for the planner, who decides in SAP (cancel, new order). The tool creates nothing."""
+        return self.update_order(sid, order_no, {"rejected": True, "reject_reason": reason})
 
     # ------------------------------------------------------------------ jobs
     def add_job(self, sid: str, kind: str, params: dict) -> dict:

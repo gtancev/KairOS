@@ -7,12 +7,11 @@ interface Props {
   jobs: Job[];
   refresh: number;
   onJob: (j: Job) => void;
-  onOpenMonth: (m: string) => void;
   onError: (msg: string) => void;
   onScenario: () => void;
 }
 
-export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError, onScenario }: Props) {
+export function PlanView({ scenario, jobs, refresh, onJob, onError, onScenario }: Props) {
   const [res, setRes] = useState<TacticalResult | null>(null);
   const [missing, setMissing] = useState(false);
   const [timeLimit, setTimeLimit] = useState(60);
@@ -77,11 +76,11 @@ export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError,
   return (
     <>
       <div className="toolbar">
-        <h2>Tactical plan</h2>
+        <h2>Capacity check</h2>
         {res && (
           <span className="note">
-            {res.months[0]} – {res.months[res.months.length - 1]}
-            {scenario.history?.length ? ` · ${scenario.history.length} month(s) closed` : ""}
+            {res.months[0]} – {res.months[res.months.length - 1]} · does the supply plan (demand per month) fit the lines,
+            thawing and freeze dryers? Optional; creates no orders.
           </span>
         )}
         {res && (stale ? <span className="badge">data changed since this plan – re-plan</span> : <span className="badge ok">solved {ago(res.solved_at)}</span>)}
@@ -96,37 +95,8 @@ export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError,
             ))}
           </select>
         </label>
-        {res && (
-          <button
-            className="btn"
-            disabled={running}
-            title="Close the first month and move the 24-month window forward"
-            onClick={async () => {
-              const first = res.months[0];
-              if (
-                !window.confirm(
-                  `Advance the planning window: close ${first}?\n\n` +
-                    `• its batches count as produced and go into stock\n` +
-                    `• the components they used are taken off the lots\n` +
-                    `• ${first} leaves the horizon and a new last month is added (demand: same month a year earlier +3 %)\n` +
-                    `• the plan is recomputed; the next month follows its process orders (frozen), the two after change reluctantly`,
-                )
-              )
-                return;
-              try {
-                const r = await api.roll(scenario.id);
-                onJob(r.job);
-                onScenario();
-              } catch (e) {
-                onError(String(e));
-              }
-            }}
-          >
-            Advance to next month ›
-          </button>
-        )}
         <button className="btn primary" onClick={solve} disabled={running}>
-          {running ? "Planning…" : `Plan ${res?.months.length ?? 24} months`}
+          {running ? "Checking…" : `Check ${res?.months.length ?? 24} months`}
         </button>
       </div>
       {lastFailed && <div className="banner error">Last planning run failed: {lastFailed.error}</div>}
@@ -140,7 +110,12 @@ export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError,
           </ul>
         </div>
       )}
-      {missing && !running && <div className="empty">No tactical plan for this scenario yet. Start one with the button above.</div>}
+      {missing && !running && (
+        <div className="empty">
+          Optional: check whether the supply plan (monthly demand, e.g. from Kinaxis) fits the site's capacity over 24 months.
+          It creates no orders; the process orders come from SAP. Start it with the button above.
+        </div>
+      )}
       {missing && running && <div className="empty">Planning the next {24} months… this takes up to {timeLimit} seconds.</div>}
       {res && view && (
         <>
@@ -268,7 +243,7 @@ export function PlanView({ scenario, jobs, refresh, onJob, onOpenMonth, onError,
                 <Bars months={res.months} byFmt={view.byFmt} onPick={setSel} />
               </div>
             </div>
-            <MonthDetail res={res} month={sel} desc={desc} onOpen={onOpenMonth} done={scenario.results.operational} />
+            <MonthDetail res={res} month={sel} desc={desc} />
           </div>
         </>
       )}
@@ -323,14 +298,10 @@ function MonthDetail({
   res,
   month,
   desc,
-  onOpen,
-  done,
 }: {
   res: TacticalResult;
   month: string | null;
   desc: Record<string, string>;
-  onOpen: (m: string) => void;
-  done: string[];
 }) {
   if (!month)
     return (
@@ -375,9 +346,7 @@ function MonthDetail({
           </>
         );
       })()}
-      <button className="btn primary" style={{ width: "100%", marginBottom: 12 }} onClick={() => onOpen(month)}>
-        {done.includes(month) ? "Open schedule" : "Schedule this month"} →
-      </button>
+
       {lines.map((l) => (
         <div key={l} style={{ marginBottom: 10 }}>
           <div className="note" style={{ fontWeight: 600 }}>

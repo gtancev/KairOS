@@ -68,13 +68,13 @@ def test_roles_audit_and_signature(app, tmp_path):
             c.execute("DELETE FROM audit")
 
     # publish = electronic signature (password + comment)
-    m.store.write_result(sid, "operational_2026-12", {"month": "2026-12", "batches": []})
-    assert paul.post(f"/api/scenarios/{sid}/publish/2026-12", json={"comment": "ok"}).status_code == 401
-    assert paul.post(f"/api/scenarios/{sid}/publish/2026-12", json={"password": "wrong", "comment": "ok"}).status_code == 401
-    assert paul.post(f"/api/scenarios/{sid}/publish/2026-12", json={"password": "Paul-pass-456", "comment": ""}).status_code == 400
-    r = paul.post(f"/api/scenarios/{sid}/publish/2026-12", json={"password": "Paul-pass-456", "comment": "December released"})
+    m.store.write_result(sid, "operational", {"month": "window", "batches": []})
+    assert paul.post(f"/api/scenarios/{sid}/publish", json={"comment": "ok"}).status_code == 401
+    assert paul.post(f"/api/scenarios/{sid}/publish", json={"password": "wrong", "comment": "ok"}).status_code == 401
+    assert paul.post(f"/api/scenarios/{sid}/publish", json={"password": "Paul-pass-456", "comment": ""}).status_code == 400
+    r = paul.post(f"/api/scenarios/{sid}/publish", json={"password": "Paul-pass-456", "comment": "December released"})
     assert r.status_code == 200
-    sig = m.store.read_result(sid, "published_2026-12")["signature"]
+    sig = m.store.read_result(sid, "published")["signature"]
     assert sig["by"] == "paul" and sig["comment"] == "December released" and "Approved" in sig["meaning"]
 
     # deactivated users are signed out

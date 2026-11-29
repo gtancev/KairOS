@@ -236,6 +236,10 @@ A read-only summary, also for supply planning and management:
 - **Disruptions:** open incidents, holds and rejected batches.
 - **Plan vs. actual:** once SAP confirmations arrive, the share of operations started on schedule (within ±4 h),
   the average start delay, and operations overdue.
+- **Overdue orders** (at the end): open process orders whose SAP due date has already passed, oldest first, with
+  how many days overdue, how far each order is (not started, running step, steps done) and when the plan expects
+  it to be packed. *Packed per plan, SAP confirmation missing* means the order should be done: confirm it in SAP.
+  For the others, agree a new date with supply planning and update the basic finish date in SAP.
 
 ### Alerts
 
@@ -557,8 +561,8 @@ or shop floor delays move an order. The order panel and the notes show what happ
 the dashboard counts them.
 
 **Why are many orders late right after I start using the tool?**
-Orders whose due dates have already passed are late from the start. Agree new dates with supply planning and
-update them in SAP.
+Orders whose due dates have already passed are late from the start; the *Overdue orders* box at the end of the
+dashboard lists them. Agree new dates with supply planning and update them in SAP.
 
 **A step is shown as "not started" although it was done.**
 The confirmation has not reached the tool yet. Check that it was posted in SAP and that the data was fetched.

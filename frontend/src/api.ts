@@ -169,8 +169,16 @@ export interface WeekLoad {
   load: number | null;
 }
 
+export interface OverdueOrder {
+  order_no: string; material: string; description: string; product_id: string; status?: string; due: string;
+  overdue_days: number; packed: string | null; late_days: number | null; progress: string | null;
+  steps_done: number; steps: number; note: string | null;
+}
+
 export interface Dashboard {
   now: string;
+  overdue?: { orders: OverdueOrder[]; count: number; not_started: number; in_process: number; unconfirmed: number;
+    oldest_days: number | null; total_days: number };
   scheduled: boolean;
   stale: boolean;
   solved_at?: number | null;

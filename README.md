@@ -39,7 +39,8 @@ synthetic dataset and schedules its process orders automatically (about a minute
   cannot be scheduled, booked capacity per week for every line and equipment group, the look-ahead of firmed
   planned orders, components not released in time, open incidents, holds and rejected batches, and key figures
   (on-time share, line utilisation, changeovers, orders moved since publishing). Click an order to open it in the
-  schedule. Plan vs. actual appears once SAP confirmations are read.
+  schedule. Plan vs. actual appears once SAP confirmations are read. At the end, **overdue orders**: open orders past
+  their due date, with progress and the planned packing date ("packed per plan" = SAP confirmation missing).
 - **Alerts** (bell in the top bar, count in the navigation): situations to act on, ranked critical (act now),
   warning (act this shift), info. Hold time about to run out or already exceeded, a frozen order hit by an incident
   or hold, orders that cannot be scheduled or became late since publishing, a lot whose QC release is overdue or

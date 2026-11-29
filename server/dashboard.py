@@ -67,7 +67,8 @@ def build_dashboard(ds: Dataset, op: dict | None, published: dict | None, orders
            "solved_at": (op or {}).get("solved_at"), "published_at": (published or {}).get("published_at")}
     if op is None:
         out.update({"at_risk": [], "capacity": {"weeks": [], "rows": []}, "lookahead": [], "materials": [],
-                    "disruptions": {"incidents": [], "holds": [], "rejected": []}, "kpis": {}})
+                    "disruptions": {"incidents": [], "holds": [], "rejected": []}, "kpis": {},
+                    "overdue": _overdue(ds, open_orders, {}, [], now)})
         return out
     batches = op["batches"]
     # 1 orders at risk: finishing after the SAP due date, or not schedulable at all
@@ -179,8 +180,50 @@ def build_dashboard(ds: Dataset, op: dict | None, published: dict | None, orders
             "horizon_days": op.get("horizon_days")}
     out.update({"at_risk": at_risk, "capacity": capacity, "lookahead": lookahead, "materials": mats,
                 "disruptions": disruptions, "kpis": kpis,
-                "adherence": _adherence(ds, baseline, now)})
+                "adherence": _adherence(ds, baseline, now),
+                "overdue": _overdue(ds, open_orders, {b["order_no"]: b for b in batches}, op.get("unscheduled", []), now)})
     return out
+
+
+def _overdue(ds: Dataset, open_orders: dict, by_no: dict, unscheduled: list, now: datetime) -> dict:
+    """Open process orders whose SAP due date (end of the basic finish day) has already passed."""
+    unsched = {u["order_no"]: u["reason"] for u in unscheduled}
+    rows = []
+    for no, o in open_orders.items():
+        if not o.get("due"):
+            continue
+        due_end = parse_day(o["due"])
+        if due_end > now:
+            continue
+        b = by_no.get(no)
+        mat = ds.materials.get(o["material"])
+        row = {"order_no": no, "material": o["material"], "description": mat.description if mat else "",
+               "product_id": mat.product_id if mat else "", "status": o.get("status"), "due": o["due"],
+               "overdue_days": round((now - due_end).total_seconds() / 86400, 1), "packed": None,
+               "late_days": None, "progress": None, "steps_done": 0, "steps": 0, "note": None}
+        if o.get("rejected"):
+            row["note"] = "rejected: cancel or replace in SAP"
+        elif b:
+            steps = b["steps"]
+            started = [s for s in steps if _t(s["start"]) < now]
+            running = next((s for s in steps if _t(s["start"]) <= now < _t(s["end"])), None)
+            row.update({"packed": b["packed"], "late_days": round(b.get("tardiness_h", 0) / 24, 1),
+                        "steps_done": len([s for s in steps if _t(s["end"]) <= now]), "steps": len(steps),
+                        "progress": f"running: {running['step']}" if running else
+                                    (f"after {started[-1]['step']}" if started else "not started")})
+            if _t(b["packed"]) <= now:  # done according to the plan, but SAP has not confirmed it
+                row["progress"] = "packed per plan"
+                row["note"] = "SAP confirmation (CNF) missing"
+        else:
+            row["note"] = f"not schedulable: {unsched[no]}" if no in unsched else "not in the schedule"
+        rows.append(row)
+    rows.sort(key=lambda r: -r["overdue_days"])
+    return {"orders": rows, "count": len(rows),
+            "not_started": sum(1 for r in rows if r["progress"] == "not started"),
+            "in_process": sum(1 for r in rows if r["progress"] and r["progress"] not in ("not started", "packed per plan")),
+            "unconfirmed": sum(1 for r in rows if r["progress"] == "packed per plan"),
+            "oldest_days": rows[0]["overdue_days"] if rows else None,
+            "total_days": round(sum(r["overdue_days"] for r in rows), 1)}
 
 
 def _adherence(ds: Dataset, baseline: dict | None, now: datetime) -> dict:

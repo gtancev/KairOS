@@ -289,6 +289,70 @@ export function DashboardView({ scenario, refresh, onOpenOrder, onError }: Props
         </div>
         </div>
       </div>
+
+      {d.overdue && (
+        <div className="panel">
+          <h3>Overdue orders</h3>
+          <p className="note" style={{ marginTop: -4 }}>
+            Open process orders whose SAP due date (basic finish date) has already passed. Agree a new date with supply
+            planning and update it in SAP, or confirm the order in SAP if it is done.
+          </p>
+          {d.overdue.count === 0 ? (
+            <p className="note">No open order is past its due date.</p>
+          ) : (
+            <>
+              <div className="chipline" style={{ marginBottom: 10 }}>
+                <span className="status bad">{d.overdue.count} overdue</span>
+                <span className="status neutral">{d.overdue.not_started} not started</span>
+                <span className="status neutral">{d.overdue.in_process} in process</span>
+                {d.overdue.unconfirmed > 0 && (
+                  <span className="status warn">{d.overdue.unconfirmed} packed per plan, SAP confirmation missing</span>
+                )}
+                <span className="status neutral">oldest {d.overdue.oldest_days} days</span>
+              </div>
+              <div className="table-wrap" style={{ maxHeight: 420 }}>
+                <table className="grid" style={{ width: "100%" }}>
+                  <thead>
+                    <tr>
+                      <th>Order</th>
+                      <th>SAP</th>
+                      <th>Material</th>
+                      <th>Description</th>
+                      <th>Due</th>
+                      <th className="num">Overdue</th>
+                      <th>Progress</th>
+                      <th>Packed (plan)</th>
+                      <th>Note</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.overdue.orders.map((o) => (
+                      <tr key={o.order_no} className="clickrow" onClick={() => o.packed && onOpenOrder(o.order_no)}>
+                        <td>{o.order_no}</td>
+                        <td>
+                          <span className="pill">{o.status ?? "–"}</span>
+                        </td>
+                        <td>{o.material}</td>
+                        <td>{o.description}</td>
+                        <td>{day(o.due)}</td>
+                        <td className="num" style={{ color: "var(--danger)" }}>
+                          {o.overdue_days.toFixed(1)} d
+                        </td>
+                        <td>
+                          {o.progress ?? "–"}
+                          {o.steps > 0 && <span className="cell-sub">{o.steps_done} of {o.steps} steps done</span>}
+                        </td>
+                        <td>{o.packed ? fmtTime(o.packed) : "–"}</td>
+                        <td>{o.note ?? ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 }

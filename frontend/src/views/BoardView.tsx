@@ -100,7 +100,7 @@ export function BoardView({ scenario, refresh, onOpenOrder, onError }: Props) {
         })}
       </div>
 
-      <div className="split">
+      <div className="cols-2">
         <div className="panel">
           <h3>Hold-time clocks</h3>
           <p className="note" style={{ marginTop: -4 }}>
@@ -143,8 +143,7 @@ export function BoardView({ scenario, refresh, onOpenOrder, onError }: Props) {
             <thead>
               <tr>
                 <th>Order</th>
-                <th>Now</th>
-                <th>Next</th>
+                <th>Now → next</th>
                 <th>Packed</th>
               </tr>
             </thead>
@@ -153,19 +152,22 @@ export function BoardView({ scenario, refresh, onOpenOrder, onError }: Props) {
                 <tr key={w.order_no} className="clickrow" onClick={() => onOpenOrder(w.order_no)}>
                   <td title={w.description}>
                     {dot(w.product_id)}
-                    {w.order_no} <span className="note">{w.status}</span>
+                    {w.order_no}
+                    <span className="cell-sub">{w.status}</span>
                   </td>
-                  <td>{w.current.length ? w.current.map((c) => `${STEP[c.step] ?? c.step} (${c.resource})`).join(", ") : <span className="note">waiting</span>}</td>
-                  <td>{w.next ? `${w.next.step} ${fmtTime(w.next.start)}` : "–"}</td>
+                  <td>
+                    {w.current.length ? w.current.map((c) => `${STEP[c.step] ?? c.step} (${c.resource})`).join(", ") : <span className="note">waiting</span>}
+                    {w.next && <span className="cell-sub">→ {w.next.step} {fmtTime(w.next.start)}</span>}
+                  </td>
                   <td style={{ color: w.late ? "var(--danger)" : undefined }}>
                     {fmtTime(w.packed)}
-                    {w.due ? <span className="note"> due {day(w.due)}</span> : null}
+                    {w.due ? <span className="cell-sub">due {day(w.due)}</span> : null}
                   </td>
                 </tr>
               ))}
               {!b.wip.length && (
                 <tr>
-                  <td colSpan={4} className="note">
+                  <td colSpan={3} className="note">
                     No batch in process.
                   </td>
                 </tr>
@@ -176,36 +178,32 @@ export function BoardView({ scenario, refresh, onOpenOrder, onError }: Props) {
         </div>
       </div>
 
-      <div className="panel">
-        <h3>Equipment</h3>
-        {b.equipment.map((g) => (
-          <div key={g.pool} style={{ marginBottom: 10 }}>
-            <div className="group-title">{g.label}</div>
-            <div className="equip-grid">
-              {g.units.map((u) => (
-                <div key={u.unit} className="unit">
-                  <b>{u.unit}</b>{" "}
-                  <span className={`status ${u.state === "busy" ? "ok" : u.state === "idle" ? "neutral" : "bad"}`}>
-                    {STATE[u.state] ?? u.state}
-                  </span>
-                  <div className={u.order_no ? "clickrow" : ""} onClick={() => u.order_no && onOpenOrder(u.order_no)}>
-                    {u.order_no ? (
-                      <>
-                        {dot(u.product_id)}
-                        {u.order_no} {u.step} · until {fmtTime(u.until!)}
-                      </>
-                    ) : u.reason ? (
-                      <span className="note">{u.reason}</span>
-                    ) : (
-                      <span className="note">free</span>
-                    )}
-                  </div>
-                  <div className="note">next: {u.next ? `${u.next.order_no} ${u.next.step} ${fmtTime(u.next.start)}` : "–"}</div>
-                </div>
-              ))}
+      <div className="group-title">Equipment</div>
+      <div className="board-lines">
+        {b.equipment.flatMap((g) =>
+          g.units.map((u) => (
+            <div key={u.unit} className={`line-card unit-card ${u.state === "busy" ? "filling" : u.state === "idle" ? "" : "maintenance"}`}>
+              <div className="note">{g.label}</div>
+              <h4>
+                {u.unit}{" "}
+                <span className={`status ${u.state === "busy" ? "ok" : u.state === "idle" ? "neutral" : "bad"}`}>{STATE[u.state] ?? u.state}</span>
+              </h4>
+              <div className={u.order_no ? "clickrow" : ""} onClick={() => u.order_no && onOpenOrder(u.order_no)} style={{ marginTop: 6 }}>
+                {u.order_no ? (
+                  <>
+                    {dot(u.product_id)}
+                    {u.order_no} {u.step} · until {fmtTime(u.until!)}
+                  </>
+                ) : u.reason ? (
+                  <span className="note">{u.reason}</span>
+                ) : (
+                  <span className="note">free</span>
+                )}
+              </div>
+              <div className="note" style={{ marginTop: 2 }}>next: {u.next ? `${u.next.order_no} ${u.next.step} ${fmtTime(u.next.start)}` : "–"}</div>
             </div>
-          </div>
-        ))}
+          )),
+        )}
       </div>
     </>
   );

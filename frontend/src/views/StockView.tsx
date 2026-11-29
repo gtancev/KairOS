@@ -211,41 +211,31 @@ export function StockView({ scenario, refresh, onOpenOrder, onError }: Props) {
             {r.expiry.length === 0 ? (
               <p className="note">No lot expires within 90 days or before its planned use.</p>
             ) : (
-              <div className="table-wrap">
-              <table className="grid" style={{ width: "100%" }}>
-                <thead>
-                  <tr>
-                    <th>Lot</th>
-                    <th>Expires</th>
-                    <th>Planned use after expiry</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.expiry.map((e) => (
-                    <tr key={e.component + e.lot}>
-                      <td>
-                        {e.component} / {e.lot} <span className="note">{num(e.qty)}</span>
-                      </td>
-                      <td>
-                        {day(e.expiry)} <span className="note">({e.expired ? "expired" : `${e.days_left} d`})</span>
-                      </td>
-                      <td>
-                        {e.used_after_expiry.length ? (
-                          <span className="status bad">✕ {e.used_after_expiry.join(", ")}</span>
-                        ) : (
-                          <span className="status ok">✓ none</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div>
+                {r.expiry.map((e) => (
+                  <div key={e.component + e.lot} className="incident-row" style={{ display: "block" }}>
+                    <b>
+                      {e.component} / {e.lot}
+                    </b>{" "}
+                    <span className="note">{num(e.qty)}</span>
+                    <span className="cell-sub">
+                      expires {day(e.expiry)} ({e.expired ? "expired" : `in ${e.days_left} days`})
+                    </span>
+                    <div style={{ marginTop: 4 }}>
+                      {e.used_after_expiry.length ? (
+                        <span className="status bad">✕ planned use after expiry: {e.used_after_expiry.join(", ")}</span>
+                      ) : (
+                        <span className="status ok">✓ used before expiry</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
 </div>
       </div>
-      <div className="dash-grid">
+      <div className="split">
           <div className="panel">
             <h3>Drug substance (frozen)</h3>
             <div className="table-wrap">

@@ -93,7 +93,6 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
   const late = res ? res.batches.filter((b) => b.late).length : 0;
   const matBound = res ? res.batches.filter((b) => b.material_bound).length : 0;
   const sel = res?.batches.find((b) => b.order_no === selected) ?? null;
-  const lastPacked = res ? res.batches.reduce((a, b) => (b.packed > a ? b.packed : a), "") : "";
 
   return (
     <>
@@ -199,22 +198,12 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
               <span>packed after the SAP due date</span>
             </div>
             <div className="kpi">
-              <b>{fmtTime(lastPacked).slice(0, 6)}</b>
-              <span>last order packed</span>
-            </div>
-            <div className="kpi">
               <b>{pct(res.pool_utilization.LYO ?? 0)}</b>
               <span>freeze dryer utilisation</span>
             </div>
             <div className="kpi">
               <b>{pct(res.pool_utilization.THAW ?? 0)}</b>
               <span>thaw unit utilisation</span>
-            </div>
-            <div className="kpi">
-              <b>{res.changeovers}</b>
-              <span>
-                container changeovers ({res.changeover_h.filling} h line / {res.changeover_h.inspection} h inspection)
-              </span>
             </div>
             <div className={`kpi ${matBound ? "bad" : ""}`}>
               <b>{matBound}</b>
@@ -419,7 +408,8 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
                   </tbody>
                 </table>
                 <p className="note">
-                  Solver: {res.status === "OPTIMAL" ? "proven optimal" : "best found"} in {res.solve_time_s.toFixed(0)}s
+                  {res.changeovers} container changeovers ({res.changeover_h.filling} h line / {res.changeover_h.inspection} h
+                  inspection). Solver: {res.status === "OPTIMAL" ? "proven optimal" : "best found"} in {res.solve_time_s.toFixed(0)}s
                   {res.notes.length ? ` · ${res.notes.join(" · ")}` : ""}. Material policy: {res.material_policy}.
                 </p>
               </div>

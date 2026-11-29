@@ -94,7 +94,7 @@ export function KpiView({ scenario, refresh, onError }: Props) {
                       labels={labels}
                       format={(x) => fmt(x, d.unit)}
                       marks={onlyPublished ? [] : pubIdx}
-                      width={270}
+                      fill
                       ariaLabel={`${d.label} over the last ${hist.length} snapshots`}
                     />
                   </div>
@@ -138,8 +138,6 @@ export function KpiView({ scenario, refresh, onError }: Props) {
                   <th>Event</th>
                   <th className="num">On time</th>
                   <th className="num">Late</th>
-                  <th className="num">Lines</th>
-                  <th className="num">Moved</th>
                 </tr>
               </thead>
               <tbody>
@@ -149,8 +147,6 @@ export function KpiView({ scenario, refresh, onError }: Props) {
                     <td>{TRIGGER[h.trigger] ?? h.trigger}</td>
                     <td className="num">{fmt(h.values.on_time_share, "%")}</td>
                     <td className="num">{fmt(h.values.late_orders, "")}</td>
-                    <td className="num">{fmt(h.values.util_lines, "%")}</td>
-                    <td className="num">{fmt(h.values.nervousness, "%")}</td>
                   </tr>
                 ))}
               </tbody>

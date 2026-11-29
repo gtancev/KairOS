@@ -119,6 +119,7 @@ class MockS4:
             (t["demand"]["service"], t["demand"]["entity"]): pir,
             (po["service"], po["entity"]): porders,
             (t["planned_orders"]["service"], t["planned_orders"]["entity"]): plorders,
+            (t["confirmations"]["service"], t["confirmations"]["entity"]): [],  # nothing produced yet
         }
         self.cfg = cfg
 

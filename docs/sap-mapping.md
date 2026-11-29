@@ -23,6 +23,7 @@ the import preview and saved as a profile.
 | IW38 | maintenance orders | `downtime` |
 | COOIS | process orders | `process_orders` |
 | MD16 | planned orders | `planned_orders` |
+| COOIS | confirmations | `confirmations` |
 
 Stock-type columns (batch stock lists): **UNRESTRICTED** ← `CLABS`, `LABST`, `Unrestricted`, `Unrestricted-Use Stock`, `Unrestricted Stock`, `Unrestr.-use stock`, `Frei verwendbar`, `Frei verwendbarer Bestand`, `Frei verw.`, `Frei verw. Bestand`; **QUALITY** ← `CINSM`, `INSME`, `In Quality Insp.`, `In quality insp.`, `Quality Inspection`, `Stock in Quality Insp.`, `Qualitätsprüfung`, `In Qualitätsprüfung`, `Qualitätsprüfbestand`, `Qual.prüfung`; **BLOCKED** ← `CSPEM`, `SPEME`, `Blocked`, `Blocked Stock`, `Blocked stock`, `Gesperrt`, `Gesperrter Bestand`, `Sperrbestand`
 
@@ -242,6 +243,23 @@ Accepted SAP field / API names: `AUFNR` → `order_no`, `ManufacturingOrder` →
 | `firmed` | `PLAF-AUFFX` | firming indicator (X) | Firming, Firmed, Firming indicator, Fixiert, Fixierungskennzeichen, Fix. |
 
 Accepted SAP field / API names: `PLNUM` → `planned_order`, `PlannedOrder` → `planned_order`, `MATNR` → `material`, `Material` → `material`, `GSMNG` → `qty`, `TotalQuantity` → `qty`, `MEINS` → `uom`, `BaseUnit` → `uom`, `PSTTR` → `start_date`, `PlndOrderPlannedStartDate` → `start_date`, `PEDTR` → `due_date`, `PlndOrderPlannedEndDate` → `due_date`, `AUFFX` → `firmed`, `PlannedOrderIsFirm` → `firmed`
+
+## Confirmations (`confirmations`)
+
+- **S/4HANA:** Process order confirmations (AFRU)
+- **API:** API_PROC_ORDER_CONFIRMATION_2_SRV (ProcOrdConf2)
+- **Key:** order_no, operation
+
+| Column | SAP source | Meaning | Accepted list headings |
+|---|---|---|---|
+| `order_no` | `AFRU-AUFNR` | process order number | Order, Process order, Auftrag, Prozessauftrag |
+| `operation` | `AFRU-VORNR` | operation (0010 thaw … 0080 packaging) | Operation, Operation/Activity, Activity, Vorgang, Phase |
+| `work_center` | `AFRU-ARBID → CRHD-ARBPL` | work centre / resource | Work center, Work Center, Resource, Arbeitsplatz, Ressource |
+| `actual_start` | `AFRU-ISDD + ISDZ` | actual start (execution start date and time) | Actual start, Act. start, Actual start date, Actual execution start, Ist-Start, Iststarttermin, Ist-Starttermin Durchf. |
+| `actual_end` | `AFRU-IEDD + IEDZ` | actual end (empty while running) | Actual finish, Act. finish, Actual finish date, Actual execution finish, Ist-Ende, Istendtermin, Ist-Endtermin Durchf. |
+| `final` | `AFRU-AUERU` | final confirmation (X) | Final confirmation, Final Confirmation, Final conf., Endrückmeldung, Endrückm. |
+
+Accepted SAP field / API names: `AUFNR` → `order_no`, `OrderID` → `order_no`, `ManufacturingOrder` → `order_no`, `VORNR` → `operation`, `OrderOperation` → `operation`, `ManufacturingOrderOperation` → `operation`, `ARBPL` → `work_center`, `WorkCenter` → `work_center`, `AUERU` → `final`, `FinalConfirmationType` → `final`
 
 ## Products (`products`)
 

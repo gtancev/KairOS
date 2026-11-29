@@ -135,6 +135,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         r["prod_version"] = o.get("prod_version")
         r["planned_order"] = o.get("planned_order")
         r["tardiness_h"] = b.get("tardiness_h", 0)
+        r["actual"] = extra.get("actual", {}).get(b["order_no"], {})  # SAP confirmations per step
         r["late"] = r["tardiness_h"] > 0
         r["pin_line"] = b.get("pin_line")
         r["pin_fill_start"] = iso(b["pin_fill_start_h"]) if b.get("pin_fill_start_h") is not None else None

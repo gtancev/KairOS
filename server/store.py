@@ -36,6 +36,7 @@ TABLES = {
     "production_versions": "production_versions.csv",
     "process_orders": "process_orders.csv",
     "planned_orders": "planned_orders.csv",
+    "confirmations": "confirmations.csv",
 }
 SOURCES = ("local", "sap", "override")  # maintained here / from SAP (read-only) / SAP data changed locally
 
@@ -207,7 +208,7 @@ class Store:
     # ------------------------------------------------------------------ interface: ownership, imports, outbox
     def sources(self, sid: str) -> dict:
         meta = self.get(sid)
-        default = {"process_orders": "sap", "planned_orders": "sap"}  # orders always belong to SAP
+        default = {"process_orders": "sap", "planned_orders": "sap", "confirmations": "sap"}  # orders always belong to SAP
         return {t: meta.get("sources", {}).get(t, default.get(t, "local")) for t in list(TABLES) + ["params"]}
 
     def set_sources(self, sid: str, changes: dict) -> dict:

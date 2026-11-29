@@ -462,6 +462,16 @@ def publish(sid: str, request: Request, body: Signature | None = None):
     store.save_outbox(sid, entries + added)
     store.save_outbox_state(sid, state)
     out["outbox"] = {"added": len(added), "updated": updated}
+    # baseline for schedule adherence: the published start of every operation that has not started yet
+    meta_now = store.get(sid).get("now")
+    base = store.read_result(sid, "baseline") or {}
+    from pharmasched.data import OPERATIONS
+    ops = {step for step, _o, _t in OPERATIONS}
+    for b in pub.get("batches", []):
+        for st in b["steps"]:
+            if st["step"] in ops and (not meta_now or st["start"] >= meta_now):
+                base.setdefault(b["order_no"], {})[st["step"]] = st["start"]
+    store.write_result(sid, "baseline", base)
     from .kpis import snapshot
     snapshot(store, sid, "publish")
     return out
@@ -506,7 +516,8 @@ def kpis(sid: str):
     from pharmasched.data import load_dataset
     return report(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"),
                   store.read_result(sid, "published"), store.read_orders(sid) or {"orders": []},
-                  store.incidents(sid), store.get(sid), store.read_result(sid, "kpi_history") or [])
+                  store.incidents(sid), store.get(sid), store.read_result(sid, "kpi_history") or [],
+                  store.read_result(sid, "baseline"))
 
 
 @app.get("/api/scenarios/{sid}/stock")
@@ -528,6 +539,54 @@ def board(sid: str):
     return build_board(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"), store.get(sid))
 
 
+@app.get("/api/scenarios/{sid}/dispatch")
+def dispatch(sid: str, date: str | None = None):
+    """Dispatch lists per shift and area for one day (default: the day of the planning time)."""
+    _scenario(sid)
+    from .dispatch import build_dispatch
+    from pharmasched.data import load_dataset
+    try:
+        return build_dispatch(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"), store.get(sid), date)
+    except ValueError:
+        raise HTTPException(400, "date must be YYYY-MM-DD")
+
+
+def _alerts(sid: str) -> dict:
+    from .alerts import build_alerts
+    from pharmasched.data import load_dataset
+    return build_alerts(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"),
+                        store.read_result(sid, "published"), store.read_orders(sid) or {"orders": []},
+                        store.incidents(sid), store.get(sid), store.read_result(sid, "baseline"),
+                        store.read_result(sid, "alerts_ack") or {})
+
+
+@app.get("/api/scenarios/{sid}/alerts")
+def alerts(sid: str):
+    """Open and acknowledged alerts: hold times, frozen zone, delivery, material, execution, incidents."""
+    _scenario(sid)
+    return _alerts(sid)
+
+
+class Ack(BaseModel):
+    ids: list[str] = Field(max_length=500)
+    undo: bool = False
+
+
+@app.post("/api/scenarios/{sid}/alerts/ack")
+def ack_alerts(sid: str, body: Ack, request: Request):
+    """Acknowledge alerts (they stay visible as acknowledged until the situation disappears)."""
+    _scenario(sid)
+    u = _user(request)
+    acks = store.read_result(sid, "alerts_ack") or {}
+    for i in body.ids:
+        if body.undo:
+            acks.pop(i, None)
+        else:
+            acks[i] = {"by": u["username"], "name": u.get("name"), "at": time.time()}
+    store.write_result(sid, "alerts_ack", acks)
+    return _alerts(sid)
+
+
 @app.get("/api/scenarios/{sid}/dashboard")
 def dashboard(sid: str):
     """Where the shop floor cannot deliver what was planned: late orders, capacity, materials,
@@ -537,7 +596,7 @@ def dashboard(sid: str):
     from pharmasched.data import load_dataset
     return build_dashboard(load_dataset(store.data_dir(sid)), store.read_result(sid, "operational"),
                            store.read_result(sid, "published"), store.read_orders(sid) or {"orders": []},
-                           store.incidents(sid), store.get(sid))
+                           store.incidents(sid), store.get(sid), store.read_result(sid, "baseline"))
 
 
 @app.get("/api/jobs")

@@ -142,6 +142,10 @@ class S4Connector:
         rows = []
         for r in recs:
             row = {col: r.get(f, "") for f, col in t["fields"].items()}
+            for col, (df, tf) in t.get("datetime_fields", {}).items():  # date + time (PT08H30M00S) -> ISO
+                dpart = odata_date(r.get(df, ""))
+                m = re.match(r"PT(\d+)H(\d+)M", str(r.get(tf, "")))
+                row[col] = f"{dpart}T{int(m.group(1)):02d}:{m.group(2)}" if dpart and m else dpart
             for col, vmap in t.get("values", {}).items():
                 row[col] = vmap.get(str(row[col]), str(row[col]))
             if t.get("status_flags"):  # booleans per status -> the most advanced one
@@ -150,7 +154,11 @@ class S4Connector:
             for col in t.get("work_center_columns", []):
                 row[col] = wc_to_line.get(str(row[col]), str(row[col]))
             for col in list(row):
-                if col == "firmed":
+                if col in t.get("datetime_fields", {}):
+                    continue
+                if col == "final":
+                    row[col] = "X" if str(row[col]).strip().upper() in ("X", "1", "TRUE") else ""
+                elif col == "firmed":
                     row[col] = "X" if str(row[col]).lower() in ("true", "x", "1") else ""
                 elif col in ("valid_from", "valid_to", "release_date", "due_date", "start_date"):
                     row[col] = odata_date(row[col])

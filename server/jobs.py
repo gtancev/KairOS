@@ -14,7 +14,7 @@ from pharmasched.operational import solve_operational
 from pharmasched.tactical import solve_tactical
 from pharmasched.validate import validate
 
-from .rolling import apply_incidents, build_orders, carry_over, rebase_hint, when
+from .rolling import apply_actuals, apply_incidents, build_orders, carry_over, rebase_hint, relax_units, release_running, when
 from .serialize import operational_json, tactical_json
 from .store import Store
 
@@ -52,13 +52,28 @@ def run_job(root: str, job_id: str) -> None:
             reservations = reserve(ds, "", [(o.order_no, o.material) for o in orders])
             # the previous schedule both warm-starts the search and fixes steps that already ran
             hint = rebase_hint(prev, origin)
-            res = solve_operational(ds, now, orders, time_limit_s=float(params.get("time_limit", 60)),
-                                    fix_lines=bool(params.get("fix_lines", False)), workers=threads,
-                                    reservations=reservations, hint=hint, now=now, line_start=line_start, warm=warm)
+            # SAP confirmations: actual times instead of "everything before now ran as planned"
+            hint, actual = apply_actuals(ds, hint, orders, origin, now)
+            kw = dict(time_limit_s=float(params.get("time_limit", 60)), fix_lines=bool(params.get("fix_lines", False)),
+                      workers=threads, reservations=reservations, now=now, line_start=line_start, warm=warm)
+            try:
+                res = solve_operational(ds, now, orders, hint=hint, **kw)
+            except RuntimeError:
+                if not actual:
+                    raise
+                try:
+                    res = solve_operational(ds, now, orders, hint=relax_units(hint, actual), **kw)
+                    res.notes.append("⚠ the confirmed operations could not keep their reported equipment; "
+                                     "the scheduler reassigned it (check the confirmations in SAP)")
+                except RuntimeError:
+                    res = solve_operational(ds, now, orders, hint=release_running(relax_units(hint, actual), actual,
+                                                                                  origin, now), **kw)
+                    res.notes.append("⚠ operations reported as running break a rule of the plan (e.g. no cleaning "
+                                     "before a fill); they are planned from now on: check the confirmations in SAP")
             extra = {"now": now, "frozen_h": frozen_h, "frozen": frozen, "affected": affected,
                      "cancelled": cancelled, "incidents": incidents,
                      "published_at": (published or {}).get("published_at"),
-                     "orders": {o["order_no"]: o for o in doc["orders"]}}
+                     "orders": {o["order_no"]: o for o in doc["orders"]}, "actual": actual}
             store.write_result(sid, "operational",
                                operational_json(ds, res, validate(ds, res), meta["data_version"], extra))
             from .kpis import snapshot

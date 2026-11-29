@@ -14,19 +14,10 @@ import io
 import json
 from datetime import datetime
 
-from pharmasched.data import Dataset
+from pharmasched.data import OPERATIONS, Dataset
 from pharmasched.sapmap import TABLES, mapping_rows, normalize
 
-STEP_OPERATIONS = [  # tool step -> SAP operation number and text
-    ("thaw", "0010", "Thaw drug substance"),
-    ("dispensing", "0020", "Dispensing"),
-    ("compounding", "0030", "Compounding"),
-    ("filling", "0040", "Aseptic filling"),
-    ("lyophilisation", "0050", "Lyophilisation"),
-    ("inspection", "0060", "Visual inspection"),
-    ("assembly", "0070", "Assembly"),
-    ("packaging", "0080", "Packaging"),
-]
+STEP_OPERATIONS = OPERATIONS  # tool step -> SAP operation number and text
 
 
 # --------------------------------------------------------------------------- import

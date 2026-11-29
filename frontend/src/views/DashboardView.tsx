@@ -250,12 +250,42 @@ export function DashboardView({ scenario, refresh, onOpenOrder, onError }: Props
         </div>
 
         <div className="panel">
-          <h3>Schedule adherence</h3>
-          <p className="note">{d.adherence?.note}</p>
-          <p className="note">
-            Open process orders: {k.open_orders} · frozen: {k.frozen} · look-ahead: {k.lookahead_orders} firmed planned orders ·
-            window {k.horizon_days} days.
-          </p>
+          <h3>Plan vs. actual</h3>
+          {!d.adherence?.available ? (
+            <p className="note">{d.adherence?.note}</p>
+          ) : (
+            <>
+              <p className="note">
+                SAP confirmations against the published plan; on schedule = started within ±{d.adherence.tolerance_h} h.
+              </p>
+              <div className="chipline" style={{ marginBottom: 10 }}>
+                <span className={`status ${d.adherence.share != null && d.adherence.share < 0.9 ? "warn" : "ok"}`}>
+                  {d.adherence.share != null ? `${Math.round(d.adherence.share * 100)}% on schedule` : "–"}
+                </span>
+                <span className="status neutral">{d.adherence.confirmed} operations confirmed</span>
+                <span className="status neutral">
+                  average start delay {d.adherence.start_delay_h != null ? `${d.adherence.start_delay_h.toFixed(1)} h` : "–"}
+                </span>
+              </div>
+              {d.adherence.overdue.map((o) => (
+                <div key={o.order_no + o.step} className="incident-row clickrow" onClick={() => onOpenOrder(o.order_no)}>
+                  <span className="status bad">not started</span>
+                  <b>{o.order_no}</b> {o.step}
+                  <span className="note">planned {fmtTime(o.planned)} · {o.overdue_h} h overdue</span>
+                </div>
+              ))}
+              {d.adherence.late.map((o) => (
+                <div key={o.order_no + o.step} className="incident-row clickrow" onClick={() => onOpenOrder(o.order_no)}>
+                  <span className="status warn">+{o.delay_h} h</span>
+                  <b>{o.order_no}</b> {o.step}
+                  <span className="note">
+                    planned {fmtTime(o.planned)}, started {fmtTime(o.actual)}
+                  </span>
+                </div>
+              ))}
+              {!d.adherence.overdue.length && !d.adherence.late.length && <p className="note">Everything started on schedule.</p>}
+            </>
+          )}
         </div>
         </div>
       </div>

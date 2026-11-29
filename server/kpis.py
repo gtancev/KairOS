@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta
 from statistics import mean
 
-from pharmasched.data import Dataset
+from pharmasched.data import OPERATIONS, Dataset
 
 # id, label, unit, group, better ("higher" / "lower"), definition
 DEFINITIONS = [
@@ -18,6 +18,14 @@ DEFINITIONS = [
     ("late_orders", "Late orders", "", "Delivery", "lower", "Scheduled orders packed after their due date."),
     ("late_days", "Lateness", "days", "Delivery", "lower", "Days late, summed over all late orders."),
     ("unscheduled", "Not schedulable", "", "Delivery", "lower", "Open orders without a feasible slot (shortage, hold)."),
+    ("schedule_adherence", "Schedule adherence", "%", "Execution", "higher",
+     "Confirmed operations that started within the tolerance (default ±4 h) of the published plan."),
+    ("start_delay_h", "Average start delay", "h", "Execution", "lower",
+     "Average delay of confirmed operation starts against the published plan (early starts count as 0)."),
+    ("not_started", "Overdue, not started", "", "Execution", "lower",
+     "Operations whose published start has passed without a confirmation from SAP."),
+    ("actual_throughput_days", "Actual throughput time", "days", "Execution", "lower",
+     "Actual thaw start to packed, confirmed orders."),
     ("frozen_breaks", "Frozen-zone changes", "", "Stability", "lower",
      "Published orders inside the frozen zone whose line or fill start changed (incident, hold, unfreeze)."),
     ("nervousness", "Plan nervousness", "%", "Stability", "lower",
@@ -37,9 +45,7 @@ DEFINITIONS = [
     ("rejected", "Rejected batches", "", "Disruption", "lower", "Batches flagged as rejected, open for a decision in SAP."),
 ]
 NOT_YET = [
-    ("Schedule adherence", "Operations started within ±4 h of the published plan", "SAP confirmations"),
     ("OEE per line", "Availability × performance × quality", "SAP confirmations or MES"),
-    ("Actual throughput time", "Actual thaw start to packed", "SAP confirmations"),
     ("Packed → QA release", "Release lead time, actual", "SAP usage decisions"),
 ]
 HOLDS = [("thaw", "dispensing", "max_thaw_to_dispense_h", "start", "thawed drug substance"),
@@ -68,7 +74,40 @@ def hold_phases(ds: Dataset, b: dict) -> list:
     return out
 
 
-def compute(ds: Dataset, op: dict | None, published: dict | None, orders_doc: dict, incidents: list, meta: dict) -> dict:
+def execution(ds: Dataset, baseline: dict | None, now: datetime) -> dict:
+    """Plan vs actual from SAP confirmations against the published baseline."""
+    baseline = baseline or {}
+    tol = float(ds.params.get("adherence_tolerance_h", 4))
+    confs = ds.confirmations
+    devs, by_order = [], {}
+    for c in confs:
+        by_order.setdefault(c.order_no, {})[c.step] = c
+        b = baseline.get(c.order_no, {}).get(c.step)
+        if b:
+            devs.append({"order_no": c.order_no, "step": c.step, "planned": b, "actual": c.start.isoformat(timespec="minutes"),
+                         "end": c.end.isoformat(timespec="minutes") if c.end else None,
+                         "delay_h": round(_h(_t(b), c.start), 1)})
+    done = {po.order_no for po in ds.process_orders if not po.open}
+    overdue = []
+    ops = {step for step, _o, _t in OPERATIONS}
+    for order, steps in baseline.items():
+        if order in done:
+            continue
+        for step, start in steps.items():
+            if step not in ops:
+                continue  # vessel hold, dryer turnaround: no SAP operation
+            if _t(start) < now and step not in by_order.get(order, {}):
+                overdue.append({"order_no": order, "step": step, "planned": start, "overdue_h": round(_h(_t(start), now), 1)})
+    tp = [_h(o["thaw"].start, o["packaging"].end) / 24 for o in by_order.values()
+          if "thaw" in o and "packaging" in o and o["packaging"].end]
+    return {"available": bool(confs), "tolerance_h": tol, "deviations": devs, "overdue": overdue,
+            "adherence": (sum(1 for d in devs if abs(d["delay_h"]) <= tol) / len(devs)) if devs else None,
+            "start_delay_h": mean(max(0.0, d["delay_h"]) for d in devs) if devs else None,
+            "actual_throughput_days": mean(tp) if tp else None}
+
+
+def compute(ds: Dataset, op: dict | None, published: dict | None, orders_doc: dict, incidents: list, meta: dict,
+            baseline: dict | None = None) -> dict:
     now = _t(meta.get("now")) or datetime.now()
     if not op:
         return {}
@@ -94,7 +133,12 @@ def compute(ds: Dataset, op: dict | None, published: dict | None, orders_doc: di
     lo = now - timedelta(days=7)
     inc_h = sum(max(0.0, _h(max(_t(i["start"]), lo), min(_t(i["end"]), now))) for i in incidents)
     orders = orders_doc.get("orders", [])
+    ex = execution(ds, baseline, now)
     v = {
+        "schedule_adherence": ex["adherence"],
+        "start_delay_h": round(ex["start_delay_h"], 1) if ex["start_delay_h"] is not None else None,
+        "not_started": len(ex["overdue"]) if ex["available"] else None,
+        "actual_throughput_days": round(ex["actual_throughput_days"], 2) if ex["actual_throughput_days"] else None,
         "on_time_share": (n - len(late)) / n if n else None,
         "late_orders": len(late),
         "late_days": round(sum(b["tardiness_h"] for b in late) / 24, 1),
@@ -125,7 +169,7 @@ def snapshot(store, sid: str, trigger: str) -> dict | None:
         return None
     meta = store.get(sid)
     values = compute(load_dataset(store.data_dir(sid)), op, store.read_result(sid, "published"),
-                     store.read_orders(sid) or {"orders": []}, store.incidents(sid), meta)
+                     store.read_orders(sid) or {"orders": []}, store.incidents(sid), meta, store.read_result(sid, "baseline"))
     snap = {"at": time.time(), "now": meta.get("now"), "trigger": trigger, "values": values,
             "line_util": {u["resource"]: round(u["utilization"], 4) for u in op.get("utilization", []) if u["pool"] == "LINE"}}
     hist = store.read_result(sid, "kpi_history") or []
@@ -134,9 +178,9 @@ def snapshot(store, sid: str, trigger: str) -> dict | None:
     return snap
 
 
-def report(ds: Dataset, op, published, orders_doc, incidents, meta, history: list) -> dict:
+def report(ds: Dataset, op, published, orders_doc, incidents, meta, history: list, baseline: dict | None = None) -> dict:
     return {
-        "current": compute(ds, op, published, orders_doc, incidents, meta),
+        "current": compute(ds, op, published, orders_doc, incidents, meta, baseline),
         "history": history,
         "definitions": [{"id": i, "label": l, "unit": u, "group": g, "better": bt, "definition": d}
                         for i, l, u, g, bt, d in DEFINITIONS],

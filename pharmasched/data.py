@@ -24,6 +24,19 @@ SITE = "SITE"  # a downtime row on SITE blocks every resource
 # downtime kinds; MEDIA_FILL is an aseptic process simulation (APS) on a filling line
 DOWNTIME_KINDS = ("SHUTDOWN", "MAINTENANCE", "MEDIA_FILL", "REQUALIFICATION")
 
+# process steps as SAP operations of the process order (operation number, text)
+OPERATIONS = [
+    ("thaw", "0010", "Thaw drug substance"),
+    ("dispensing", "0020", "Dispensing"),
+    ("compounding", "0030", "Compounding"),
+    ("filling", "0040", "Aseptic filling"),
+    ("lyophilisation", "0050", "Lyophilisation"),
+    ("inspection", "0060", "Visual inspection"),
+    ("assembly", "0070", "Assembly"),
+    ("packaging", "0080", "Packaging"),
+]
+STEP_OF_OPERATION = {op: step for step, op, _t in OPERATIONS}
+
 DEFAULT_PARAMS: dict = {
     # SAP organisational data (also used without SAP, so a later connection maps 1:1)
     "plant": "1000",
@@ -72,6 +85,9 @@ DEFAULT_PARAMS: dict = {
     "horizon_days": 42,  # scheduling window from "now"; matches the SAP opening period
     "lookahead_days": 56,  # firmed planned orders this far beyond the window are shown as a look-ahead
     "tardiness_weight": 500,  # cost per hour an order finishes (packed) after its due date
+    # shop floor feedback and dispatching
+    "adherence_tolerance_h": 4,  # an operation that starts within this of the published plan is on schedule
+    "shifts": [6, 14, 22],  # shift start hours (dispatch lists)
     # rolling planning
     "frozen_h": 72,  # published orders filling within this many hours of "now" stay fixed
     "stability_weight": 30,  # cost per hour of moving a published order (beyond the frozen zone)
@@ -182,6 +198,22 @@ class ProcessOrder:
 
 
 @dataclass(frozen=True)
+class Confirmation:
+    """A confirmation of one operation of a process order (SAP AFRU): actual start, and actual
+    end once the operation is finished (final confirmation)."""
+    order_no: str
+    operation: str  # 0010 ... 0080
+    start: datetime
+    end: datetime | None = None
+    work_center: str = ""
+    final: bool = False
+
+    @property
+    def step(self) -> str:
+        return STEP_OF_OPERATION.get(self.operation, "")
+
+
+@dataclass(frozen=True)
 class PlannedOrder:
     """A firmed planned order (created by the supply planning system); look-ahead only."""
     planned_order: str
@@ -282,6 +314,7 @@ class Dataset:
     unit_work_center: dict = field(default_factory=dict)  # unit_id -> SAP work centre
     process_orders: list = field(default_factory=list)  # [ProcessOrder]
     planned_orders: list = field(default_factory=list)  # [PlannedOrder]
+    confirmations: list = field(default_factory=list)  # [Confirmation]
 
     def can_fill(self, line: "Line", m: "Material") -> bool:
         """Technically possible and, if production versions are maintained, released for the line."""
@@ -442,8 +475,17 @@ def load_dataset(data_dir: str | Path) -> Dataset:
         plos = [PlannedOrder(r["planned_order"], r["material"], float(r.get("qty") or 0), datetime.fromisoformat(r["start_date"].strip()),
                              parse_day(r["due_date"]), (r.get("firmed") or "").strip().upper() in ("X", "1", "TRUE", "YES"))
                 for r in _rows(d / "planned_orders.csv")]
+    confs = []
+    if (d / "confirmations.csv").exists():
+        for r in _rows(d / "confirmations.csv"):
+            if not (r.get("actual_start") or "").strip():
+                continue
+            end = (r.get("actual_end") or "").strip()
+            confs.append(Confirmation(r["order_no"], r["operation"].zfill(4), datetime.fromisoformat(r["actual_start"].strip()),
+                                      datetime.fromisoformat(end) if end else None, r.get("work_center") or "",
+                                      (r.get("final") or "").strip().upper() in ("X", "1", "TRUE", "YES") or bool(end)))
     ds = Dataset(products, materials, lines, units, demand, inventory, downtime, params, components, bom, lots,
-                 containers, prod_versions, unit_wc, pos, plos)
+                 containers, prod_versions, unit_wc, pos, plos, confs)
     if params.get("media_fill_after_maintenance"):
         _add_media_fills(ds)
     return ds

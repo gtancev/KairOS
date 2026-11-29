@@ -89,8 +89,13 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
 
     # line sequence: clean after each batch, extended clean after every N-th
     camp = P["campaign_size"]
+    now_h = getattr(res, "now_h", None)
+    done = lambda b: now_h is not None and "fill_s" in b.get("executed", [])
+    for b in res.batches:  # fills that already ended are history: only the fill itself occupies the line
+        if done(b):
+            occupy(b["line_id"], b["fill_s"], b["fill_e"], b["batch_id"])
     for lid in ds.lines:
-        seq = sorted((b for b in res.batches if b["line_id"] == lid), key=lambda b: b["fill_s"])
+        seq = sorted((b for b in res.batches if b["line_id"] == lid and not done(b)), key=lambda b: b["fill_s"])
         line = ds.lines[lid]
         co = P.get("fill_changeover_h", 0)
         start = getattr(res, "line_start", {}).get(lid, {})
@@ -108,6 +113,8 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
     for u, bs in by_unit.items():
         bs.sort(key=lambda b: b["insp_s"])
         for x, y in zip(bs, bs[1:]):
+            if now_h is not None and y["insp_s"] < now_h and "insp_s" in y.get("executed", []):
+                continue  # both inspections are history
             cx, cy = ds.materials[x["material"]].container, ds.materials[y["material"]].container
             if cx != cy and y["insp_s"] - x["insp_e"] < co_vi:
                 errs.append(f"{u}: no {co_vi} h changeover between {x['batch_id']} ({cx}) and {y['batch_id']} ({cy})")

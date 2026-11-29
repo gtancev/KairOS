@@ -14,7 +14,9 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
-from pharmasched.data import Dataset, Downtime, parse_day
+import random
+
+from pharmasched.data import OPERATIONS, Dataset, Downtime, parse_day
 from pharmasched.materials import reserve
 from pharmasched.operational import Order
 
@@ -96,6 +98,129 @@ def carry_over(ds: Dataset, origin: datetime, prev: dict | None, keep: set, now:
     return start
 
 
+STEP_KEY = {"thaw": ("thaw_s", "thaw_unit"), "dispensing": ("disp_s", "disp_unit"), "compounding": ("comp_s", "vessel_unit"),
+            "filling": ("fill_s", "line_id"), "lyophilisation": ("lyo_s", "lyo_unit"), "inspection": ("insp_s", "insp_unit"),
+            "assembly": ("asm_s", "asm_unit"), "packaging": ("pack_s", "pack_unit")}
+
+
+def feedback_active(ds: Dataset) -> bool:
+    """Confirmations come from SAP (the table has data): the shop floor's actual times replace
+    the assumption that everything before now ran as planned."""
+    return bool(ds.confirmations)
+
+
+def apply_actuals(ds: Dataset, hint: dict | None, orders: list, origin: datetime, now: datetime) -> tuple:
+    """Merge SAP confirmations into the placements the scheduler treats as executed.
+
+    * a finished operation is fixed so that it ends at its actual end (planned duration),
+    * a running operation is fixed at its actual start,
+    * an operation planned before now without a confirmation has not started: it is released
+      to start at now or later.
+    Returns (hint, actual) with actual = {order: {step: {start, end}}} for reporting."""
+    hint = dict(hint or {})
+    if not feedback_active(ds):
+        return hint or None, {}
+    now_h = round((now - origin).total_seconds() / 3600)
+    to_h = lambda d: round((d - origin).total_seconds() / 3600)
+    wc_res = {l.work_center: lid for lid, l in ds.lines.items() if l.work_center}
+    wc_res.update({wc: u for u, wc in ds.unit_work_center.items() if wc})
+    conf = {}
+    for c in ds.confirmations:
+        conf.setdefault(c.order_no, {})[c.step] = c
+    actual = {}
+    P = ds.params
+    for o in orders:
+        mat = ds.materials[o.material]
+        prod = ds.products[mat.product_id]
+        h = dict(hint.get(o.order_no) or {})
+        cs = conf.get(o.order_no, {})
+        dur_of = {"thaw": prod.thaw_h, "dispensing": P["dispensing_h"], "compounding": prod.compounding_h,
+                  "lyophilisation": mat.lyo_cycle_h, "inspection": mat.inspection_h, "assembly": mat.assembly_h,
+                  "packaging": mat.packaging_h}
+        shift, after = 0, None  # unconfirmed steps move later together, keeping their planned spacing
+        for step, (key, ukey) in STEP_KEY.items():
+            c = cs.get(step)
+            if c is None:
+                if key in h:
+                    lb = max(now_h, after if after is not None else now_h)
+                    planned = h[key] + shift
+                    if planned < lb:
+                        shift += lb - planned
+                        planned = lb
+                    h[key] = planned  # not before now: SAP has no confirmation, so it has not started
+                continue
+            res = wc_res.get(c.work_center)
+            if step == "filling":
+                line = ds.lines.get(res) or ds.lines.get(h.get("line_id", ""))
+                dur = line.fill_h(mat) if line else int(h.get("fill_d", 6))
+                h["fill_d"] = dur
+            else:
+                dur = dur_of[step]
+            start = to_h(c.end) - dur if c.end else to_h(c.start)
+            h[key] = min(start, now_h - 1)
+            after = h[key] + dur
+            if step == "compounding":
+                h.pop(ukey, None)  # SAP does not record the vessel: the scheduler picks a free one
+            elif res:
+                h[ukey] = res
+            actual.setdefault(o.order_no, {})[step] = {"start": c.start.isoformat(timespec="minutes"),
+                                                       "end": c.end.isoformat(timespec="minutes") if c.end else None}
+        if h:
+            hint[o.order_no] = h
+    # contradictory actuals (two operations at once on one resource) would make the plan
+    # infeasible: the later one is moved behind the earlier, or released if that passes now
+    fixed = {}
+    for o in orders:
+        h = hint.get(o.order_no) or {}
+        mat = ds.materials[o.material]
+        prod = ds.products[mat.product_id]
+        for step, (key, ukey) in STEP_KEY.items():
+            if step in actual.get(o.order_no, {}) and key in h and h.get(ukey) and step != "compounding":
+                dur = (h.get("fill_d") if step == "filling" else
+                       {"thaw": prod.thaw_h, "dispensing": P["dispensing_h"], "compounding": prod.compounding_h,
+                        "lyophilisation": mat.lyo_cycle_h + P["lyo_turnaround_h"], "inspection": mat.inspection_h,
+                        "assembly": mat.assembly_h, "packaging": mat.packaging_h}[step])
+                fixed.setdefault(h[ukey], []).append([h[key], dur, o.order_no, key])
+    for res, ivs in fixed.items():
+        ivs.sort()
+        for a, b in zip(ivs, ivs[1:]):
+            if b[0] < a[0] + a[1]:
+                b[0] = a[0] + a[1]
+                hint[b[2]][b[3]] = b[0] if b[0] < now_h else now_h
+    return hint or None, actual
+
+
+def relax_units(hint: dict | None, actual: dict) -> dict | None:
+    """Last resort when the actuals cannot be scheduled: keep the actual times, let the scheduler
+    choose the equipment of confirmed operations."""
+    if not hint:
+        return hint
+    out = {}
+    for no, h in hint.items():
+        h = dict(h)
+        for step in actual.get(no, {}):
+            if step != "filling":  # the line of a confirmed fill is known (production version)
+                h.pop(STEP_KEY[step][1], None)
+        out[no] = h
+    return out
+
+
+def release_running(hint: dict | None, actual: dict, origin: datetime, now: datetime) -> dict | None:
+    """Very last resort: operations reported as running cannot be placed as reported (they break a
+    rule of the model, e.g. a fill without the cleaning before it): plan them from now on."""
+    if not hint:
+        return hint
+    now_h = round((now - origin).total_seconds() / 3600)
+    out = {}
+    for no, h in hint.items():
+        h = dict(h)
+        for step, a in actual.get(no, {}).items():
+            if a["end"] is None:
+                h[STEP_KEY[step][0]] = now_h
+        out[no] = h
+    return out
+
+
 def rebase_hint(prev: dict | None, origin: datetime) -> dict | None:
     """Placements of the previous schedule in hours of the new window (its origin moved)."""
     if not prev or "origin" not in prev:
@@ -155,8 +280,10 @@ def simulate_sap(store, sid: str, days: float) -> dict:
     """Demo without SAP: what the shop floor and SAP would report after `days`.
 
     * "now" moves forward,
-    * orders packed before the new now are confirmed (CNF): stock +, their lots are used up,
-    * orders that have started become partly confirmed (PCNF), orders starting soon released (REL),
+    * the shop floor confirms the operations that started (with some delays: 70 % on time, 20 % 1-3 h,
+      10 % 4-8 h late), finished ones with their actual end,
+    * orders whose last operation is finished are confirmed (CNF): stock +, their lots are used up;
+      started ones are partly confirmed (PCNF), orders starting soon are released (REL),
     * firmed planned orders that enter the opening period are converted into process orders
       (new numbers), and the supply plan adds new planned orders at the end of the look-ahead.
     With an S/4HANA connection the fetch of process orders, planned orders and lots replaces this."""
@@ -167,21 +294,87 @@ def simulate_sap(store, sid: str, days: float) -> dict:
     now = when(meta.get("now")) or datetime.now()
     new_now = now + timedelta(days=days)
     op = store.read_result(sid, "operational") or {"batches": []}
-    sched = {b["order_no"]: b for b in op["batches"]}
     po = store.read_table(sid, "process_orders")
+    status = {r["order_no"]: r for r in po["rows"]}
+    # the shop floor reports: operations that started by the new now, with some delays
+    confs = store.read_table(sid, "confirmations")
+    have = {(r["order_no"], r["operation"]): r for r in confs["rows"]}
+    op_of = {step: opno for step, opno, _t in OPERATIONS}
+    rng = random.Random(f"{sid}{new_now.isoformat()}")
+    busy = {}  # work centre -> free again at (a resource never runs two operations at once)
+    for r in have.values():
+        if r.get("actual_start"):
+            end = datetime.fromisoformat(r["actual_end"]) if r.get("actual_end") else datetime.max
+            busy[r["work_center"]] = max(busy.get(r["work_center"], datetime.min), end)
+    for b in sorted(op["batches"], key=lambda x: min(s["start"] for s in x["steps"])):
+        if status.get(b["order_no"], {}).get("status") in ("CNF", "TECO", "DLT"):
+            continue
+        prev_end = None
+        for st in b["steps"]:
+            opno = op_of.get(st["step"])
+            if not opno:
+                continue
+            r = have.get((b["order_no"], opno))
+            if r and r.get("actual_end"):
+                prev_end = datetime.fromisoformat(r["actual_end"])
+                continue
+            if r:  # running: maybe finished now
+                a0 = datetime.fromisoformat(r["actual_start"])
+            else:
+                a0 = when(st["start"])
+                u = rng.random()
+                a0 += timedelta(hours=0 if u < .7 else rng.randint(1, 3) if u < .9 else rng.randint(4, 8))
+                if prev_end and a0 < prev_end:
+                    a0 = prev_end
+                wc = ds.work_center(st["resource"])
+                if st["step"] == "filling":  # changeover before this fill, as planned
+                    co = next((e for e in op.get("line_events", []) if e["kind"] == "changeover"
+                               and e.get("batch_id") == b["order_no"] and e["line_id"] == st["resource"]), None)
+                    if co and busy.get(wc):
+                        busy[wc] = busy[wc] + (when(co["end"]) - when(co["start"]))
+                if busy.get(wc) and a0 < busy[wc]:
+                    a0 = busy[wc]
+                if a0 >= new_now:
+                    break  # has not started yet; later steps neither
+            dur = when(st["end"]) - when(st["start"])
+            end = a0 + dur
+            row = {"order_no": b["order_no"], "operation": opno, "work_center": ds.work_center(st["resource"]),
+                   "actual_start": a0.isoformat(timespec="minutes"),
+                   "actual_end": end.isoformat(timespec="minutes") if end <= new_now else "",
+                   "final": "X" if end <= new_now else ""}
+            have[(b["order_no"], opno)] = row
+            busy[row["work_center"]] = end if end <= new_now else datetime.max
+            if st["step"] == "filling" and end <= new_now:  # cleaning (and campaign-end cleaning) after the fill
+                cl = [when(e["end"]) - when(e["start"]) for e in op.get("line_events", [])
+                      if e["kind"] in ("clean", "ext_clean") and e.get("batch_id") == b["order_no"]]
+                busy[row["work_center"]] = end + sum(cl, timedelta())
+            if st["step"] == "lyophilisation" and end <= new_now:  # unload, defrost, CIP/SIP of the dryer
+                busy[row["work_center"]] = end + timedelta(hours=int(ds.params.get("lyo_turnaround_h", 8)))
+            if st["step"] == "compounding":  # the vessel stays occupied until the fill ends and it is cleaned
+                fill = next((x for x in b["steps"] if x["step"] == "vessel hold"), None)
+                if fill:
+                    busy[row["work_center"]] = max(busy[row["work_center"]], a0 + (when(fill["end"]) - when(st["start"])))
+            if end > new_now:
+                break
+            prev_end = end
+    conf_rows = list(have.values())
+    by_order = {}
+    for r in conf_rows:
+        by_order.setdefault(r["order_no"], []).append(r)
     confirmed, released, partial = [], 0, 0
     for r in po["rows"]:
-        b = sched.get(r["order_no"])
-        if not b or r.get("status") in ("CNF", "TECO", "DLT"):
+        if r.get("status") in ("CNF", "TECO", "DLT"):
             continue
-        first = min(when(st["start"]) for st in b["steps"])
-        if when(b["packed"]) <= new_now:
+        b = next((x for x in op["batches"] if x["order_no"] == r["order_no"]), None)
+        rs = by_order.get(r["order_no"], [])
+        last_op = op_of.get(b["steps"][-1]["step"]) if b else None
+        if any(x["operation"] == last_op and x.get("actual_end") for x in rs):
             r["status"] = "CNF"
             confirmed.append((r["order_no"], r["material"]))
-        elif first <= new_now:
+        elif rs:
             partial += r.get("status") != "PCNF"
             r["status"] = "PCNF"
-        elif first <= new_now + timedelta(days=2) and r.get("status") == "CRTD":
+        elif b and min(when(x["start"]) for x in b["steps"]) <= new_now + timedelta(days=2) and r.get("status") == "CRTD":
             r["status"] = "REL"
             released += 1
     # confirmed batches: finished goods into stock, components taken off their lots
@@ -225,7 +418,9 @@ def simulate_sap(store, sid: str, days: float) -> dict:
             added += 1
         else:
             rest.append(r)
-    for table, payload in (("process_orders", po), ("planned_orders", {"columns": plo["columns"], "rows": rest}),
+    conf_cols = ["order_no", "operation", "work_center", "actual_start", "actual_end", "final"]
+    for table, payload in (("confirmations", {"columns": conf_cols, "rows": conf_rows}),
+                           ("process_orders", po), ("planned_orders", {"columns": plo["columns"], "rows": rest}),
                            ("inventory", inv), ("lots", {"columns": lots["columns"], "rows": keep})):
         store.write_table(sid, table, payload, via="sap")
     meta = store.get(sid)
@@ -234,4 +429,5 @@ def simulate_sap(store, sid: str, days: float) -> dict:
                                            "at": datetime.now().isoformat(timespec="seconds")})
     store._save_meta(sid, meta)
     return {"now": meta["now"], "confirmed": len(confirmed), "partly_confirmed": partial, "released": released,
+            "confirmations": len(conf_rows),
             "converted": converted, "planned_added": added, "lots_consumed": len(used)}

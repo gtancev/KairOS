@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, Job, Scenario, Session } from "./api";
+import { AlertsReport, api, Job, Scenario, Session } from "./api";
 import { Login } from "./components/Login";
 import { can, ROLE_LABEL, SessionContext, useSession } from "./session";
 import { AdminView } from "./views/AdminView";
@@ -13,9 +13,11 @@ import { DashboardView } from "./views/DashboardView";
 import { BoardView } from "./views/BoardView";
 import { StockView } from "./views/StockView";
 import { KpiView } from "./views/KpiView";
+import { AlertsView } from "./views/AlertsView";
+import { DispatchView } from "./views/DispatchView";
 import { InterfacesView } from "./views/InterfacesView";
 
-type Tab = "dashboard" | "board" | "stock" | "kpis" | "plan" | "schedule" | "data" | "io" | "admin";
+type Tab = "dashboard" | "alerts" | "dispatch" | "board" | "stock" | "kpis" | "plan" | "schedule" | "data" | "io" | "admin";
 
 const read = (k: string) => {
   try {
@@ -70,6 +72,7 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
   const [current, setCurrent] = useState<string | null>(read("scenario"));
   const [tab, setTab] = useState<Tab>((read("tab") as Tab) || "dashboard");
   const [focus, setFocus] = useState<string | null>(null);
+  const [alerts, setAlerts] = useState<AlertsReport | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -124,6 +127,19 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
   }, [loadScenarios]);
 
   const scenario = scenarios.find((s) => s.id === current) ?? null;
+  // alerts: refreshed with every finished job, data change and every 30 s
+  useEffect(() => {
+    if (!scenario) return;
+    let alive = true;
+    const load = () => api.alerts(scenario.id).then((x) => alive && setAlerts(x)).catch(() => undefined);
+    load();
+    const t = setInterval(load, 30000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [scenario?.id, scenario?.now, scenario?.data_version, refresh]);
+  const alertCount = alerts ? alerts.counts.critical + alerts.counts.warning : 0;
   const scenarioJobs = jobs.filter((j) => j.scenario === current);
   const onJob = (j: Job) => {
     prevJobs.current[j.id] = j.status;
@@ -135,7 +151,8 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
   };
 
   const NAV: [string, [Tab, string, string][]][] = [
-    ["Operations", [["dashboard", "Dashboard", "dashboard"], ["schedule", "Schedule", "schedule"], ["board", "Line board", "board"]]],
+    ["Operations", [["dashboard", "Dashboard", "dashboard"], ["alerts", "Alerts", "alerts"], ["schedule", "Schedule", "schedule"],
+      ["dispatch", "Dispatch list", "dispatch"], ["board", "Line board", "board"]]],
     ["Monitoring", [["stock", "Stock", "stock"], ["kpis", "KPIs", "kpis"]]],
     ["Planning", [["plan", "Capacity check", "plan"]]],
     ["Data", [["data", "Master data", "data"], ["io", "SAP interface", "io"]]],
@@ -163,6 +180,7 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
                   aria-current={tab === k ? "page" : undefined}>
                   <Icon name={icon} />
                   {label}
+                  {k === "alerts" && alertCount > 0 && <span className="navcount">{alertCount}</span>}
                 </button>
               ))}
             </div>
@@ -192,6 +210,15 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
           onError={setError}
         />
         <div className="spacer" />
+        <button className="bell" onClick={() => setTab("alerts")} title="Alerts to act on (critical and warnings)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
+            strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
+          {alertCount > 0 ? (
+            <span className={`count ${alerts && !alerts.counts.critical ? "warn" : ""}`}>{alertCount}</span>
+          ) : (
+            "No alerts"
+          )}
+        </button>
         <JobsIndicator jobs={jobs} scenarios={scenarios} />
       </header>
       <main>
@@ -202,6 +229,10 @@ function Main({ onSignOut }: { onSignOut: () => void }) {
         )}
         {!scenario ? (
           <div className="empty">Loading scenarios…</div>
+        ) : tab === "alerts" ? (
+          <AlertsView scenario={scenario} refresh={refresh} onOpenOrder={openOrder} onError={setError} onChanged={setAlerts} />
+        ) : tab === "dispatch" ? (
+          <DispatchView scenario={scenario} refresh={refresh} onOpenOrder={openOrder} onError={setError} />
         ) : tab === "board" ? (
           <BoardView scenario={scenario} refresh={refresh} onOpenOrder={openOrder} onError={setError} />
         ) : tab === "stock" ? (

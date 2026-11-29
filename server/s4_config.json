@@ -136,6 +136,28 @@
       },
       "only_known": "materials",
       "known_column": "material"
+    },
+    "confirmations": {
+      "service": "API_PROC_ORDER_CONFIRMATION_2_SRV",
+      "entity": "ProcOrdConf2",
+      "filter": "Plant eq '{plant}'",
+      "fields": {
+        "OrderID": "order_no",
+        "OrderOperation": "operation",
+        "WorkCenter": "work_center",
+        "FinalConfirmationType": "final"
+      },
+      "datetime_fields": {
+        "actual_start": [
+          "ConfirmedExecutionStartDate",
+          "ConfirmedExecutionStartTime"
+        ],
+        "actual_end": [
+          "ConfirmedExecutionEndDate",
+          "ConfirmedExecutionEndTime"
+        ]
+      },
+      "work_center_columns": []
     }
   },
   "process_orders": {

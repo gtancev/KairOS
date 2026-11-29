@@ -59,7 +59,7 @@ def _reasons(ds: Dataset, b: dict, now: datetime, due: datetime | None) -> list:
 
 
 def build_dashboard(ds: Dataset, op: dict | None, published: dict | None, orders_doc: dict, incidents: list,
-                    meta: dict) -> dict:
+                    meta: dict, baseline: dict | None = None) -> dict:
     now = _t(meta.get("now")) or datetime.now()
     open_orders = {o["order_no"]: o for o in orders_doc.get("orders", [])}
     out = {"now": now.isoformat(timespec="minutes"), "scheduled": op is not None,
@@ -179,7 +179,19 @@ def build_dashboard(ds: Dataset, op: dict | None, published: dict | None, orders
             "horizon_days": op.get("horizon_days")}
     out.update({"at_risk": at_risk, "capacity": capacity, "lookahead": lookahead, "materials": mats,
                 "disruptions": disruptions, "kpis": kpis,
-                "adherence": {"available": False,
-                              "note": "Plan vs. actual needs confirmations from SAP (actual start and finish per "
-                                      "operation); shown once the confirmation interface exists."}})
+                "adherence": _adherence(ds, baseline, now)})
+    return out
+
+
+def _adherence(ds: Dataset, baseline: dict | None, now: datetime) -> dict:
+    from .kpis import execution
+
+    ex = execution(ds, baseline, now)
+    late = sorted((d for d in ex["deviations"] if d["delay_h"] > ex["tolerance_h"]), key=lambda d: -d["delay_h"])
+    out = {"available": ex["available"], "tolerance_h": ex["tolerance_h"], "share": ex["adherence"],
+           "start_delay_h": ex["start_delay_h"], "confirmed": len(ex["deviations"]), "late": late[:15],
+           "overdue": sorted(ex["overdue"], key=lambda d: -d["overdue_h"])[:15]}
+    if not ex["available"]:
+        out["note"] = ("No confirmations from SAP yet. Fetch them on the SAP interface page (or run a demo day): the plan "
+                       "then starts from what was actually reported.")
     return out

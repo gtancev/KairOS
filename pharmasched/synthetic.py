@@ -281,6 +281,8 @@ def _write_orders(write, rng, mats, demand_rows, start):
     write("process_orders.csv", ["order_no", "material", "qty", "uom", "prod_version", "due_date", "status",
                                  "planned_order"], po)
     write("planned_orders.csv", ["planned_order", "material", "qty", "uom", "start_date", "due_date", "firmed"], plo)
+    # confirmations come from the shop floor (SAP); none yet at the start of the demo
+    write("confirmations.csv", ["order_no", "operation", "work_center", "actual_start", "actual_end", "final"], [])
 
 
 def _write_materials(write, rng, mats, demand_rows, start, months):

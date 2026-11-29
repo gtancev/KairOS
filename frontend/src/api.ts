@@ -109,6 +109,7 @@ export interface Batch {
   prod_version?: string;
   planned_order?: string;
   tardiness_h?: number;
+  actual?: Record<string, { start: string; end: string | null }>; // SAP confirmations per step
   pin_line: string | null;
   pin_fill_start: string | null;
   not_before: string | null;
@@ -196,7 +197,11 @@ export interface Dashboard {
     moved_since_publish?: number | null; new_since_publish?: number | null; frozen?: number; lookahead_orders?: number;
     horizon_days?: number;
   };
-  adherence?: { available: boolean; note: string };
+  adherence?: {
+    available: boolean; note?: string; tolerance_h: number; share: number | null; start_delay_h: number | null; confirmed: number;
+    late: { order_no: string; step: string; planned: string; actual: string; delay_h: number }[];
+    overdue: { order_no: string; step: string; planned: string; overdue_h: number }[];
+  };
 }
 
 export interface OperationalResult {
@@ -287,6 +292,28 @@ export interface Board {
     elapsed_h: number; remaining_h: number; active: boolean; level: "ok" | "tight" | "over" }[];
   wip: { order_no: string; description: string; product_id: string; status?: string; due?: string | null; late?: boolean;
     current: { step: string; resource: string; end: string }[]; next: { step: string; resource: string; start: string } | null; packed: string }[];
+}
+
+export interface DispatchTask {
+  kind: "step" | "event"; area: string; start: string; end: string; order_no: string | null; material?: string;
+  description?: string; product_id?: string; step: string; resource: string; work_center?: string;
+  materials: { component: string; description: string; qty: number; uom: string; lots: string[]; released: boolean }[];
+  deadline: { label: string; at: string } | null; status: "done" | "running" | "planned" | "overdue"; flags: string[];
+  carried_over: boolean;
+}
+
+export interface DispatchReport {
+  date: string; now: string; scheduled: boolean; products?: Record<string, string>;
+  shifts: { name: string; start: string; end: string; current?: boolean; areas: { area: string; tasks: DispatchTask[] }[] }[];
+}
+
+export interface Alert {
+  id: string; severity: "critical" | "warning" | "info"; category: string; title: string; detail: string;
+  order_no: string | null; ack: { by: string; name?: string; at: number } | null;
+}
+
+export interface AlertsReport {
+  now: string; alerts: Alert[]; counts: { critical: number; warning: number; info: number };
 }
 
 export interface IoTable {
@@ -448,6 +475,9 @@ export const api = {
   kpis: (id: string) => call<KpiReport>("GET", `${s(id)}/kpis`),
   stock: (id: string) => call<StockReport>("GET", `${s(id)}/stock`),
   board: (id: string) => call<Board>("GET", `${s(id)}/board`),
+  dispatch: (id: string, date?: string) => call<DispatchReport>("GET", `${s(id)}/dispatch${date ? `?date=${date}` : ""}`),
+  alerts: (id: string) => call<AlertsReport>("GET", `${s(id)}/alerts`),
+  ackAlerts: (id: string, ids: string[], undo = false) => call<AlertsReport>("POST", `${s(id)}/alerts/ack`, { ids, undo }),
   ioTables: (id: string) => call<IoTable[]>("GET", `${s(id)}/io/tables`),
   setSources: (id: string, changes: Record<string, string>) => call<Record<string, string>>("PUT", `${s(id)}/io/sources`, changes),
   preview: (id: string, table: string, filename: string, content_base64: string, mode: string, column_map?: Record<string, string>) =>

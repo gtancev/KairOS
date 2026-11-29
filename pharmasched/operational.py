@@ -256,6 +256,27 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
     return out
 
 
+def _fill_done(ds: Dataset, fixed: dict, prev: dict | None, mat, now_h) -> bool:
+    """The fill started before now (reported or executed): it is history for the line sequence."""
+    return "fill_s" in fixed and bool(prev) and prev.get("line_id") in ds.lines and now_h is not None
+
+
+def _hold_already_broken(fixed: dict, prod, mat, P: dict, now_h, lines_ok: list) -> set:
+    """Holds of a batch in process that its reported (fixed) steps already make impossible: the next
+    step cannot start before now any more. Only these holds are relaxed (and the excess reported);
+    all other holds of the batch stay hard."""
+    out = set()
+    if not fixed or now_h is None:
+        return out
+    if "thaw_s" in fixed and "disp_s" not in fixed and fixed["thaw_s"] + prod.thaw_h + P["max_thaw_to_dispense_h"] < now_h:
+        out.add("thawhold")
+    if "disp_s" in fixed and "comp_s" not in fixed and fixed["disp_s"] + P["dispensing_h"] + P["max_dispense_to_compound_h"] < now_h:
+        out.add("disphold")
+    if "comp_s" in fixed and "fill_s" not in fixed and fixed["comp_s"] + prod.compounding_h + P["max_compound_to_fill_end_h"] < now_h + 1:
+        out.add("bulkhold")
+    return out
+
+
 # --------------------------------------------------------------------------- solve
 def solve_operational(
     ds: Dataset,
@@ -375,6 +396,9 @@ def solve_operational(
         prepared.append({"o": o, "mat": mat, "prod": ds.products[mat.product_id], "lb": lb,
                          "lines_ok": lines_ok, "pin_h": pin_h, "ready": ready, "fixed": fixed,
                          "fixed_units": fixed_units, "target_h": to_h(o.target_fill_start, ceil=False),
+                         "must_soft": _hold_already_broken(fixed, ds.products[mat.product_id], mat, P, now_h, lines_ok),
+                         "fill_done": _fill_done(ds, fixed, prev, mat, now_h),
+                         "insp_done": "insp_s" in fixed and fixed["insp_s"] + mat.inspection_h <= (now_h or 0),
                          "due_h": to_h(o.due, ceil=False)})
 
     if not prepared:
@@ -438,6 +462,40 @@ def solve_operational(
                 for i, pl in zip(idx, sorted((g[j] for j in idx), key=lambda r: r["fill_s"])):
                     greedy[i] = pl
 
+    # fills that already ended are history for the line: they block it (fill + cleaning) and set the
+    # campaign count and container the remaining sequence starts from, instead of being re-sequenced
+    # (reported sequences need not match the model's campaign numbering)
+    line_start = {k: dict(v) for k, v in (line_start or {}).items()}
+    camp_size = int(P["campaign_size"])
+    done_events, blocked = [], {}
+    for lid in ds.lines:
+        done = sorted((p["fixed"]["fill_s"], p) for p in prepared if p["fill_done"] and p["lines_ok"] == [lid])
+        if not done:
+            continue
+        line = ds.lines[lid]
+        st0 = line_start.setdefault(lid, {"container": None, "count": 0})
+        for idx, (fs, p) in enumerate(done):
+            fe = fs + line.fill_h(p["mat"])
+            st0["count"] = int(st0.get("count", 0)) + 1
+            st0["container"] = p["mat"].container
+            nxt = done[idx + 1][0] if idx + 1 < len(done) else None
+            if nxt is not None:  # history decides: was there room for an extended cleaning?
+                ext = nxt - fe >= line.clean_h + line.ext_clean_h
+                end = min(fe + line.clean_h + (line.ext_clean_h if ext else 0), nxt)
+            else:
+                ext = st0["count"] % camp_size == 0
+                end = fe + line.clean_h + (line.ext_clean_h if ext else 0)
+            if ext:
+                st0["count"] = 0
+            blocked.setdefault(lid, []).append((fs, end))
+            done_events.append({"line_id": lid, "kind": "fill", "start": fs, "end": fe, "batch_id": p["o"].order_no})
+            done_events.append({"line_id": lid, "kind": "clean", "start": fe, "end": min(fe + line.clean_h, end),
+                                "batch_id": p["o"].order_no})
+            if end > fe + line.clean_h:
+                done_events.append({"line_id": lid, "kind": "ext_clean", "start": fe + line.clean_h, "end": end,
+                                    "batch_id": p["o"].order_no})
+        st0["count"] %= camp_size
+
     def build(soft_pins: bool, soft_waits: bool = False):
         model = cp_model.CpModel()
         unit_intervals = {u: [] for u in ds.units}
@@ -465,7 +523,7 @@ def solve_operational(
             model.Add(v["disp_s"] >= v["thaw_e"])
             # maximum waits; for batches already in process they may become soft as a last resort
             def max_wait(expr, limit, name, b=b, p=p):
-                if soft_waits and p["fixed"]:
+                if (soft_waits and p["fixed"]) or name in p["must_soft"]:
                     ex = model.NewIntVar(0, H, f"{bid}_{name}_excess")
                     model.Add(expr <= limit + ex)
                     b.setdefault("excess", []).append(ex)
@@ -545,7 +603,10 @@ def solve_operational(
         camp = int(P["campaign_size"])
         assign, slots, changeovers = {}, {}, []
         for l in ds.lines.values():
-            cand = [i for i, b in enumerate(batches) if l.line_id in b["p"]["lines_ok"]]
+            cand = [i for i, b in enumerate(batches) if l.line_id in b["p"]["lines_ok"] and not b["p"]["fill_done"]]
+            for i, b in enumerate(batches):
+                if b["p"]["fill_done"] and b["p"]["lines_ok"] == [l.line_id]:
+                    model.Add(b["v"]["fill_d"] == l.fill_h(b["p"]["mat"]))
             if not cand:
                 continue
             line_ivs, prev = [], None
@@ -599,11 +660,12 @@ def solve_operational(
                     model.Add(occ_s >= prev[1]).OnlyEnforceIf(used)
                 prev = (used, occ_end)
                 slots[l.line_id].append((used, S, D, ch))
-            for a, b_ in dt(l.line_id):
-                line_ivs.append(model.NewIntervalVar(a, b_ - a, b_, f"{l.line_id}_down_{a}"))
+            for a, b_ in dt(l.line_id) + blocked.get(l.line_id, []):
+                line_ivs.append(model.NewIntervalVar(a, b_ - a, b_, f"{l.line_id}_down_{a}_{b_}"))
             model.AddNoOverlap(line_ivs)
         for i in range(len(batches)):
-            model.AddExactlyOne(a for (j, _, _), a in assign.items() if j == i)
+            if not batches[i]["p"]["fill_done"]:
+                model.AddExactlyOne(a for (j, _, _), a in assign.items() if j == i)
         # symmetry breaking: interchangeable orders (same material, lines, material
         # readiness, no planner constraints) keep their order-number sequence
         last_of = {}
@@ -625,7 +687,7 @@ def solve_operational(
         co_vi = int(P.get("inspection_changeover_h", 0))
         for pool in ("VI-VIAL", "VI-SYRINGE"):
             for u in ds.units_in(pool):
-                nodes = [i for i, b in enumerate(batches) if u in b["lits"].get("insp", {})]
+                nodes = [i for i, b in enumerate(batches) if u in b["lits"].get("insp", {}) and not b["p"]["insp_done"]]
                 if not co_vi or len({batches[i]["p"]["mat"].container for i in nodes}) < 2:
                     continue
                 arcs = [(0, 0, model.NewBoolVar(f"{u}_empty"))]
@@ -775,7 +837,14 @@ def solve_operational(
                 over = sum(solver.Value(ex) for ex in b.get("excess", []))
                 if over:
                     notes.append(f"⚠ {b['p']['o'].order_no}: in-process batch exceeds its maximum hold time by {over} h "
-                                 f"(hold or incident); consider rejecting it and creating a replacement")
+                                 f"(hold or incident); consider rejecting it (decide in SAP)")
+    if st in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        for b in batches:
+            over = sum(solver.Value(ex) for ex in b.get("excess", []))
+            note = (f"⚠ {b['p']['o'].order_no}: in-process batch exceeds its maximum hold time by {over} h "
+                    f"(hold or incident); consider rejecting it (decide in SAP)")
+            if over and note not in notes:
+                notes.append(note)
     status = solver.StatusName(st)
     if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         raise RuntimeError(f"No feasible schedule found ({status}). Try a longer solver time or remove planner constraints.")
@@ -784,8 +853,7 @@ def solve_operational(
                      else "warm start: previous schedule")
     elif greedy is not None:
         notes.append("warm start: greedy schedule")
-    if hint_status and hint_status[-1] not in ("OPTIMAL", "FEASIBLE"):
-        notes.append(f"warm start could not be completed ({hint_status[-1].lower()})")
+
 
     camp = int(P["campaign_size"])
     out_batches, line_events, pins_missed = [], [], []
@@ -798,7 +866,10 @@ def solve_operational(
             r[k] = solver.Value(var)
         for key, lits in b["lits"].items():
             r[f"{key}_unit"] = next(u for u, lit in lits.items() if solver.Value(lit))
-        r["line_id"], r["line_slot"] = next((lid, k) for (j, lid, k), a in assign.items() if j == i and solver.Value(a))
+        if p["fill_done"]:
+            r["line_id"], r["line_slot"] = p["lines_ok"][0], -1
+        else:
+            r["line_id"], r["line_slot"] = next((lid, k) for (j, lid, k), a in assign.items() if j == i and solver.Value(a))
         if "lyo_s" in r:
             r["lyo_e"] = r["lyo_s"] + p["mat"].lyo_cycle_h
         r["end"] = solver.Value(b["end"])
@@ -832,6 +903,7 @@ def solve_operational(
             if (k + 1 + int(line_start.get(lid, {}).get("count", 0))) % camp == 0:
                 line_events.append({"line_id": lid, "kind": "ext_clean", "start": fe + line.clean_h,
                                     "end": fe + line.clean_h + line.ext_clean_h, "batch_id": r["batch_id"]})
+    line_events.extend(done_events)  # fills that already ended (outside the line sequence)
     co_vi = int(P.get("inspection_changeover_h", 0))
     by_unit = {}
     for r in out_batches:

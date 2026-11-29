@@ -90,14 +90,29 @@ export function OrderPanel({ batch, order, onChange }: Props) {
       {tab === "steps" ? (
         <table className="grid" style={{ width: "100%" }}>
           <tbody>
-            {batch.steps.map((s) => (
-              <tr key={s.step}>
-                <td>{s.step}</td>
-                <td>{s.resource}</td>
-                <td className="num">{fmtTime(s.start)}</td>
-                <td className="num">{fmtTime(s.end)}</td>
-              </tr>
-            ))}
+            {batch.steps.map((s) => {
+              const act = batch.actual?.[s.step];
+              return (
+                <tr key={s.step}>
+                  <td>
+                    {s.step}
+                    {act && (
+                      <span className={`status ${act.end ? "ok" : "warn"}`} style={{ marginLeft: 6 }}>
+                        {act.end ? "✓ confirmed" : "▶ running"}
+                      </span>
+                    )}
+                  </td>
+                  <td>{s.resource}</td>
+                  <td className="num">
+                    {fmtTime(act ? act.start : s.start)}
+                    <span className="cell-sub">
+                      → {fmtTime(act?.end ?? s.end)}
+                      {act ? " · actual" : ""}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       ) : (

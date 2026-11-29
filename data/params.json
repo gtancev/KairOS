@@ -42,6 +42,12 @@
   "horizon_days": 42,
   "lookahead_days": 56,
   "tardiness_weight": 500,
+  "adherence_tolerance_h": 4,
+  "shifts": [
+    6,
+    14,
+    22
+  ],
   "frozen_h": 72,
   "stability_weight": 30,
   "slushy_months": 2,

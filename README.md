@@ -38,6 +38,17 @@ synthetic dataset and schedules its process orders automatically (about a minute
   planned orders, components not released in time, open incidents, holds and rejected batches, and key figures
   (on-time share, line utilisation, changeovers, orders moved since publishing). Click an order to open it in the
   schedule. Plan vs. actual appears once SAP confirmations are read.
+- **Alerts** (bell in the top bar, count in the navigation): situations to act on, ranked critical (act now),
+  warning (act this shift), info. Hold time about to run out or already exceeded, a frozen order hit by an incident
+  or hold, orders that cannot be scheduled or became late since publishing, a lot whose QC release is overdue or
+  comes less than 12 h before an order needs it in the next 72 h, a lot expiring before its planned use, operations
+  not started although planned (SAP confirmations missing), late starts, open incidents, schedule older than the
+  data. Each alert can be acknowledged (who and when are kept) and reopened; it disappears when the situation does.
+- **Dispatch list:** per day, shift (default 06–14, 14–22, 22–06, `shifts`) and area (thawing, dispensing,
+  compounding, each filling line, freeze drying, inspection, assembly, packaging): time, order, task and work
+  centre, the components to stage with their lots and QC status, the hold-time deadline that follows ("dispense
+  by …", "fill must end by …", "load freeze dryer by …"), cleanings and changeovers on the lines, the status
+  (done / running from SAP confirmations, planned, not started) and a sign-off box. **Print** gives a clean A4 list.
 - **Schedule:** the open process orders in the window. Bars are labelled with the **process order number** and
   coloured by **product**; a red edge marks an order packed after its due date; dashed rows at the bottom show the
   firmed planned orders after the window per week. Zoom to a week (View buttons or Ctrl + scroll).
@@ -145,6 +156,9 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
   with a sheet per table and the SAP mapping.
 - **Data ownership per table:** *maintained here*, *from SAP* (read-only in the screens, changes only by import) or
   *local override* (SAP data changed locally for a what-if, never written back).
+- **Confirmations from SAP:** order, operation (0010 thaw … 0080 packaging), work centre, actual start and end, final
+  confirmation; from `API_PROC_ORDER_CONFIRMATION_2_SRV` or a COOIS confirmation list (English or German headings,
+  date and time in one column).
 - **Orders from SAP:** process orders (COOIS list or `API_PROCESS_ORDER_2_SRV`: order, material, quantity, production
   version, basic finish date, system status, planned order) and firmed planned orders (MD16 list or
   `API_PLANNED_ORDERS`). A status line such as "REL PCNF PRC" is reduced to the most advanced status; CNF and TECO
@@ -188,10 +202,27 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
     be rejected, instead of the whole solve failing.
 - **Stability:** beyond the frozen zone, moving a published order costs `stability_weight` per hour, so a repair
   moves only what it has to.
+- **SAP confirmations (actuals):** once the confirmations table has data (from S/4HANA, a COOIS list export, or the
+  demo), the plan starts from what was reported instead of assuming that everything before now ran as planned:
+  a finished operation ends at its actual end, a running one starts at its actual start (on the reported work
+  centre; the vessel of a compounding is chosen by the scheduler, SAP does not record it), and an operation that
+  was planned before now but has no confirmation has not started and moves to now or later. A batch whose reported
+  times already break a hold time is planned with that hold relaxed and reported (warning + rule violation).
+  A fill that has started is history for its line: it blocks the line until its end plus cleaning, and the
+  remaining sequence continues from its container and campaign count (an extended cleaning counts as done when the
+  gap to the next reported fill allowed it). Only the hold time that the reported times already break is relaxed;
+  the other holds of that batch stay hard. If reported data contradicts the model (two operations at once on one
+  unit), the scheduler repairs it and says so instead of failing. The not-yet-confirmed steps of a batch move later
+  together, keeping their planned spacing, which gives the solver a consistent starting point.
+- **Plan vs. actual:** every publish stores the planned start of each operation not yet started (baseline). The
+  dashboard and KPIs compare confirmations against it: share started within ±4 h (`adherence_tolerance_h`), average
+  start delay, operations overdue without a confirmation, actual throughput time.
 - **Completed orders:** once SAP confirms an order (CNF) it leaves the schedule; equipment it still occupies stays
   blocked and every line keeps its last container and campaign count.
-- **Demo without SAP ("▶ 1 day"):** one day passes: orders packed by then are confirmed (stock +, lots used up),
-  started ones become partly confirmed, the next ones are released, planned orders entering the opening period are
+- **Demo without SAP ("▶ 1 day"):** one day passes: the shop floor confirms the operations that started (70 % on
+  time, 20 % 1–3 h late, 10 % 4–8 h late; equipment, cleanings and changeovers respected), orders whose last
+  operation is finished are confirmed (stock +, lots used up), started ones become partly confirmed, the next ones
+  are released, planned orders entering the opening period are
   converted into process orders (new numbers) and the supply plan adds new planned orders at the end. Then the
   schedule is re-optimised. With S/4HANA connected, fetching orders and lots replaces this.
 
@@ -299,6 +330,7 @@ All master data is plain CSV, so an ERP extract can replace it:
 | `lines.csv` | line type, set-up, clean and extended-clean hours, fill rate per format |
 | `units.csv` | thaw units, booth, vessels, freeze dryers, inspection machines |
 | `process_orders.csv` | SAP process orders: material, quantity, production version, due date, status, planned order |
+| `confirmations.csv` | SAP confirmations: order, operation, work centre, actual start / end, final confirmation |
 | `planned_orders.csv` | firmed planned orders (look-ahead): material, quantity, start and finish date |
 | `demand.csv` | supply plan in units per material and month (capacity check only) |
 | `inventory.csv` | on hand and safety stock per material |
@@ -344,11 +376,13 @@ server/               FastAPI backend
   kpis.py             key figures and their history (snapshot per scheduling run / publish)
   stock.py            component stock monitor: projected balance, QC pipeline, expiry, drug substance
   board.py            line board: line and equipment state, campaign, media fill, hold-time clocks, WIP
+  dispatch.py         dispatch lists per day, shift and area
+  alerts.py           alert rules and acknowledgements
   store.py            scenarios on disk, data validation, job table (SQLite)
   jobs.py             background solves in a separate process
   serialize.py        results -> JSON for the UI
 frontend/             React + TypeScript (Vite), Gantt with vis-timeline
-  src/views/          DashboardView, ScheduleView, BoardView, StockView, KpiView, PlanView (capacity check),
+  src/views/          DashboardView, AlertsView, ScheduleView, DispatchView, BoardView, StockView, KpiView, PlanView,
                       DataView, InterfacesView, AdminView
 run.py                command-line pipeline
 Dockerfile            two stages: build UI, then Python runtime
@@ -373,26 +407,15 @@ default; 15–30 s already gives a usable plan.
 - The capacity check counts each batch in its fill month; lead times across month boundaries are ignored.
 - QC/QA release is a fixed lead time after packaging; QC lab capacity is not modelled.
 - Lots are reserved in due-date order; reservation does not yet re-sequence to minimise material waits.
-- Executed steps come from the last schedule before "now", not yet from SAP confirmations.
+- Without confirmations, executed steps come from the last schedule before "now"; a confirmed finished operation is
+  placed with its planned duration so that it ends at its actual end.
 
 ## Roadmap
 
-1. **Scenario comparison:** KPIs of two scenarios side by side.
-2. **Material planning:** propose lot call-offs for the components that limit the plan.
-3. **Actuals:** take actual start/end times from MES instead of treating the last schedule before "now" as executed.
-4. **Feedback loop:** feed operational infeasibility or overflow back as tactical capacity cuts.
-5. **Personnel:** shift calendars and a cumulative constraint on gowned operators in grade A/B.
-6. **Sequence rules:** product-family changeover matrix, potency ordering, campaign windows (media-fill validated durations).
-7. **ERP interface:** import demand and stock from SAP extracts, export planned orders.
-8. **Single sign-on:** connect the sign-in to the company directory (SAML / OpenID Connect) instead of local accounts.
-## Roadmap
-
-1. **SAP feedback:** read order status and confirmations (actual start and finish per operation) instead of
-   treating the last schedule before "now" as executed; plan vs. actual on the dashboard.
-2. **Master recipe:** take step durations and resources from the S/4HANA master recipe.
-3. **Personnel:** shift calendars and gowned operators per area.
-4. **Sequence rules:** product-to-product cleaning matrix, potency ordering, isolator decontamination (VHP) and
+1. **Master recipe:** take step durations and resources from the S/4HANA master recipe.
+2. **Personnel:** shift calendars and gowned operators per area.
+3. **Sequence rules:** product-to-product cleaning matrix, potency ordering, isolator decontamination (VHP) and
    autoclave capacity.
-5. **QC/QA lead time and shelf life:** lab capacity, batch record review, expiry-first lot use (FEFO).
-6. **Scenario comparison:** KPIs of two scenarios side by side.
-7. **Single sign-on:** company directory (SAML / OpenID Connect) instead of local accounts.
+4. **QC/QA lead time and shelf life:** lab capacity, batch record review, expiry-first lot use (FEFO).
+5. **Scenario comparison:** KPIs of two scenarios side by side.
+6. **Single sign-on:** company directory (SAML / OpenID Connect) instead of local accounts.

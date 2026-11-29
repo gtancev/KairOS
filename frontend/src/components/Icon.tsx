@@ -1,5 +1,7 @@
 const PATHS: Record<string, string> = {
   dashboard: "M4 4h7v7H4z M13 4h7v4h-7z M13 10h7v10h-7z M4 13h7v7H4z",
+  alerts: "M12 3l9.5 17H2.5z M12 10v4.5 M12 17.5v.5",
+  dispatch: "M8 4h8v3H8z M6 5.5H4.5V21h15V5.5H18 M8 11h8 M8 15h8 M8 19h5",
   schedule: "M4 6h9 M7 12h11 M10 18h10 M4 3v18",
   board: "M3 5h18v14H3z M3 10h18 M9 10v9",
   stock: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8",

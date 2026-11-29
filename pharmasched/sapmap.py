@@ -186,6 +186,21 @@ TABLES: dict = {
                     "PlndOrderPlannedStartDate": "start_date", "PEDTR": "due_date", "PlndOrderPlannedEndDate": "due_date",
                     "AUFFX": "firmed", "PlannedOrderIsFirm": "firmed"},
     },
+    "confirmations": {
+        "title": "Confirmations", "key": ["order_no", "operation"],
+        "sap_object": "Process order confirmations (AFRU)", "api": "API_PROC_ORDER_CONFIRMATION_2_SRV (ProcOrdConf2)",
+        "columns": {
+            "order_no": ("AFRU-AUFNR", "process order number"),
+            "operation": ("AFRU-VORNR", "operation (0010 thaw … 0080 packaging)"),
+            "work_center": ("AFRU-ARBID → CRHD-ARBPL", "work centre / resource"),
+            "actual_start": ("AFRU-ISDD + ISDZ", "actual start (execution start date and time)"),
+            "actual_end": ("AFRU-IEDD + IEDZ", "actual end (empty while running)"),
+            "final": ("AFRU-AUERU", "final confirmation (X)"),
+        },
+        "aliases": {"AUFNR": "order_no", "OrderID": "order_no", "ManufacturingOrder": "order_no", "VORNR": "operation",
+                    "OrderOperation": "operation", "ManufacturingOrderOperation": "operation", "ARBPL": "work_center",
+                    "WorkCenter": "work_center", "AUERU": "final", "FinalConfirmationType": "final"},
+    },
     "products": {
         "title": "Products", "key": ["product_id"],
         "sap_object": "Product hierarchy + bulk master recipe", "api": "product hierarchy / master recipe",
@@ -214,7 +229,7 @@ TABLES: dict = {
 
 UOM = {"ST": "pc", "PC": "pc", "KG": "kg", "G": "g", "L": "l", "EA": "pc"}
 SAP_UOM = {v: k for k, v in UOM.items() if k in ("ST", "KG", "G", "L")}
-DATE_COLUMNS = {"release_date", "start", "end", "valid_from", "valid_to", "due_date", "start_date", "expiry_date"}
+DATE_COLUMNS = {"release_date", "start", "end", "valid_from", "valid_to", "due_date", "start_date", "expiry_date", "actual_start", "actual_end"}
 NUMBER_COLUMNS = {"qty", "batch_units", "on_hand_units", "safety_stock_units", "demand_units", "inspection_h",
                   "assembly_h", "packaging_h", "lyo_cycle_h", "thaw_h", "compounding_h", "setup_h", "clean_h",
                   "ext_clean_h", "volume_ml", "fill_speed_factor", "preference_cost"}
@@ -356,6 +371,16 @@ LABELS: dict = {
         "due_date": ["Order finish", "Order finish date", "Finish date", "Basic finish date", "Eckende", "Endtermin"],
         "firmed": ["Firming", "Firmed", "Firming indicator", "Fixiert", "Fixierungskennzeichen", "Fix."],
     },
+    "confirmations": {  # COOIS (confirmations), CORT
+        "order_no": ["Order", "Process order", "Auftrag", "Prozessauftrag"],
+        "operation": ["Operation", "Operation/Activity", "Activity", "Vorgang", "Phase"],
+        "work_center": ["Work center", "Work Center", "Resource", "Arbeitsplatz", "Ressource"],
+        "actual_start": ["Actual start", "Act. start", "Actual start date", "Actual execution start", "Ist-Start",
+                         "Iststarttermin", "Ist-Starttermin Durchf."],
+        "actual_end": ["Actual finish", "Act. finish", "Actual finish date", "Actual execution finish", "Ist-Ende",
+                       "Istendtermin", "Ist-Endtermin Durchf."],
+        "final": ["Final confirmation", "Final Confirmation", "Final conf.", "Endrückmeldung", "Endrückm."],
+    },
     "downtime": {  # IW38 / IW39 (maintenance order list)
         "resource": ["Main work center", "Main WorkCtr", "Work center", "Work Center", "Arbeitsplatz",
                      "Verantw. Arbeitsplatz", "Haupt-Arbeitsplatz"],
@@ -399,6 +424,7 @@ TRANSACTIONS = [  # recognised list exports: (code, what, table, columns that mu
     ("IW38", "maintenance orders", "downtime", {"resource", "start", "end"}),
     ("COOIS", "process orders", "process_orders", {"order_no", "material", "due_date"}),
     ("MD16", "planned orders", "planned_orders", {"planned_order", "material", "due_date"}),
+    ("COOIS", "confirmations", "confirmations", {"order_no", "operation", "actual_start"}),
 ]
 AGGREGATE = {"lots": "qty", "inventory": "on_hand_units", "demand": "demand_units"}  # several rows per key: sum
 TOTAL_MARKERS = ("*", "total", "summe", "gesamt", "subtotal", "zwischensumme")
@@ -507,6 +533,8 @@ def normalize(table: str, rows: list, target_columns: list, column_map: dict | N
                     v[c] = UOM.get(v[c].upper(), v[c])
                 elif c == "status":
                     v[c] = order_status(v[c]) if table == "process_orders" else v[c].upper()
+                elif c == "operation" and str(v[c]).strip().isdigit():
+                    v[c] = str(v[c]).strip().zfill(4)  # SAP operation numbers have four digits
             if any(not v.get(c) for c in key if c in mapping.values() or (c == "status")):
                 skipped += 1  # subtotal / total lines have no key
                 continue

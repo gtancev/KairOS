@@ -390,18 +390,18 @@ The steps and hold times are those of the figure in [Process model](#process-mod
 | $`c_\ell,\; e_\ell`$ | cleaning after every fill; extended cleaning after every $`n`$-th fill | per line |
 | $`n`$ | campaign size `campaign_size` | 5 |
 | $`o_\ell`$ | fills since the last extended cleaning (from history) | data |
-| $`\gamma,\; \gamma^{vi}`$ | container changeover on a filling line / inspection machine | 6 h, 6 h |
-| $`\tau^{v},\; \tau^{ly}`$ | vessel CIP/SIP after the fill; freeze-dryer turnaround | 4 h, 8 h |
+| $`\gamma,\; \gamma^{\mathrm{vi}}`$ | container changeover on a filling line / inspection machine | 6 h, 6 h |
+| $`\tau^{\mathrm{v}},\; \tau^{\mathrm{ly}}`$ | vessel CIP/SIP after the fill; freeze-dryer turnaround | 4 h, 8 h |
 | $`\kappa_\ell`$ | line preference cost (legacy lines 1, high-speed 0) | per line |
 | $`\hat S_{b,s},\; \hat u_{b,s}`$ | start and unit of steps that started before "now" (SAP confirmations or the last plan) | history |
-| $`\pi^{pin}_b`$ | pinned fill start (planner, or frozen zone: published fill within `frozen_h` = 336 h) | planner, publish |
+| $`\pi^{\mathrm{pin}}_b`$ | pinned fill start (planner, or frozen zone: published fill within `frozen_h` = 336 h) | planner, publish |
 | $`\theta_b`$ | published fill start (stability target) | publish |
 
 #### 1.3 Decision variables
 
 | Variable | Domain | Meaning |
 |---|---|---|
-| $`S_{b,s}`$ | $`\mathbb{Z}`$ | start of step $`s`$; end $`E_{b,s} = S_{b,s} + p_{b,s}`$ (filling: $`E_{b,fl} = S_{b,fl} + d_b`$) |
+| $`S_{b,s}`$ | $`\mathbb{Z}`$ | start of step $`s`$; end $`E_{b,s} = S_{b,s} + p_{b,s}`$ (filling: $`E_{b,\mathrm{f\kern0.03em l}} = S_{b,\mathrm{f\kern0.03em l}} + d_b`$) |
 | $`d_b`$ | $`\{f_{b,\ell} : \ell \in \mathcal{L}_b\}`$ | fill duration (depends on the line) |
 | $`x_{b,s,u}`$ | $`\{0,1\}`$ | step $`s`$ of $`b`$ runs on unit $`u`$ |
 | $`a_{b,\ell,k}`$ | $`\{0,1\}`$ | batch $`b`$ fills in slot $`k`$ of line $`\ell`$ |
@@ -456,17 +456,17 @@ much as moving a published order by about 17 hours.
 
 ```math
 \begin{aligned}
-& S_{b,dp} \ge E_{b,th}, \quad S_{b,cp} \ge E_{b,dp}, \quad S_{b,fl} \ge E_{b,cp}, \\
-& S_{b,ly} \ge E_{b,fl} \;\;\text{(lyophilised)}, \qquad
-  S_{b,vi} \ge \begin{cases} S_{b,ly} + p_{b,ly} & \text{lyophilised} \\ E_{b,fl} & \text{otherwise} \end{cases} \\
-& S_{b,as} \ge E_{b,vi} \;\;\text{(syringes)}, \qquad S_{b,pk} \ge E_{b,as} \text{ or } E_{b,vi}, \\
+& S_{b,\mathrm{dp}} \ge E_{b,\mathrm{th}}, \quad S_{b,\mathrm{cp}} \ge E_{b,\mathrm{dp}}, \quad S_{b,\mathrm{f\kern0.03em l}} \ge E_{b,\mathrm{cp}}, \\
+& S_{b,\mathrm{ly}} \ge E_{b,\mathrm{f\kern0.03em l}} \;\;\text{(lyophilised)}, \qquad
+  S_{b,\mathrm{vi}} \ge \begin{cases} S_{b,\mathrm{ly}} + p_{b,\mathrm{ly}} & \text{lyophilised} \\ E_{b,\mathrm{f\kern0.03em l}} & \text{otherwise} \end{cases} \\
+& S_{b,\mathrm{as}} \ge E_{b,\mathrm{vi}} \;\;\text{(syringes)}, \qquad S_{b,\mathrm{pk}} \ge E_{b,\mathrm{as}} \text{ or } E_{b,\mathrm{vi}}, \\
 & S_{b,s} \ge r_{b,s} \qquad \forall s \in \mathcal{S}_b .
 \end{aligned}
 ```
 
 **(2) Hold times with safety margin.** With the four hold intervals
-$`g_{b,1} = S_{b,dp} - E_{b,th}`$, $`g_{b,2} = S_{b,cp} - E_{b,dp}`$, $`g_{b,3} = E_{b,fl} - E_{b,cp}`$ (bulk hold, to the
-end of the fill) and $`g_{b,4} = S_{b,ly} - E_{b,fl}`$:
+$`g_{b,1} = S_{b,\mathrm{dp}} - E_{b,\mathrm{th}}`$, $`g_{b,2} = S_{b,\mathrm{cp}} - E_{b,\mathrm{dp}}`$, $`g_{b,3} = E_{b,\mathrm{f\kern0.03em l}} - E_{b,\mathrm{cp}}`$ (bulk hold, to the
+end of the fill) and $`g_{b,4} = S_{b,\mathrm{ly}} - E_{b,\mathrm{f\kern0.03em l}}`$:
 
 ```math
 g_{b,j} \le \bar h_j + \varepsilon_{b,j}, \qquad
@@ -488,8 +488,8 @@ Each step occupies its unit for an interval $`I_{b,s}`$:
 | Step | Occupied interval |
 |---|---|
 | thaw, dispensing, inspection, assembly, packaging | $`[S_{b,s},\, E_{b,s})`$ |
-| compounding (vessel) | $`[S_{b,cp},\, E_{b,fl} + \tau^{v})`$: the bulk stays in the vessel until the fill has ended, then CIP/SIP |
-| freeze-drying | $`[S_{b,ly},\, S_{b,ly} + p_{b,ly} + \tau^{ly})`$ |
+| compounding (vessel) | $`[S_{b,\mathrm{cp}},\, E_{b,\mathrm{f\kern0.03em l}} + \tau^{\mathrm{v}})`$: the bulk stays in the vessel until the fill has ended, then CIP/SIP |
+| freeze-drying | $`[S_{b,\mathrm{ly}},\, S_{b,\mathrm{ly}} + p_{b,\mathrm{ly}} + \tau^{\mathrm{ly}})`$ |
 
 On every unit, the intervals of the steps assigned to it and its blocked windows do not overlap
 (CP-SAT `NoOverlap` over optional intervals):
@@ -506,7 +506,7 @@ are used from the front; the batch in slot $`k`$ fills at the slot start:
 \begin{aligned}
 & \sum_{\ell \in \mathcal{L}_b} \sum_{k \in \mathcal{K}_\ell} a_{b,\ell,k} = 1, \qquad
   \sum_{b \in \mathcal{B}_\ell} a_{b,\ell,k} = y_{\ell,k}, \qquad y_{\ell,k} \le y_{\ell,k-1}, \\
-& a_{b,\ell,k} = 1 \;\Rightarrow\; S_{b,fl} = \sigma_{\ell,k} \;\wedge\; d_b = f_{b,\ell}, \qquad
+& a_{b,\ell,k} = 1 \;\Rightarrow\; S_{b,\mathrm{f\kern0.03em l}} = \sigma_{\ell,k} \;\wedge\; d_b = f_{b,\ell}, \qquad
   D_{\ell,k} = \sum_{b} f_{b,\ell}\, a_{b,\ell,k} .
 \end{aligned}
 ```
@@ -539,10 +539,10 @@ y_{\ell,k} = 1 \;\Rightarrow\; \min O_{\ell,k} \ge \max O_{\ell,k-1}, \qquad
 
 **(5) Visual inspection: sequence with changeovers.** For each inspection machine $`u`$, the batches assigned to it
 form a single path (CP-SAT `AddCircuit` with a dummy node 0; a batch not on $`u`$ takes its self-loop
-$`z^u_{b,b} = 1 - x_{b,vi,u}`$). A direct successor with another container waits for the changeover:
+$`z^u_{b,b} = 1 - x_{b,\mathrm{vi},u}`$). A direct successor with another container waits for the changeover:
 
 ```math
-z^u_{b,b'} = 1 \;\Rightarrow\; S_{b',vi} \ge E_{b,vi} + \gamma^{vi}\cdot \mathbf{1}[c_b \ne c_{b'}] .
+z^u_{b,b'} = 1 \;\Rightarrow\; S_{b',\mathrm{vi}} \ge E_{b,\mathrm{vi}} + \gamma^{\mathrm{vi}}\cdot \mathbf{1}[c_b \ne c_{b'}] .
 ```
 
 **(6) History stays fixed.** Steps that started before the planning time keep their start and unit, whether they
@@ -559,9 +559,9 @@ $`o_\ell`$ and the container the line continues from, instead of taking a slot.
 
 ```math
 \begin{aligned}
-& S_{b,fl} = \pi^{pin}_b && \text{(stage 1: pins hard)} \\
-& \psi_b \ge \lvert S_{b,fl} - \pi^{pin}_b \rvert && \text{(stage 2: pins as targets)} \\
-& \rho_b \ge \lvert S_{b,fl} - \theta_b \rvert && \text{(published orders without a pin)}
+& S_{b,\mathrm{f\kern0.03em l}} = \pi^{\mathrm{pin}}_b && \text{(stage 1: pins hard)} \\
+& \psi_b \ge \lvert S_{b,\mathrm{f\kern0.03em l}} - \pi^{\mathrm{pin}}_b \rvert && \text{(stage 2: pins as targets)} \\
+& \rho_b \ge \lvert S_{b,\mathrm{f\kern0.03em l}} - \theta_b \rvert && \text{(published orders without a pin)}
 \end{aligned}
 ```
 
@@ -574,7 +574,7 @@ T_b \ge E_b - \delta_b, \qquad T_b \ge 0, \qquad M \ge E_b \qquad \forall b .
 ```
 
 **(9) Symmetry breaking.** Interchangeable batches (same material, same allowed lines, same earliest starts, no
-planner constraints) keep their order-number sequence: $`S_{b,fl} \le S_{b',fl}`$ for $`b`$ before $`b'`$.
+planner constraints) keep their order-number sequence: $`S_{b,\mathrm{f\kern0.03em l}} \le S_{b',\mathrm{f\kern0.03em l}}`$ for $`b`$ before $`b'`$.
 
 #### 1.6 Solution procedure
 
@@ -632,13 +632,13 @@ change $`\Delta_{m,t} \ge 0`$.
 & X_{m,\ell,t} \le 40\, Y_{r,t,c_m}, \qquad Z_{r,t} \ge \sum_c Y_{r,t,c} - 1 && \text{changeovers} \\
 & \sum_{t' \le t} \sum_{m,\ell} \beta_{q,m} X_{m,\ell,t'} \le \Sigma_{q,t} && \text{released components} \\
 & \sum_\ell X_{m,\ell,t} = N_{m,t} && \text{frozen months} \\
-& \Delta_{m,t} \ge \Big\lvert \sum_\ell X_{m,\ell,t} - X^{prev}_{m,t} \Big\rvert && \text{slushy months}
+& \Delta_{m,t} \ge \Big\lvert \sum_\ell X_{m,\ell,t} - X^{\mathrm{prev}}_{m,t} \Big\rvert && \text{slushy months}
 \end{aligned}
 ```
 
 Changeovers are counted for each filling line and each visual-inspection pool. In *frozen months* the number of
 batches per material equals the existing process orders $`N_{m,t}`$; in the *slushy months* after them
-(`slushy_months`, 2) a change against the previous plan $`X^{prev}_{m,t}`$ costs $`c^\Delta`$ per batch.
+(`slushy_months`, 2) a change against the previous plan $`X^{\mathrm{prev}}_{m,t}`$ costs $`c^\Delta`$ per batch.
 
 The capacity check runs with a 0.2 % MIP gap and a time limit (default 60 s).
 

@@ -526,3 +526,17 @@ th.sign, td.sign { width: 54px; text-align: center !important; }
 /* equipment matrix */
 .grid.matrix th.center, .grid.matrix td.center { text-align: center; padding-left: 6px; padding-right: 6px; }
 .grid.matrix tbody tr:hover td { background: var(--panel-2); }
+
+/* Gantt brackets: a header row per filling line / equipment type, folding open and closed */
+.gantt .vis-label.bracket { font-weight: 600; background: var(--panel-2); cursor: pointer; }
+.gantt .vis-label.bracket .vis-inner { padding-top: 6px; padding-bottom: 6px; }
+.gantt .vis-group.bracket { background: var(--panel-2); }
+.gantt .vis-label.vis-nested-group .vis-inner { padding-left: 18px; color: var(--muted); }
+/* vis-timeline marks nested rows of unspecified depth with a red debug border: replace with the normal grid */
+.gantt .vis-label.vis-nested-group.vis-group-level-unknown-but-gte1 {
+  border: none; border-bottom: 1px solid var(--grid); background: transparent;
+}
+.gantt .vis-label.vis-nested-group .vis-inner { text-align: left; }
+.gantt .vis-foreground .vis-group.vis-nested-group { background: transparent; }
+.gantt .vis-labelset .vis-label.vis-nested-group { text-align: left; }
+.gantt .vis-labelset .vis-label.vis-nested-group .vis-inner { padding-left: 28px; }

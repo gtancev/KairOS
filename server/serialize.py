@@ -11,9 +11,9 @@ from kairos.operational import OperationalResult, utilization
 from kairos.tactical import TacticalResult
 
 POOL_LABEL = {"THAW": "Thaw", "DISP": "Dispensing", "VESSEL": "Compounding vessel", "RECV": "Storage vessel", "LYO": "Freeze dryer",
-              "VI-VIAL": "Visual insp. vials", "VI-SYRINGE": "Visual insp. syringes", "LINE": "Filling line",
+              "VI-VIAL": "Visual insp. vials", "VI-SYRINGE": "Visual insp. syringes", "VI-LYO": "Visual insp. lyo", "LINE": "Filling line",
               "ASSEMBLY": "Assembly", "PACK-VIAL": "Packaging vials", "PACK-SYRINGE": "Packaging syringes"}
-TACTICAL_ORDER = ["THAW", "LYO", "DISP", "VESSEL", "RECV", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"]
+TACTICAL_ORDER = ["THAW", "LYO", "DISP", "VESSEL", "RECV", "VI-VIAL", "VI-SYRINGE", "VI-LYO", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"]
 STEP_OF_BOM = {"THAW": "thaw", "DISPENSING": "dispensing", "FILLING": "filling",
                "ASSEMBLY": "assembly", "PACKAGING": "packaging"}
 # raw schedule values kept per order so a re-optimisation can warm-start from them
@@ -83,7 +83,10 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         mat = ds.materials[b["material"]]
         r = {k: b[k] for k in ("order_no", "batch_id", "material", "product_id", "format", "container", "planned_line", "line_id")}
         r["description"] = mat.description
-        steps = [("thaw", b["thaw_unit"], b["thaw_s"], b["thaw_e"]),
+        steps = [("thaw", b["thaw_unit"], b["thaw_s"], b["thaw_e"])]
+        if int(ds.params.get("thaw_clean_h", 0)) > 0:  # the thaw unit is cleaned before its next use
+            steps.append(("unit cleaning", b["thaw_unit"], b["thaw_e"], b["thaw_e"] + int(ds.params["thaw_clean_h"])))
+        steps += [
                  ("dispensing", b["disp_unit"], b["disp_s"], b["disp_e"]),
                  ("compounding", b["vessel_unit"], b["comp_s"], b["comp_e"])]
         clean = int(ds.params.get("vessel_clean_h", 4))  # a vessel cannot be used again before its CIP/SIP
@@ -166,7 +169,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         resources += [{"id": u, "label": f"{u} {POOL_LABEL[pool]}", "pool": pool} for u in ds.units_in(pool)]
     resources += [{"id": l.line_id, "label": f"{l.line_id} {l.name.split(' ')[0]}", "pool": "LINE",
                    "title": l.name, "line_type": l.line_type} for l in ds.lines.values()]
-    for pool in ("LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"):
+    for pool in ("LYO", "VI-VIAL", "VI-SYRINGE", "VI-LYO", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"):
         resources += [{"id": u, "label": f"{u} {POOL_LABEL[pool]}", "pool": pool} for u in ds.units_in(pool)]
     util = utilization(ds, res)
     pools = {}

@@ -50,7 +50,7 @@ def resource_loads(ds: Dataset, mat, line) -> dict:
     P, prod = ds.params, ds.products[mat.product_id]
     loads = {
         line.line_id: line_hours_per_batch(ds, line, mat),
-        "THAW": prod.thaw_h,
+        "THAW": prod.thaw_h + P.get("thaw_clean_h", 0),
         "DISP": P["dispensing_h"],
         mat.inspection_pool: mat.inspection_h,
     }
@@ -211,7 +211,7 @@ def solve_tactical(ds: Dataset, months: list | None = None, time_limit_s: int = 
                 if lid == l.line_id and tt == t:
                     by_c.setdefault(ds.materials[mat].container, []).append(var)
             changeover_rows(l.line_id, t, by_c, P.get("fill_changeover_h", 0))
-        for pool in ("VI-VIAL", "VI-SYRINGE"):
+        for pool in ("VI-VIAL", "VI-SYRINGE", "VI-LYO"):
             by_c = {}
             for (mat, lid, tt), var in x.items():
                 if tt == t and ds.materials[mat].inspection_pool == pool:

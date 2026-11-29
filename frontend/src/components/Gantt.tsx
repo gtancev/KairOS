@@ -4,22 +4,24 @@ import { Batch, HistoryOrder, OperationalResult, ProcessOrder } from "../api";
 import { fmtTime, productColor, toLocalIso } from "../util";
 
 // bars carry the process order number (when it fits at the current zoom); colour = product
-const UNLABELLED = new Set(["vessel hold", "storage hold", "vessel cleaning", "dryer turnaround"]);
-// Schedule tab: one row per process step (filling: one row per line); Equipment tab: thaw units and vessels
-const STEP_ROWS: [string, string, string[]][] = [  // row id, label, steps drawn in it
-  ["s-thaw", "Thawing", ["thaw"]], ["s-disp", "Dispensing", ["dispensing"]], ["s-comp", "Compounding", ["compounding"]],
-  ["s-filt", "Filtration", ["filtration"]], ["LINES", "", ["filling"]], ["s-lyo", "Freeze-drying", ["lyophilisation", "dryer turnaround"]],
-  ["s-insp", "Visual inspection", ["inspection"]], ["s-asm", "Assembly", ["assembly"]], ["s-pack", "Packaging", ["packaging"]],
+const UNLABELLED = new Set(["vessel hold", "storage hold", "vessel cleaning", "unit cleaning", "dryer turnaround"]);
+// Schedule tab: a bracket per filling line with the steps of its batches, then inspection, assembly, packaging;
+// Equipment tab: a bracket per equipment type with its units
+const UPSTREAM: Record<string, string> = {  // steps drawn inside the bracket of the batch's filling line
+  thaw: "thaw", dispensing: "disp", compounding: "comp", filtration: "filt", lyophilisation: "lyo", "dryer turnaround": "lyo",
+};
+const STEP_LABEL: [string, string][] = [["thaw", "Thawing"], ["disp", "Dispensing"], ["comp", "Compounding"], ["filt", "Filtration"]];
+const DOWNSTREAM: [string, string, string[]][] = [
+  ["b-vi", "Visual inspection", ["VI-VIAL", "VI-SYRINGE", "VI-LYO"]], ["b-asm", "Assembly", ["ASSEMBLY"]],
+  ["b-pack", "Packaging", ["PACK-VIAL", "PACK-SYRINGE"]],
 ];
-const ROW_OF_STEP: Record<string, string> = Object.fromEntries(STEP_ROWS.flatMap(([id, , steps]) => steps.map((st) => [st, id])));
-const ROW_AREA: Record<string, string> = {  // step rows -> areas of the row picker presets
-  "s-thaw": "THAW", "s-disp": "DISP", "s-comp": "VESSEL", "s-filt": "RECV", "s-lyo": "LYO", "s-insp": "VI-VIAL",
-  "s-asm": "ASSEMBLY", "s-pack": "PACK-VIAL",
-};
-const EQUIPMENT_POOLS = ["THAW", "VESSEL", "RECV"];
-const POOL_OF_STEP_ROW: Record<string, string[]> = {  // downtime of these units is shown in the step row
-  "s-disp": ["DISP"], "s-lyo": ["LYO"], "s-insp": ["VI-VIAL", "VI-SYRINGE"], "s-asm": ["ASSEMBLY"], "s-pack": ["PACK-VIAL", "PACK-SYRINGE"],
-};
+const EQ_BRACKETS: [string, string, string[]][] = [
+  ["eq-thaw", "Thaw units", ["THAW"]], ["eq-disp", "Dispensing", ["DISP"]], ["eq-vessel", "Compounding vessels", ["VESSEL"]],
+  ["eq-recv", "Storage vessels", ["RECV"]], ["eq-line", "Filling lines", ["LINE"]], ["eq-lyo", "Freeze dryers", ["LYO"]],
+  ["eq-vi", "Visual inspection", ["VI-VIAL", "VI-SYRINGE", "VI-LYO"]], ["eq-asm", "Assembly", ["ASSEMBLY"]],
+  ["eq-pack", "Packaging", ["PACK-VIAL", "PACK-SYRINGE"]],
+];
+type Bracket = { id: string; label: string; title?: string; rows: { id: string; label: string; title?: string }[] };
 const CHAR_PX = 6.1;
 const textOn = (hex: string) => {
   const n = parseInt(hex.slice(1, 7), 16);
@@ -44,19 +46,6 @@ interface Props {
   storageKey?: string; // remembers the rows a person hid, per chart
 }
 
-// areas for the row picker: which equipment a person wants to see
-const AREAS: [string, string][] = [
-  ["THAW", "Thawing"], ["DISP", "Dispensing"], ["VESSEL", "Compounding vessels"], ["RECV", "Storage vessels"], ["LINE", "Filling lines"],
-  ["LYO", "Freeze dryers"], ["VI-VIAL", "Visual inspection vials"], ["VI-SYRINGE", "Visual inspection syringes"],
-  ["ASSEMBLY", "Assembly"], ["PACK-VIAL", "Packaging vials"], ["PACK-SYRINGE", "Packaging syringes"],
-  ["LOOK", "Look-ahead (planned orders)"],
-];
-const PRESETS: [string, string[]][] = [
-  ["All", AREAS.map(([a]) => a)],
-  ["Filling", ["VESSEL", "RECV", "LINE", "LYO"]],
-  ["Upstream", ["THAW", "DISP", "VESSEL", "RECV"]],
-  ["Downstream", ["LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE"]],
-];
 const readHidden = (key: string): Set<string> => {
   try {
     return new Set(JSON.parse(localStorage.getItem(key) ?? "[]") as string[]);
@@ -78,22 +67,37 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
   const poolOf = Object.fromEntries(res.resources.map((r) => [r.id, r.pool]));
   const lines = res.resources.filter((r) => r.pool === "LINE");
   const usedSteps = new Set(res.batches.flatMap((b) => b.steps.map((s) => s.step)));
-  // rows of this chart: [id, label, area for the presets, title]
-  const rowDefs: { id: string; label: string; area: string; title?: string }[] = layout === "equipment"
-    ? res.resources.filter((r) => EQUIPMENT_POOLS.includes(r.pool)).map((r) => ({ id: r.id, label: r.label, area: r.pool, title: r.title }))
+  const unitsIn = (pools: string[]) => res.resources.filter((r) => pools.includes(r.pool));
+  const pctOf = (pools: string[]) => {
+    const v = pools.map((p) => res.pool_utilization[p]).filter((x) => x != null) as number[];
+    return v.length ? ` · ${Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100)} %` : "";
+  };
+  const brackets: Bracket[] = layout === "equipment"
+    ? EQ_BRACKETS.map(([id, label, pools]) => ({ id, label: label + pctOf(pools), title: `${label}: utilisation in the window`,
+        rows: unitsIn(pools).map((r) => ({ id: r.id, label: r.label, title: r.title })) }))
     : [
-        ...STEP_ROWS.flatMap(([id, label, steps]) =>
-          id === "LINES" ? lines.map((l) => ({ id: l.id, label: l.label, area: "LINE", title: l.title }))
-            : steps.some((st) => usedSteps.has(st)) ? [{ id, label, area: ROW_AREA[id] }] : []),
-        ...((res.lookahead ?? []).length ? ["VIAL", "LYO", "PFS"].map((f) => ({ id: `look-${f}`, label: `Look-ahead ${f}`, area: "LOOK" })) : []),
+        ...lines.map((l) => ({
+          id: `b-${l.id}`, label: l.title ?? l.label, title: `${l.title ?? l.label}: the steps of the batches filled on this line`,
+          rows: [
+            ...STEP_LABEL.filter(([k]) => k !== "filt" || usedSteps.has("filtration")).map(([k, label]) => ({ id: `${l.id}|${k}`, label })),
+            { id: l.id, label: "Filling", title: l.title },
+            ...(l.line_type === "VIAL" && usedSteps.has("lyophilisation") ? [{ id: `${l.id}|lyo`, label: "Freeze-drying" }] : []),
+          ],
+        })),
+        ...DOWNSTREAM.map(([id, label, pools]) => ({ id, label, rows: unitsIn(pools).map((r) => ({ id: r.id, label: r.label, title: r.title })) })),
+        ...((res.lookahead ?? []).length
+          ? [{ id: "b-look", label: "Look-ahead (firmed planned orders)", rows: ["VIAL", "LYO", "PFS"].map((f) => ({ id: `look-${f}`, label: { VIAL: "Liquid vials", LYO: "Lyo vials", PFS: "Syringes" }[f]! })) }]
+          : []),
       ];
-  const inChart = (area: string) => rowDefs.some((r) => r.area === area);
+  const shownBrackets = brackets.filter((b) => b.rows.length > 0);
+  const rowIds = new Set(shownBrackets.flatMap((b) => b.rows.map((r) => r.id)));
   /** Row (group) and lane (subgroup) of a bar, or null if it is not drawn on this chart. */
-  const place = (step: string, resource: string): { group: string; subgroup?: string } | null => {
-    if (layout === "equipment") return EQUIPMENT_POOLS.includes(poolOf[resource]) ? { group: resource } : null;
-    const row = ROW_OF_STEP[step];
-    if (!row) return null; // vessel holds and cleaning: Equipment tab
-    return row === "LINES" ? { group: resource } : { group: row, subgroup: resource };
+  const place = (step: string, resource: string, line: string | null): { group: string; subgroup?: string } | null => {
+    if (layout === "equipment") return rowIds.has(resource) ? { group: resource } : null;
+    const k = UPSTREAM[step];
+    if (k) return line && rowIds.has(`${line}|${k}`) ? { group: `${line}|${k}`, subgroup: resource } : null;
+    if (["filling", "inspection", "assembly", "packaging"].includes(step)) return rowIds.has(resource) ? { group: resource } : null;
+    return null; // vessel holds and cleaning: Equipment tab
   };
   const ref = useRef<HTMLDivElement>(null);
   const tl = useRef<Timeline | null>(null);
@@ -105,14 +109,11 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
   const [hidden, setHidden] = useState<Set<string>>(() => readHidden(storageKey));
   const [picker, setPicker] = useState(false);
   const groupsRef = useRef<DataSet<Record<string, unknown>> | null>(null);
-  const rows = rowDefs;
-  const presets = PRESETS.map(([n, a]) => [n, a.filter(inChart)] as [string, string[]])
-    .filter(([, a], i, all) => a.length > 0 && all.findIndex(([, b]) => b.join() === a.join()) === i);
+  const collapsedKey = `${storageKey}.collapsed`;
   const changeHidden = (h: Set<string>) => {
     setHidden(h);
     saveHidden(storageKey, h);
   };
-  const showAreas = (areas: string[]) => changeHidden(new Set(rows.filter((r) => !areas.includes(r.area)).map((r) => r.id)));
   const cb = useRef({ onSelect, onContextMenu, onDrop });
   cb.current = { onSelect, onContextMenu, onDrop };
 
@@ -154,9 +155,9 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         // confirmed operations are drawn with the times SAP reported
         const act = b.actual?.[s0.step];
         const s = act ? { ...s0, start: act.start, end: act.end ?? s0.end } : s0;
-        const pl = place(s.step, s.resource);
+        const pl = place(s.step, s.resource, b.line_id);
         if (!pl) return;
-        const cleaning = s.step === "vessel cleaning";
+        const cleaning = s.step.endsWith("cleaning");
         const light = s.step === "vessel hold" || s.step === "storage hold" || s.step === "dryer turnaround";
         const bg = cleaning ? "#b5b5b8" : s.step === "dryer turnaround" ? "#9a9aa0" : light ? `${color}55` : color;
         const fill = s.step === "filling";
@@ -205,7 +206,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
       const color = productColor(h.product_id, products);
       h.steps.forEach((st, i) => {
         if (!st.end) return;
-        const pl = poolOf[st.resource] ? place(st.step, st.resource) : null;
+        const pl = poolOf[st.resource] ? place(st.step, st.resource, h.line_id) : null;
         if (!pl) return;
         const id = `hist|${h.order_no}|${i}`;
         labelsRef.current.set(id, { order: h.order_no, ms: new Date(st.end).getTime() - new Date(st.start).getTime(),
@@ -245,10 +246,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         INCIDENT: "Incident", CARRY_OVER: "",
       };
       for (const [r, evs] of Object.entries(res.downtime_events)) {
-        const pool = poolOf[r];
-        const stepRow = Object.entries(POOL_OF_STEP_ROW).find(([, pools]) => pools.includes(pool))?.[0];
-        const at = layout === "equipment" ? (EQUIPMENT_POOLS.includes(pool) ? { group: r } : null)
-          : pool === "LINE" ? { group: r } : stepRow ? { group: stepRow, subgroup: r } : null;
+        const at = rowIds.has(r) ? { group: r } : null;
         if (!at) continue;
         for (const d of evs) {
           items.push({
@@ -270,12 +268,15 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         }
       }
     }
-    let lastArea = "";
-    const groups = rowDefs.filter((r) => r.area !== "LOOK").map((r, i) => {
-      const first = r.area !== lastArea;
-      lastArea = r.area;
-      return { id: r.id, content: esc(r.label), order: i, className: first ? "pool-first" : "", title: r.title ?? r.label };
-    });
+    const collapsed = readHidden(collapsedKey);
+    const groups: Record<string, unknown>[] = [];
+    let order = 0;
+    for (const b of shownBrackets) {
+      groups.push({ id: b.id, content: esc(b.label), title: b.title ?? b.label, order: order++, className: "bracket",
+        nestedGroups: b.rows.map((r) => r.id), showNested: !collapsed.has(b.id) });
+      for (const r of b.rows) groups.push({ id: r.id, content: esc(r.label), title: r.title ?? r.label, order: order++,
+        className: r.id.startsWith("look-") ? "lookahead-group" : "" });
+    }
     // look-ahead: firmed planned orders after the window, one bar per format and week (not scheduled in detail)
     const FMT_LABEL: Record<string, string> = { VIAL: "liquid vials", LYO: "lyo vials", PFS: "syringes" };
     const weeks: Record<string, { fmt: string; start: Date; list: typeof res.lookahead }> = {};
@@ -301,23 +302,28 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         ),
       });
     });
-    if ((res.lookahead ?? []).length && inChart("LOOK")) {
-      ["VIAL", "LYO", "PFS"].forEach((f, i) =>
-        groups.push({ id: `look-${f}`, content: esc(`Look-ahead ${FMT_LABEL[f]}`), order: 1000 + i,
-          className: i === 0 ? "pool-first lookahead-group" : "lookahead-group", title: "Firmed planned orders (from the supply plan)" }),
-      );
-    }
     if (res.now && res.frozen_until) {
       items.push({ id: "frozenzone", start: res.now, end: res.frozen_until, type: "background", className: "frozenzone",
         title: `Frozen zone until ${fmtTime(res.frozen_until)}: published orders stay unless an incident or hold hits them` });
     }
     const end = new Date(Math.max(new Date(res.makespan).getTime(), new Date(res.month_end).getTime()) + 12 * 3600e3);
     const lookEnd = Math.max(end.getTime(), ...Object.values(weeks).map((w) => w.start.getTime() + 7 * 86400e3));
+    // step rows inside a line bracket: pack the bars into as few lanes as possible (a new lane only where bars overlap)
+    const laneEnd: Record<string, number[]> = {};
+    for (const it of items.filter((x) => x.subgroup !== undefined).sort((a, b) => String(a.start).localeCompare(String(b.start)))) {
+      const ends = (laneEnd[String(it.group)] ??= []);
+      const a = new Date(String(it.start)).getTime();
+      let lane = ends.findIndex((e) => e <= a);
+      if (lane < 0) lane = ends.push(0) - 1;
+      ends[lane] = new Date(String(it.end)).getTime();
+      it.subgroup = `lane${lane}`;
+    }
     const shown = new Set(groups.map((g) => String(g.id)));
     const ds = new DataSet(items.filter((it) => !it.group || shown.has(String(it.group))));
     itemsRef.current = ds;
     const hour = 3600e3;
-    const gds = new DataSet(groups.map((g) => ({ ...g, visible: !hidden.has(String(g.id)) })) as Record<string, unknown>[]);
+    const parentOf: Record<string, string> = Object.fromEntries(shownBrackets.flatMap((b) => b.rows.map((r) => [r.id, b.id])));
+    const gds = new DataSet(groups.map((g) => ({ ...g, visible: !hidden.has(parentOf[String(g.id)] ?? String(g.id)) })) as Record<string, unknown>[]);
     groupsRef.current = gds;
     const timeline = new Timeline(ref.current, ds as never, gds as never, {
       stack: false,
@@ -370,6 +376,14 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
     });
     tl.current = timeline;
     timeline.on("rangechanged", relabel);
+    // brackets fold open and closed with a click on their label; remember the choice per person
+    timeline.on("click", (p: { what?: string; group?: string }) => {
+      if (p.what !== "group-label" || !p.group || !String(p.group).match(/^(b|eq)-/)) return;
+      // vis folds the bracket itself; mirror the toggle in the remembered set
+      if (collapsed.has(String(p.group))) collapsed.delete(String(p.group));
+      else collapsed.add(String(p.group));
+      saveHidden(collapsedKey, collapsed);
+    });
     setTimeout(relabel, 0);
     return () => {
       timeline.destroy();
@@ -382,7 +396,8 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
   useEffect(() => {
     const g = groupsRef.current;
     if (!g) return;
-    g.update(g.getIds().map((id) => ({ id, visible: !hidden.has(String(id)) })));
+    const parentOf: Record<string, string> = Object.fromEntries(shownBrackets.flatMap((b) => b.rows.map((r) => [r.id, b.id])));
+    g.update(g.getIds().map((id) => ({ id, visible: !hidden.has(parentOf[String(id)] ?? String(id)) })));
   }, [hidden]);
 
   // planner constraints changed: refresh pins and outlines
@@ -431,50 +446,36 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         <span className="sep" style={{ width: 1, alignSelf: "stretch", background: "var(--line)", margin: "0 4px" }} />
         <div className="rowpick">
           <button className={`chip ${hidden.size ? "active" : ""}`} onClick={() => setPicker(!picker)} aria-expanded={picker}>
-            Show: {rows.filter((r) => !hidden.has(r.id)).length} of {rows.length} rows ▾
+            Show: {shownBrackets.filter((b) => !hidden.has(b.id)).length} of {shownBrackets.length} groups ▾
           </button>
           {picker && (
             <div className="rowpick-menu" onMouseLeave={() => setPicker(false)}>
               <div className="rowpick-presets">
-                {presets.length > 1 && presets.map(([name, areas]) => (
-                  <button key={name} className="btn small" onClick={() => showAreas(areas)}>
-                    {name}
-                  </button>
-                ))}
+                <button className="btn small" onClick={() => changeHidden(new Set())}>All</button>
+                {layout === "steps" && (
+                  <>
+                    <button className="btn small" onClick={() => changeHidden(new Set(shownBrackets.filter((b) => !b.id.startsWith("b-L") && !lines.some((l) => b.id === `b-${l.id}`)).map((b) => b.id)))}>
+                      Filling lines only
+                    </button>
+                    <button className="btn small" onClick={() => changeHidden(new Set(shownBrackets.filter((b) => !DOWNSTREAM.some(([id]) => id === b.id)).map((b) => b.id)))}>
+                      Downstream only
+                    </button>
+                  </>
+                )}
               </div>
-              {AREAS.filter(([a]) => rows.some((r) => r.area === a)).map(([a, poolLabel]) => {
-                const label = layout === "steps" && a !== "LINE" && a !== "LOOK" ? rows.find((r) => r.area === a)!.label : poolLabel;
-                const ids = rows.filter((r) => r.area === a).map((r) => r.id);
-                const shown = ids.filter((id) => !hidden.has(id)).length;
-                const toggleArea = () => {
-                  const h = new Set(hidden);
-                  ids.forEach((id) => (shown === ids.length ? h.add(id) : h.delete(id)));
-                  changeHidden(h);
-                };
-                return (
-                  <div key={a} className="rowpick-area">
-                    <label className="inline">
-                      <input type="checkbox" checked={shown === ids.length}
-                        ref={(el) => { if (el) el.indeterminate = shown > 0 && shown < ids.length; }} onChange={toggleArea} />
-                      <b>{label}</b>
-                    </label>
-                    {ids.length > 1 && (
-                      <div className="rowpick-units">
-                        {rows.filter((r) => r.area === a).map((r) => (
-                          <label key={r.id} className="inline">
-                            <input type="checkbox" checked={!hidden.has(r.id)} onChange={() => {
-                              const h = new Set(hidden);
-                              if (h.has(r.id)) h.delete(r.id); else h.add(r.id);
-                              changeHidden(h);
-                            }} />
-                            {r.id}
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              {shownBrackets.map((b) => (
+                <div key={b.id} className="rowpick-area">
+                  <label className="inline">
+                    <input type="checkbox" checked={!hidden.has(b.id)} onChange={() => {
+                      const h = new Set(hidden);
+                      if (h.has(b.id)) h.delete(b.id); else h.add(b.id);
+                      changeHidden(h);
+                    }} />
+                    <b>{b.label}</b> <span className="note">{b.rows.length} row{b.rows.length > 1 ? "s" : ""}</span>
+                  </label>
+                </div>
+              ))}
+              <p className="note" style={{ marginTop: 8 }}>Click a group's name in the chart to fold it in or out.</p>
             </div>
           )}
         </div>

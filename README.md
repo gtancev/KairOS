@@ -53,10 +53,13 @@ synthetic dataset and schedules its process orders automatically (about a minute
   by …", "fill must end by …", "load freeze dryer by …"), cleanings and changeovers on the lines, the status
   (done / running from SAP confirmations, planned, not started) and a sign-off box. **Print** gives a clean A4 list.
   Past days show what actually ran, with the times SAP confirmed (completed orders included).
-- **Schedule:** the open process orders in the window, one row per **process step** (parallel batches in lanes)
-  and one row per **filling line**. The **Equipment** tab shows the units the steps occupy: thaw units, compounding
-  vessels and storage vessels, with the waiting time and the **cleaning (CIP/SIP)** after each use, and their
-  utilisation. Bars are labelled with the **process order number** and
+- **Schedule:** the open process orders in the window, grouped around the **filling lines**: a foldable bracket
+  per line with the steps of its batches (thawing, dispensing, compounding, filtration, filling, freeze-drying on
+  vial lines; overlapping batches in lanes), then brackets for visual inspection, assembly, packaging and the
+  look-ahead. The **Equipment** tab shows every unit, one bracket per type with its utilisation: thaw units,
+  dispensing, compounding and storage vessels, filling lines, freeze dryers, inspection, assembly, packaging, with
+  waiting and **cleaning** after each use (`vessel_clean_h`, `thaw_clean_h`). An optional `VI-LYO` pool (machine or
+  manual booths) takes over the inspection of lyophilised vials. Bars are labelled with the **process order number** and
   coloured by **product**; a red edge marks an order packed after its due date; dashed rows at the bottom show the
   firmed planned orders after the window per week. Zoom to a week (View buttons or Ctrl + scroll).
   Confirmed operations are drawn with their actual times (hatched); **show produced batches** adds the completed orders of

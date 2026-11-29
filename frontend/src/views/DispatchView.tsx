@@ -10,7 +10,7 @@ interface Props {
 }
 
 const STEP: Record<string, string> = {
-  thaw: "Thaw drug substance", dispensing: "Dispense", compounding: "Compound", filtration: "Filter into storage vessel", "vessel cleaning": "Clean vessel (CIP/SIP)", filling: "Fill", lyophilisation: "Freeze-dry",
+  thaw: "Thaw drug substance", dispensing: "Dispense", compounding: "Compound", filtration: "Filter into storage vessel", "vessel cleaning": "Clean vessel (CIP/SIP)", "unit cleaning": "Clean thaw unit", filling: "Fill", lyophilisation: "Freeze-dry",
   inspection: "Visual inspection", assembly: "Assemble", packaging: "Pack",
 };
 const STATUS: Record<string, [string, string]> = {

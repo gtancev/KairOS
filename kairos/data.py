@@ -17,7 +17,7 @@ FORMATS = ("VIAL", "LYO", "PFS")
 LINE_TYPE_OF_FORMAT = {"VIAL": "VIAL", "LYO": "VIAL", "PFS": "SYRINGE"}
 INSPECTION_POOL_OF_LINE_TYPE = {"VIAL": "VI-VIAL", "SYRINGE": "VI-SYRINGE"}
 PACKAGING_POOL_OF_LINE_TYPE = {"VIAL": "PACK-VIAL", "SYRINGE": "PACK-SYRINGE"}
-POOLS = ("THAW", "DISP", "VESSEL", "RECV", "LYO", "VI-VIAL", "VI-SYRINGE", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE")
+POOLS = ("THAW", "DISP", "VESSEL", "RECV", "LYO", "VI-VIAL", "VI-SYRINGE", "VI-LYO", "ASSEMBLY", "PACK-VIAL", "PACK-SYRINGE")
 # process steps that consume components (bill of materials)
 BOM_STEPS = ("THAW", "DISPENSING", "FILLING", "ASSEMBLY", "PACKAGING")
 SITE = "SITE"  # a downtime row on SITE blocks every resource
@@ -39,7 +39,7 @@ OPERATIONS = [
 STEP_OF_OPERATION = {op: step for step, op, _t in OPERATIONS}
 # the operation that occupies a unit of each equipment pool
 OPERATION_OF_POOL = {"THAW": "0010", "DISP": "0020", "VESSEL": "0030", "RECV": "0035", "LYO": "0050", "VI-VIAL": "0060",
-                     "VI-SYRINGE": "0060", "ASSEMBLY": "0070", "PACK-VIAL": "0080", "PACK-SYRINGE": "0080"}
+                     "VI-SYRINGE": "0060", "VI-LYO": "0060", "ASSEMBLY": "0070", "PACK-VIAL": "0080", "PACK-SYRINGE": "0080"}
 
 DEFAULT_PARAMS: dict = {
     # SAP organisational data (also used without SAP, so a later connection maps 1:1)
@@ -48,6 +48,7 @@ DEFAULT_PARAMS: dict = {
     "order_number_start": 1000001,  # internal number range for process orders
     "dispensing_h": 3,
     "vessel_clean_h": 4,  # CIP/SIP of a vessel once it is empty (compounding: after filtration; storage: after the fill)
+    "thaw_clean_h": 0,  # cleaning of a thaw unit after each thaw (0: free again right away)
     "filtration_h": 3,  # microbial filtration incl. filter integrity tests, compounding vessel -> storage vessel
     "lyo_turnaround_h": 8,  # unload, defrost, CIP/SIP of the freeze dryer
     "max_thaw_to_dispense_h": 24,  # thawed drug substance hold
@@ -79,6 +80,7 @@ DEFAULT_PARAMS: dict = {
         "LYO": 0.90,
         "VI-VIAL": 0.85,
         "VI-SYRINGE": 0.85,
+        "VI-LYO": 0.85,
         "ASSEMBLY": 0.85,
         "PACK-VIAL": 0.85,
         "PACK-SYRINGE": 0.85,
@@ -128,6 +130,7 @@ class Material:
     container: str = ""  # e.g. VIAL-2ML, SYR-1ML; a change of container needs a changeover
     fill_speed: float = 1.0  # fill-rate factor of the container (smaller vials fill faster)
     lyo_cycle_h: int = 0  # freeze-drying cycle of this material (depends on fill volume)
+    inspection_pool_override: str = ""  # lyophilised vials: VI-LYO when such units (machine or manual booths) exist
 
     @property
     def line_type(self) -> str:
@@ -139,7 +142,7 @@ class Material:
 
     @property
     def inspection_pool(self) -> str:
-        return INSPECTION_POOL_OF_LINE_TYPE[self.line_type]
+        return self.inspection_pool_override or INSPECTION_POOL_OF_LINE_TYPE[self.line_type]
 
     @property
     def packaging_pool(self) -> str:
@@ -535,6 +538,10 @@ def load_dataset(data_dir: str | Path) -> Dataset:
         for r in _rows(d / "order_operations.csv"):
             if (r.get("work_center") or "").strip():
                 ops.setdefault(r["order_no"].strip(), {})[r["operation"].strip().zfill(4)] = r["work_center"].strip()
+    if "VI-LYO" in units.values():  # a separate inspection (machine or manual booths) for lyophilised vials
+        import dataclasses
+        materials = {k: dataclasses.replace(m, inspection_pool_override="VI-LYO") if m.fmt == "LYO" else m
+                     for k, m in materials.items()}
     matrix = {}
     if (d / "equipment_matrix.csv").exists():
         for r in _rows(d / "equipment_matrix.csv"):

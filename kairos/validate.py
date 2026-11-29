@@ -50,7 +50,7 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
         need(b["fill_s"] >= b["filt_e"], "fill before filtration end")
         need(b["fill_e"] - b["filt_e"] <= P["max_filter_to_fill_end_h"], "sterile bulk hold time exceeded")
         need(b["fill_s"] >= res.month_start_h or "fill_s" in b.get("executed", []), "fill before window start")
-        occupy(b["thaw_unit"], b["thaw_s"], b["thaw_e"], bid)
+        occupy(b["thaw_unit"], b["thaw_s"], b["thaw_e"] + int(P.get("thaw_clean_h", 0)), bid)
         occupy(b["disp_unit"], b["disp_s"], b["disp_e"], bid)
         if b.get("recv_unit"):  # compounding vessel until filtration ends, storage vessel until the fill ends
             occupy(b["vessel_unit"], b["comp_s"], b["filt_e"] + P["vessel_clean_h"], bid)

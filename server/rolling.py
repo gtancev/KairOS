@@ -361,6 +361,8 @@ def simulate_sap(store, sid: str, days: float) -> dict:
                 cl = [when(e["end"]) - when(e["start"]) for e in op.get("line_events", [])
                       if e["kind"] in ("clean", "ext_clean") and e.get("batch_id") == b["order_no"]]
                 busy[row["work_center"]] = end + sum(cl, timedelta())
+            if st["step"] == "thaw" and end <= new_now:  # cleaning of the thaw unit (thaw_clean_h, often 0)
+                busy[row["work_center"]] = end + timedelta(hours=int(ds.params.get("thaw_clean_h", 0)))
             if st["step"] == "lyophilisation" and end <= new_now:  # unload, defrost, CIP/SIP of the dryer
                 busy[row["work_center"]] = end + timedelta(hours=int(ds.params.get("lyo_turnaround_h", 8)))
             if st["step"] == "compounding":

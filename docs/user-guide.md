@@ -281,15 +281,18 @@ The main planning page.
 
 ![Schedule: Gantt chart with frozen fills (🔒), an incident on L2 and the planning time (blue line)](images/guide-schedule.png)
 
-- **Gantt chart:** one row per **process step** (thawing, dispensing, compounding, filtration, freeze-drying,
-  visual inspection, assembly, packaging) and one row per **filling line**. Batches that run at the same time sit in
-  separate lanes of their step's row. Which thaw unit and which vessels an order uses is on the
-  [Equipment](#equipment) tab. Bars are labelled with the process order number and
+- **Gantt chart, grouped around the filling lines:** one **bracket per filling line** with the steps of the
+  batches filled on it (thawing, dispensing, compounding, filtration, filling, and freeze-drying on vial lines), so
+  one batch's chain reads top to bottom inside its bracket. Then brackets for **visual inspection** (one machine for
+  vials, one for syringes), **assembly** and **packaging**, and the **look-ahead**. Batches that overlap in time
+  share a step row in separate lanes. Click a bracket's name to fold it in or out (remembered for you). Which units
+  and vessels are occupied, and their cleaning, is on the [Equipment](#equipment) tab. Bars are labelled with the
+  process order number and
   coloured by product. A red edge marks an order packed after its due date. Grey hatched bars are cleaning and
   changeovers; dashed rows at the bottom show firmed planned orders after the window.
   - **Zoom** with the *View* buttons or Ctrl + scroll.
-  - **Show** chooses which rows you see (steps, single lines, look-ahead), with the presets *All*, *Filling*,
-    *Upstream* and *Downstream*. Your browser remembers the choice; hidden rows are only hidden for you.
+  - **Show** chooses which brackets you see, with *All*, *Filling lines only* and *Downstream only*. Your browser
+    remembers the choice; hidden brackets are only hidden for you.
   - **show produced batches** (above the chart) adds the completed orders of the last year (grey, read-only); scroll left to see
     them.
 - **Drag** a filling bar to another time or a compatible line: the order is pinned there.
@@ -320,19 +323,22 @@ The main planning page.
 
 ### Equipment
 
-The equipment the batches occupy, kept apart from the steps so the Schedule stays readable: the **thaw units**,
-the **compounding vessels** and the **storage vessels**, one row each.
+Everything the batches occupy, one bracket per equipment type with its utilisation in the header: thaw units,
+dispensing, compounding vessels, storage vessels, filling lines, freeze dryers, visual inspection, assembly and
+packaging. One row per unit.
 
-![Equipment: thaw units, compounding and storage vessels with waiting and cleaning](images/guide-equipment.png)
+![Equipment: a bracket per equipment type, one row per unit](images/guide-equipment.png)
 
 - **Compounding vessel:** compounding (full colour), then the bulk waits until filtration has ended (lighter
   bar), then **cleaning** (grey, CIP/SIP, `vessel_clean_h`). The vessel cannot be used again before it is clean.
-- **Storage vessel:** filtration, then the filtered bulk waits until the fill has ended (lighter bar), then
-  cleaning (grey).
-- **Thaw unit:** the thaw of each batch.
-- **Utilisation** per equipment type at the top and per unit below the chart.
-- **Click** a bar to see the order; **right-click** for the same actions as on the Schedule tab. **Show** picks
-  single units or types; remembered separately from the Schedule tab.
+- **Storage vessel:** filtration, then the filtered bulk waits until the fill has ended (lighter bar), then cleaning.
+- **Thaw unit:** the thaw, then cleaning if a cleaning time is set (`thaw_clean_h`, default 0 h).
+- **Filling line:** fills, cleanings, extended cleanings and changeovers. **Freeze dryer:** cycle and turnaround.
+- **Visual inspection:** one machine for vials and one for syringes, with format changeovers. Lyophilised vials use
+  the vial machine, unless a separate *Visual inspection lyo* unit (machine or manual booth, pool `VI-LYO`) is added
+  to the equipment list.
+- **Click** a bar to see the order; **right-click** for the same actions as on the Schedule tab. Fold brackets
+  and choose groups as on the Schedule tab; remembered separately.
 
 ### Dispatch list
 
@@ -468,6 +474,8 @@ materials, components, lots, products, lines, equipment, equipment matrix (allow
 | Compounding → filtration | 12 h | Maximum bioburden hold |
 | Filtration → end of filling | 24 h | Maximum sterile bulk hold |
 | Microbial filtration (`filtration_h`) | 3 h | Including the filter integrity tests |
+| Vessel cleaning (`vessel_clean_h`) | 4 h | CIP/SIP of a compounding or storage vessel once it is empty |
+| Thaw unit cleaning (`thaw_clean_h`) | 0 h | Cleaning after each thaw; 0 = free again right away |
 | Filling → freeze dryer | 2 h | Maximum hold for lyophilised products |
 | Safety margin on hold times (`hold_margin_pct`) | 15 % | Last part of every hold the plans keep clear of |
 | Frozen zone (`frozen_h`) | 336 h (14 days) | Published fills that stay fixed |

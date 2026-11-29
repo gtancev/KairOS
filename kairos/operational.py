@@ -180,7 +180,7 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
         lyo_occ = mat.lyo_cycle_h + P["lyo_turnaround_h"]
         placed, t = None, lb.get("thaw", 0)
         while placed is None and t <= H:
-            th = first_free(units("THAW"), t, prod.thaw_h, H)
+            th = first_free(units("THAW"), t, prod.thaw_h + int(P.get("thaw_clean_h", 0)), H)
             if th is None:
                 return None
             ts, tu = th
@@ -243,7 +243,7 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
                         placed = {"thaw_s": ts, "thaw_unit": tu, "disp_s": d_s, "disp_unit": du,
                                   "comp_s": cs, "vessel_unit": vu, "filt_s": fl_s, "fill_s": fs, "fill_d": fd,
                                   "line_id": lid, "slot": line_state[lid][1], "insp_s": is_, "insp_unit": iu}
-                        iv(tu).append((ts, te, None))
+                        iv(tu).append((ts, te + int(P.get("thaw_clean_h", 0)), None))
                         iv(du).append((d_s, de, None))
                         iv(vu).append((cs, v_end, None))
                         if recv is not None:
@@ -467,7 +467,7 @@ def solve_operational(
         p = prepared[i]
         r = hint.get(p["o"].order_no, {})
         mat, prod = p["mat"], p["prod"]
-        spans = [("thaw_unit", "thaw_s", prod.thaw_h), ("disp_unit", "disp_s", P["dispensing_h"]),
+        spans = [("thaw_unit", "thaw_s", prod.thaw_h + int(P.get("thaw_clean_h", 0))), ("disp_unit", "disp_s", P["dispensing_h"]),
                  ("insp_unit", "insp_s", mat.inspection_h), ("asm_unit", "asm_s", mat.assembly_h),
                  ("pack_unit", "pack_s", mat.packaging_h)]
         if mat.is_lyo:
@@ -567,7 +567,10 @@ def solve_operational(
 
             v["thaw_s"] = model.NewIntVar(lb["thaw"], H, f"{bid}_ts")
             v["thaw_e"] = model.NewIntVar(LO, H, f"{bid}_te")
-            choose("THAW", v["thaw_s"], prod.thaw_h, v["thaw_e"], "thaw")
+            tc = int(P.get("thaw_clean_h", 0))  # the thaw unit is blocked until it is cleaned
+            v["thaw_busy_e"] = model.NewIntVar(LO, H, f"{bid}_tbe")
+            model.Add(v["thaw_busy_e"] == v["thaw_e"] + tc)
+            choose("THAW", v["thaw_s"], prod.thaw_h + tc, v["thaw_busy_e"], "thaw")
             v["disp_s"] = model.NewIntVar(lb["disp"], H, f"{bid}_ds")
             v["disp_e"] = model.NewIntVar(LO, H, f"{bid}_de")
             model.Add(v["disp_s"] >= v["thaw_e"])
@@ -755,7 +758,7 @@ def solve_operational(
 
         # ---- visual inspection: sequence each machine; a container change costs a changeover
         co_vi = int(P.get("inspection_changeover_h", 0))
-        for pool in ("VI-VIAL", "VI-SYRINGE"):
+        for pool in ("VI-VIAL", "VI-SYRINGE", "VI-LYO"):
             for u in ds.units_in(pool):
                 nodes = [i for i, b in enumerate(batches) if u in b["lits"].get("insp", {}) and not b["p"]["insp_done"]]
                 if not co_vi or len({batches[i]["p"]["mat"].container for i in nodes}) < 2:
@@ -805,6 +808,7 @@ def solve_operational(
                     vals[k] = r[k]
             if "thaw_s" in vals:
                 vals["thaw_e"] = vals["thaw_s"] + prod.thaw_h
+                vals["thaw_busy_e"] = vals["thaw_e"] + int(P.get("thaw_clean_h", 0))
             if "disp_s" in vals:
                 vals["disp_e"] = vals["disp_s"] + P["dispensing_h"]
             if "comp_s" in vals:
@@ -1019,7 +1023,7 @@ def utilization(ds: Dataset, res: OperationalResult) -> list:
 
     P = ds.params
     for b in res.batches:
-        add(b["thaw_unit"], b["thaw_s"], b["thaw_e"])
+        add(b["thaw_unit"], b["thaw_s"], b.get("thaw_busy_e", b["thaw_e"]))
         add(b["disp_unit"], b["disp_s"], b["disp_e"])
         add(b["vessel_unit"], b["comp_s"], b["vessel_e"])
         if "recv_unit" in b:

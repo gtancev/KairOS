@@ -14,7 +14,7 @@ const STATE: Record<string, string> = {
   maintenance: "Maintenance", shutdown: "Shutdown", incident: "Incident", media_fill: "Media fill",
   requalification: "Requalification", carry_over: "Busy", busy: "Busy",
 };
-const STEP: Record<string, string> = { "vessel hold": "vessel hold", "storage hold": "storage hold", "vessel cleaning": "cleaning (CIP/SIP)", "dryer turnaround": "dryer turnaround" };
+const STEP: Record<string, string> = { "vessel hold": "vessel hold", "storage hold": "storage hold", "vessel cleaning": "cleaning (CIP/SIP)", "unit cleaning": "cleaning", "dryer turnaround": "dryer turnaround" };
 const day = (d?: string | null) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.` : "–");
 
 /** Lines and equipment at the planning time, campaign and media-fill status, hold-time clocks, WIP. */

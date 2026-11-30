@@ -94,6 +94,7 @@ class OperationalResult:
     line_start: dict = field(default_factory=dict)  # line -> {container, count} at the start of the window
     now_h: int | None = None
     bound: float | None = None  # solver's best lower bound on the objective (for the optimality gap)
+    rule_based: dict | None = None  # lateness of the greedy (earliest-due-date) plan, for comparison
 
     def to_datetime(self, h: float) -> datetime:
         return self.origin + timedelta(hours=h)
@@ -1091,6 +1092,23 @@ def solve_operational(
                 model.AddHint(a, r["line_id"] == lid and r.get("slot") == k)
 
     hint_status = []
+    baseline = {}  # lateness of the rule-based (greedy) plan, for comparison with the optimised one
+
+    def rule_based_lateness(batches, pl):
+        """Lateness of the greedy placement, if it covers every batch (end = last step placed)."""
+        tard, late, worst = 0, 0, 0
+        for i, b in enumerate(batches):
+            r, mat, due = pl.get(i), b["p"]["mat"], b["p"]["due_h"]
+            if r is None or "insp_s" not in r:
+                return None
+            end = r["insp_s"] + mat.inspection_h
+            if mat.assembly_h and "asm_s" in r:
+                end = r["asm_s"] + mat.assembly_h
+            if mat.packaging_h and "pack_s" in r:
+                end = r["pack_s"] + mat.packaging_h
+            t = max(0, end - due) if due is not None else 0
+            tard, late, worst = tard + t, late + (t > 0), max(worst, t)
+        return {"tard_h": tard, "late": late, "max_late_h": worst}
 
     def run(soft_pins: bool, soft_waits: bool = False):
         model, batches, assign, slots, makespan = build(soft_pins, soft_waits)
@@ -1126,6 +1144,8 @@ def solve_operational(
         for lid, lst in by_line.items():
             for k, (_, i) in enumerate(sorted(lst)):
                 pl[i]["slot"] = k
+        if not baseline and greedy is not None:  # the greedy's own plan, also where it misses a pin
+            baseline["value"] = rule_based_lateness(batches, {**greedy, **pre_pl, **pl})
         spent = 0.0
         if warm_start == "none":  # evaluation only: CP-SAT without any solution hint
             pl = {}
@@ -1299,6 +1319,7 @@ def solve_operational(
         status, month, origin, out_batches, line_events, downtime, solver.Value(makespan),
         m_start_h, m_end_h, solver.WallTime(), solver.ObjectiveValue(), notes, unscheduled, pins_missed,
         {k: v for k, v in reservations.items()}, line_start, now_h, solver.BestObjectiveBound(),
+        baseline.get("value"),
     )
 
 

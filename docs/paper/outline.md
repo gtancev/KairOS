@@ -17,9 +17,10 @@ cannot plan or verify plans on their own and need external model-based verifiers
 2024), and LLM scheduling agents remain bounded by classical heuristics on dynamic scheduling
 (DynaSchedBench, 2026). KairOS takes the opposite design point: a symbolic decision core (constraint
 programming) that decides, a rule check that verifies every plan independently, and humans who approve
-and publish. The paper presents the tool as an instance of this design point and discusses where agents
-can still add value around it (data preparation, explanation, what-if dialogue) without taking the
-decision.
+and publish. The guiding principle: where a decision problem can be stated precisely and solved by a
+method with guarantees, that method should decide; an LLM adds uncertainty without adding capability.
+The paper presents the tool as an instance of this design point and discusses, briefly, where agents may
+still help around it (data preparation, explanation) without taking the decision.
 
 ## Position in the operating model
 
@@ -66,9 +67,10 @@ confirmations to the next plan. The paper uses this as the requirements frame.
 | Behaviour when infeasible | May improvise | Fixed relaxation order, warnings, never silent |
 | Flexibility for new situations | High | Limited to what the model encodes |
 
-The fair point for the discussion: flexibility is the agentic side's strength. A hybrid in which agents
-help build and explain models and a solver decides (in the spirit of LLM-Modulo) is a plausible future
-direction, and KairOS's API makes it possible.
+The fair point for the discussion: flexibility is the agentic side's strength, which matters where a
+problem cannot be stated precisely. Fill-finish scheduling can be, so the robust method should decide.
+The contrast is argued from properties and the literature, not from an experimental comparison with an
+agent (a deliberate choice: the paper does not need an LLM baseline to make its point).
 
 ## Evaluation plan (to finish)
 
@@ -77,25 +79,31 @@ direction, and KairOS's API makes it possible.
 - Ablation: cold start, naive warm start, hold-time-aware warm start, on the same cases and seeds.
 - Stability metrics per re-plan: fills moved, mean shift, line changes.
 - Solve time and fallback frequency.
-- Optional: a small comparison with an LLM agent asked to schedule a reduced instance, checked by the
-  KairOS rule checker. Illustrative only, to ground the contrast; not a benchmark claim.
-- Later: a pilot with a real site and planner feedback (needed for deployed-application venues).
+- Reproducibility: the sweep, generator and simulator are part of the open-source release, so every
+  number in the paper can be regenerated from a seed.
+- Later (not for this paper): a pilot with a real site and planner feedback, for a deployed-application
+  paper.
 
 ## Venues
 
-- **AAAI IAAI**, emerging applications track (AI applied to a real problem, not yet fully deployed,
+- **AAAI IAAI**, emerging applications track (primary target) (AI applied to a real problem, not yet fully deployed,
   pilot-stage results welcome; 8 pages). The IAAI-27 deadline (8 September 2026) has passed; the next
   call is expected mid-2027.
 - **ECAI PAIS** (applications of intelligent systems) and the **ICAPS** application track: calls to check.
 - Journals: *Engineering Applications of Artificial Intelligence*, *Expert Systems with Applications*,
   *Journal of Intelligent Manufacturing*.
-- If the code is published: *SoftwareX* as an additional short software paper.
+- *SoftwareX* or the *Journal of Open Source Software*: an additional short software paper, since the code
+  is open source.
 
-## Open decisions
+## Decisions
 
-1. Open source or not (affects venues and reproducibility claims).
-2. Whether to include the LLM-agent comparison.
-3. Timeline relative to a pilot: emerging-application paper now, deployed-application paper after a pilot.
+1. **Open source.** The code, the data generator, the simulator and the sweep are released. Still to
+   choose: the licence (none in the repository yet). Apache-2.0 is a common choice for tools meant for
+   industrial use (explicit patent grant); MIT is simpler; GPL-3.0 keeps derivatives open.
+2. **No comparison against an LLM agent.** The contrast is made conceptually and from the literature.
+3. **Emerging-application paper** (IAAI emerging track or equivalent): AI applied to a real problem,
+   not yet deployed; robustness evaluation on generated data; a deployed-application paper may follow a
+   pilot.
 
 ## Additional references for the AI framing
 

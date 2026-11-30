@@ -86,8 +86,12 @@ agent (a deliberate choice: the paper does not need an LLM baseline to make its 
 
 ## Venues
 
-Target: an IEEE journal, drafted in `IEEEtran` journal mode (`latex/`). Candidates to compare (scope,
-article types, open access, length limits):
+**Target: IEEE Transactions on Automation Science and Engineering (T-ASE)**, regular paper, drafted in
+`IEEEtran` journal mode (`latex/`). Requirements: abstract of at most 200 words, a Note to Practitioners
+right after it, keywords; no overlength charges for the first 10 or 12 pages (sources differ; check the
+current Information for Authors). Submission through the IEEE Author Portal.
+
+Other candidates considered:
 
 - *IEEE Transactions on Automation Science and Engineering* (T-ASE): automation of manufacturing systems;
   requires a "Note to Practitioners" section, which suits a tool paper.

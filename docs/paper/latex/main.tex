@@ -19,7 +19,7 @@
 \author{\todo{Author names}%
 \thanks{\todo{Affiliation, address, e-mail; funding.}}}
 
-\markboth{\todo{Journal name}}{KairOS: Verifiable Decision Automation for Aseptic Fill-Finish Scheduling}
+\markboth{IEEE Transactions on Automation Science and Engineering}{KairOS: Verifiable Decision Automation for Aseptic Fill-Finish Scheduling}
 
 \maketitle
 
@@ -38,6 +38,21 @@ generated plants, stress variants and simulated shop-floor days. The evaluation 
 a single demonstration dataset, among them warm starts that silently break hold times. We argue that where a
 decision problem can be stated precisely, a method with guarantees should decide.
 \end{abstract}
+
+{\renewcommand{\abstractname}{Note to Practitioners}
+\begin{abstract}
+Planners of aseptic fill-finish plants juggle validated hold times, equipment eligibility, cleanings and
+daily disruptions, mostly with spreadsheets and the ERP system. KairOS automates the scheduling decision
+while keeping the planner in control: it proposes a plan that respects every validated hold time and
+equipment rule, re-plans as SAP confirmations arrive, keeps published fills where they are unless a reason
+forces a move, and says exactly which rule or due date it could not meet and why. A separate rule check
+verifies every plan before it is published with an electronic signature. The tool connects to SAP S/4HANA,
+offers views for planners, line supervisors and area teams, and is available as open source. We deliberately
+use constraint programming rather than an AI agent: where the rules can be written down, a method that
+guarantees them is safer and easier to validate. The evaluation uses generated plants and simulated
+shop-floor days; a pilot with real data is the next step. \todo{check length against the current T-ASE
+guidelines}
+\end{abstract}}
 
 \begin{IEEEkeywords}
 production scheduling, constraint programming, decision automation, pharmaceutical manufacturing,

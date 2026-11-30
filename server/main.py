@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-import multiprocessing as mp
 import time
 import os
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path as FsPath
 
@@ -17,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .jobs import run_job
+from .jobs import run_job_isolated
 from fastapi.responses import Response
 
 from .auth import PERMISSIONS, Auth, action_name, required_permission, scenario_of, summarize_body
@@ -29,7 +28,7 @@ STATIC_DIR = FsPath(os.environ.get("APP_STATIC", FsPath(__file__).resolve().pare
 
 store = Store(DATA_ROOT)
 auth = Auth(DATA_ROOT)
-executor: ProcessPoolExecutor | None = None
+executor: ThreadPoolExecutor | None = None
 AUTH_ENABLED = os.environ.get("AUTH_ENABLED", "1").lower() not in ("0", "false", "no")
 COOKIE = "pms_session"
 LOCAL_USER = {"username": "local", "name": "Local (sign-in disabled)", "role": "admin", "must_change": 0, "active": 1}
@@ -37,7 +36,7 @@ LOCAL_USER = {"username": "local", "name": "Local (sign-in disabled)", "role": "
 
 def submit(sid: str, kind: str, params: dict, by: str | None = None) -> dict:
     job = store.add_job(sid, kind, {**params, **({"by": by} if by else {})})
-    executor.submit(run_job, DATA_ROOT, job["id"])
+    executor.submit(run_job_isolated, DATA_ROOT, job["id"])
     return job
 
 
@@ -45,8 +44,8 @@ def submit(sid: str, kind: str, params: dict, by: str | None = None) -> dict:
 async def lifespan(app: FastAPI):
     global executor
     store.fail_stale_jobs()
-    executor = ProcessPoolExecutor(max_workers=int(os.environ.get("SOLVER_WORKERS", "1")),
-                                   mp_context=mp.get_context("spawn"))
+    # a thread per concurrent solve; each solve runs in its own child process (see jobs.run_job_isolated)
+    executor = ThreadPoolExecutor(max_workers=int(os.environ.get("SOLVER_WORKERS", "1")))
     if AUTH_ENABLED and not auth.has_users():  # first start: an admin who must change the password
         import secrets
         pw = os.environ.get("ADMIN_PASSWORD") or ("Init-" + secrets.token_urlsafe(9) + "7a")

@@ -93,6 +93,7 @@ class OperationalResult:
     reservations: dict = field(default_factory=dict)  # order_no -> material items
     line_start: dict = field(default_factory=dict)  # line -> {container, count} at the start of the window
     now_h: int | None = None
+    bound: float | None = None  # solver's best lower bound on the objective (for the optimality gap)
 
     def to_datetime(self, h: float) -> datetime:
         return self.origin + timedelta(hours=h)
@@ -119,8 +120,11 @@ def _int_windows(ds: Dataset, resource: str, origin: datetime, horizon_h: int):
 
 # --------------------------------------------------------------------------- greedy warm start
 def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, line_state: dict, camp: int,
-                      co_fill: int, has_recv: bool) -> dict | None:
-    """One batch already in process, for the greedy warm start (see _greedy, pre)."""
+                      co_fill: int, has_recv: bool, hold_aware: bool = True) -> dict | None:
+    """One batch already in process, for the greedy warm start (see _greedy, pre).
+
+    hold_aware=False gives the naive placement (every remaining step as early as possible), kept for the
+    evaluation of the warm start."""
     P = ds.params
     mat, fixed, fu, no = q["mat"], q["fixed"], q["fixed_units"], q["order_no"]
     prod = ds.products[mat.product_id]
@@ -168,7 +172,7 @@ def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, li
                 return None
             cs = hit[0]
             # compounding later than the dispensed material may wait: dispense later too (within the thaw hold)
-            if "disp_s" not in fixed and cs > de + P["max_dispense_to_compound_h"]:
+            if hold_aware and "disp_s" not in fixed and cs > de + P["max_dispense_to_compound_h"]:
                 want_d = min(cs - P["max_dispense_to_compound_h"] - P["dispensing_h"], te + P["max_thaw_to_dispense_h"])
                 if want_d > d_lo:
                     d_lo = want_d
@@ -196,13 +200,13 @@ def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, li
                 return None
             fs, lid, fd, setup = best
         fe = fs + fd
-        if mat.is_lyo and "fill_s" not in fixed and "lyo_s" not in fixed:
+        if hold_aware and mat.is_lyo and "fill_s" not in fixed and "lyo_s" not in fixed:
             # the filled vials may wait only briefly for a freeze dryer: fill later if none is free in time
             ly = first_free(units("LYO"), fe, mat.lyo_cycle_h + P["lyo_turnaround_h"], H)
             if ly is not None and ly[0] > fe + P["max_fill_to_lyo_h"]:
                 fill_lo = ly[0] - P["max_fill_to_lyo_h"] - fd
                 continue
-        if "fill_s" not in fixed and "filt_s" not in fixed and fe - fl_e > P["max_filter_to_fill_end_h"]:
+        if hold_aware and "fill_s" not in fixed and "filt_s" not in fixed and fe - fl_e > P["max_filter_to_fill_end_h"]:
             want_f = fe - P["max_filter_to_fill_end_h"] - P["filtration_h"]  # filtration as late as the hold needs
             if "comp_s" in fixed:  # compounded already: only as late as the bioburden hold allows
                 want_f = min(want_f, ce + P["max_compound_to_filter_h"])
@@ -288,7 +292,8 @@ def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, li
 
 def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, H: int, dt,
             line_start: dict | None = None, dues: list | None = None, extra_busy: dict | None = None,
-            line_seed: dict | None = None, order_nos: list | None = None, pre: list | None = None) -> dict | None:
+            line_seed: dict | None = None, order_nos: list | None = None, pre: list | None = None,
+            hold_aware: bool = True) -> dict | None:
     """Serial schedule generation used as a warm start for CP-SAT.
 
     Orders are placed one at a time (earliest due date first, then lyophilised, longest cycles) at the
@@ -347,7 +352,8 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
     prods = [ds.products[m.product_id] for m in mats]
     out = {}
     for j, q in enumerate(pre or []):
-        out[("pre", j)] = _place_in_process(ds, q, H, iv, earliest, first_free, line_state, camp, co_fill, has_recv)
+        out[("pre", j)] = _place_in_process(ds, q, H, iv, earliest, first_free, line_state, camp, co_fill, has_recv,
+                                            hold_aware)
     dues = dues or [None] * len(mats)
     order = sorted(range(len(mats)), key=lambda i: (dues[i] if dues[i] is not None else H,
                                                     not mats[i].is_lyo,
@@ -494,6 +500,7 @@ def solve_operational(
     now: datetime | None = None,
     line_start: dict | None = None,
     warm: bool = True,
+    warm_start: str = "aware",
     label: str = "window",
     slack_days: int = 28,
 ) -> OperationalResult:
@@ -504,7 +511,9 @@ def solve_operational(
          everything else starts at or after it.
     line_start: {line: {"container": c, "count": n}} state the lines start with.
     start: beginning of the window (normally "now"); the window covers horizon_days, orders may
-    finish up to slack_days later."""
+    finish up to slack_days later.
+    warm_start: "aware" (default), "naive" (batches in process placed as early as possible, ignoring hold
+    times) or "none" (no solution hint); the last two exist only to evaluate the warm start."""
     P = ds.params
     pre = int(P["pre_thaw_h"])  # look-back: steps that ran before the window stay visible and fixed
     has_recv = bool(ds.units_in("RECV"))  # data without storage vessels: the bulk stays in the compounding vessel
@@ -700,7 +709,8 @@ def solve_operational(
                            m_start_h, H, dt, line_start,
                            # pinned (frozen) orders first, so they get their spot; then earliest due date
                            [-10 ** 6 + prepared[i]["pin_h"] if prepared[i]["pin_h"] is not None else prepared[i]["due_h"]
-                            for i in sub], extra, seed, [prepared[i]["o"].order_no for i in sub], pre=pre_list)
+                            for i in sub], extra, seed, [prepared[i]["o"].order_no for i in sub], pre=pre_list,
+                           hold_aware=warm_start != "naive")
         g = greedy_run(pre, set(active))
         if g is not None and any(g.get(("pre", j)) is None for j in range(len(active))):
             g = greedy_run(None, set())  # an in-process batch does not fit: keep the old placements
@@ -979,6 +989,16 @@ def solve_operational(
         for pool in ("VI-VIAL", "VI-SYRINGE", "VI-LYO"):
             for u in ds.units_in(pool):
                 nodes = [i for i, b in enumerate(batches) if u in b["lits"].get("insp", {}) and not b["p"]["insp_done"]]
+                # the machine continues from the last inspection that already finished on it: a batch with another
+                # container waits for the changeover (like a filling line continues from its last fill)
+                done = [(b["p"]["fixed"]["insp_s"] + b["p"]["mat"].inspection_h, b["p"]["mat"].container)
+                        for b in batches if b["p"]["insp_done"] and b["p"]["fixed_units"].get("insp") == u]
+                if co_vi and done and nodes:
+                    last_e, last_c = max(done)
+                    for i in nodes:  # (an inspection already running is history, as reported)
+                        if batches[i]["p"]["mat"].container != last_c and "insp_s" not in batches[i]["p"]["fixed"]:
+                            model.Add(batches[i]["v"]["insp_s"] >= last_e + co_vi).OnlyEnforceIf(
+                                batches[i]["lits"]["insp"][u])
                 if not co_vi or len({batches[i]["p"]["mat"].container for i in nodes}) < 2:
                     continue
                 arcs = [(0, 0, model.NewBoolVar(f"{u}_empty"))]
@@ -1107,6 +1127,8 @@ def solve_operational(
             for k, (_, i) in enumerate(sorted(lst)):
                 pl[i]["slot"] = k
         spent = 0.0
+        if warm_start == "none":  # evaluation only: CP-SAT without any solution hint
+            pl = {}
         if pl:
             # the placement hints only part of the variables (no changeover flags, tardiness...), and
             # orders left out of it (pinned, in process) shift line positions. Complete it with a short
@@ -1276,7 +1298,7 @@ def solve_operational(
     return OperationalResult(
         status, month, origin, out_batches, line_events, downtime, solver.Value(makespan),
         m_start_h, m_end_h, solver.WallTime(), solver.ObjectiveValue(), notes, unscheduled, pins_missed,
-        {k: v for k, v in reservations.items()}, line_start, now_h,
+        {k: v for k, v in reservations.items()}, line_start, now_h, solver.BestObjectiveBound(),
     )
 
 

@@ -1,7 +1,11 @@
 """Background solves. Each job runs in a separate process so a long solve never
-blocks the web server; the worker records its own progress in the job table."""
+blocks the web server; the worker records its own progress in the job table.
+
+run_job_isolated starts every attempt in a fresh child process: a crash inside the solver library (OR-Tools
+can abort the whole process on an internal check) then costs one attempt, not the server's worker pool."""
 from __future__ import annotations
 
+import multiprocessing as mp
 import os
 import time
 import traceback
@@ -19,11 +23,32 @@ from .serialize import operational_json, tactical_json
 from .store import Store
 
 
-def run_job(root: str, job_id: str) -> None:
+RETRIES = 2  # after a crash: once more as before, then without solution hint (the crash comes with hints)
+
+
+def run_job_isolated(root: str, job_id: str) -> None:
+    """run_job in a child process, retried if the process dies without recording an outcome."""
+    ctx = mp.get_context("spawn")
+    for attempt in range(RETRIES + 1):
+        proc = ctx.Process(target=run_job, args=(root, job_id), kwargs={"try_no": attempt})
+        proc.start()
+        proc.join()
+        if Store(root).job(job_id)["status"] in ("done", "failed"):
+            return
+        print(f"job {job_id}: solver process ended with exit code {proc.exitcode}; "
+              f"{'retrying' if attempt < RETRIES else 'giving up'}", flush=True)
+    Store(root).set_job(job_id, status="failed", finished=time.time(),
+                        error="The solver stopped unexpectedly (internal error in OR-Tools), three times in a row. "
+                              "Please try again; if it persists, report it with the scenario.")
+
+
+def run_job(root: str, job_id: str, try_no: int = 0) -> None:
     store = Store(root)
     job = store.job(job_id)
     sid, kind, params = job["scenario"], job["kind"], job["params"]
     store.set_job(job_id, status="running", started=time.time())
+    if int(params.get("simulate_crash", 0)) > try_no:  # test hook: die like an OR-Tools abort would
+        os.abort()
     try:
         meta = store.get(sid)
         ds = load_dataset(store.data_dir(sid))
@@ -44,6 +69,9 @@ def run_job(root: str, job_id: str) -> None:
             incidents = store.incidents(sid)
             frozen_h = int(ds.params.get("frozen_h", 336))
             warm = bool(params.get("warm", True))
+            warm_start = str(params.get("warm_start", "aware"))  # "naive"/"none" only to evaluate the warm start
+            if try_no >= RETRIES:  # the solver crashed twice with a hint: last attempt without one
+                warm_start = "none"
             orders, frozen, affected, cancelled = build_orders(doc, published, now, frozen_h, incidents)
             origin = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=int(ds.params["pre_thaw_h"]))
             # disruptions, and completed orders still occupying equipment, become blocked time
@@ -55,7 +83,8 @@ def run_job(root: str, job_id: str) -> None:
             # SAP confirmations: actual times instead of "everything before now ran as planned"
             hint, actual = apply_actuals(ds, hint, orders, origin, now)
             kw = dict(time_limit_s=float(params.get("time_limit", 60)), fix_lines=bool(params.get("fix_lines", False)),
-                      workers=threads, reservations=reservations, now=now, line_start=line_start, warm=warm)
+                      workers=threads, reservations=reservations, now=now, line_start=line_start, warm=warm,
+                      warm_start=warm_start)
             def attempt(**more):
                 try:
                     return solve_operational(ds, now, orders, hint=hint, **kw, **more)
@@ -84,6 +113,10 @@ def run_job(root: str, job_id: str) -> None:
                 res.notes.insert(0, "⚠ capacity: the open orders do not fit within the window plus 28 days; planned up "
                                     f"to {int(ds.params.get('horizon_days', 42)) + 120} days ahead (check equipment, "
                                     "downtime and order volume)")
+            if try_no:
+                res.notes.append("⚠ the solver stopped unexpectedly and was restarted"
+                                 + (" without the previous plan as a starting point" if try_no >= RETRIES else "")
+                                 + "; the plan is valid but may be less good than usual")
             extra = {"now": now, "frozen_h": frozen_h, "frozen": frozen, "affected": affected,
                      "cancelled": cancelled, "incidents": incidents,
                      "published_at": (published or {}).get("published_at"),

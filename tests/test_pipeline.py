@@ -132,3 +132,29 @@ def test_due_dates_set_the_sequence(tmp_path):
     b = {x["order_no"]: x for x in r.batches}
     assert b["1000002"]["fill_s"] < b["1000001"]["fill_s"]
     assert validate(ds, r) == []
+
+
+def test_inspection_changeover_after_finished_inspection(tmp_path):
+    """A re-plan right after an inspection finished: the next batch on that machine with another container
+    must wait for the changeover (the finished inspection is history, not part of the machine's sequence)."""
+    generate(tmp_path, "2027-02", 3)
+    ds = load_dataset(tmp_path)
+    by_c = {}
+    for m in ds.materials.values():
+        if m.fmt == "VIAL":
+            by_c.setdefault(m.container, m)
+    orders = [Order("1", by_c["VIAL-2ML"].material, "L2", pin_line="L2"),
+              Order("2", by_c["VIAL-10ML"].material, "L2", pin_line="L2")]
+    start = datetime(2027, 2, 1)
+    r = solve_operational(ds, start, orders, time_limit_s=10, workers=4)
+    first, second = sorted(r.batches, key=lambda b: b["insp_e"])
+    assert first["insp_unit"] == second["insp_unit"]
+    # the second batch is ready for inspection long before the first one ends: only the changeover delays it
+    now = r.to_datetime(first["insp_e"])
+    r2 = solve_operational(ds, start, orders, time_limit_s=10, workers=4, now=now,
+                           hint={b["order_no"]: b for b in r.batches})
+    assert validate(ds, r2) == []
+    b = {x["order_no"]: x for x in r2.batches}
+    done, nxt = b[first["order_no"]], b[second["order_no"]]
+    if nxt["insp_unit"] == done["insp_unit"]:
+        assert nxt["insp_s"] >= done["insp_e"] + ds.params["inspection_changeover_h"]

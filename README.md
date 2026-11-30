@@ -598,6 +598,9 @@ $`z^u_{b,b} = 1 - x_{b,\mathrm{vi},u}`$). A direct successor with another contai
 z^u_{b,b'} = 1 \;\Rightarrow\; S_{b',\mathrm{vi}} \ge E_{b,\mathrm{vi}} + \gamma^{\mathrm{vi}}\cdot \mathbf{1}[c_b \ne c_{b'}] .
 ```
 
+The machine continues from the last inspection that already finished on it: a batch with another container
+starts at least $`\gamma^{\mathrm{vi}}`$ after it.
+
 **(6) History stays fixed.** Steps that started before the planning time keep their start and unit, whether they
 come from SAP confirmations or from the last plan:
 
@@ -671,6 +674,10 @@ planner constraints) keep their order-number sequence: $`S_{b,\mathrm{f\kern0.03
 - **Time limit.** 60 s by default (selectable 15–300 s); CP-SAT runs with all cores (`SOLVER_THREADS`).
 - **Check.** An independent validator (`kairos/validate.py`) re-checks every result against the rules above
   (durations, sequence, hold limits, unit eligibility, no overlaps, line sequence and cleanings).
+- **Isolation.** Each solve runs in its own child process (`server/jobs.py`, `run_job_isolated`). OR-Tools can
+  abort the whole process on an internal check (a known, rare upstream issue that comes with solution hints);
+  the job is then retried once as before and once without the hint, with a note on the plan, and fails with a
+  clear message only if all three attempts crash. The server keeps running either way.
 
 ---
 

@@ -644,20 +644,27 @@ planner constraints) keep their order-number sequence: $`S_{b,\mathrm{f\kern0.03
   says so, instead of returning no plan. Firmed planned
   orders after the window are only shown as a look-ahead. With *follow real time* the model is rebuilt every hour.
 - **Warm start.** A greedy schedule (pinned orders first, then earliest due date; each batch at the earliest time
-  its whole chain of steps fits) gives a first solution. On a re-optimisation, batches in process and frozen
-  orders keep their previous placement up to the fill (with the SAP confirmations applied), and the greedy places
-  the rest around them; inspection, assembly and packaging that have not started are placed afresh, so an
-  outdated slot cannot drift later from plan to plan. A batch in process always stays in this placement: left out,
-  every later line position would shift (campaign cleanings, changeovers) and none of it would fit. Because the
-  placements cover only part of the variables, a short phase with `fix_variables_to_their_hinted_value` completes
-  them (first with the units, then with the times only); the full assignment is then passed to CP-SAT as a
-  solution hint. If neither completes, CP-SAT gets the times with `repair_hint`.
+  its whole chain of steps fits) gives a first solution. On a re-optimisation, the greedy first places the batches
+  in process, furthest along first: what already ran stays where and when it ran (SAP confirmations applied), the
+  remaining steps go to the earliest free time after their predecessor, and a storage vessel must be free when a
+  bulk is filtered into it (hold times may already be broken, so they do not limit this). Then it places all other
+  orders around them, pinned (frozen) orders first at their pinned fill start. Old positions are not reused: with
+  unconfirmed steps merely moved to "now", they collide with what ran since. Because the placement covers only
+  part of the variables, a short phase with `fix_variables_to_their_hinted_value` completes it (first with the
+  units, then with the times only); if neither fits, a short solve finds the complete plan closest to it. The
+  result is passed to CP-SAT as a solution hint.
 - **Fallback stages.** If a stage is infeasible or finds no solution within its time:
   1. all pins hard ($`\psi`$ absent);
   2. pins become targets with weight $`w_\psi`$, the frozen line too, with $`w_\lambda`$ ("Not every pin could be
      met");
   3. hold times of batches already in process may be exceeded with weight $`w_\varepsilon`$, and the batch is
-     reported so QA can decide (reject or deviation).
+     reported so QA can decide (reject or deviation). A bulk whose filtration is confirmed may sit in an unknown
+     storage vessel (at a prohibitive cost, with a warning) when the confirmations put more bulk into the allowed
+     storage vessels than they hold.
+
+  If confirmations contradict each other on the equipment (two operations at once on one unit), the stages are
+  repeated with the scheduler choosing the equipment of confirmed operations, and finally with running
+  operations planned from now on; each with a warning to check the confirmations in SAP.
 - **Time limit.** 60 s by default (selectable 15–300 s); CP-SAT runs with all cores (`SOLVER_THREADS`).
 - **Check.** An independent validator (`kairos/validate.py`) re-checks every result against the rules above
   (durations, sequence, hold limits, unit eligibility, no overlaps, line sequence and cleanings).

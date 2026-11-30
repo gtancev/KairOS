@@ -118,14 +118,156 @@ def _int_windows(ds: Dataset, resource: str, origin: datetime, horizon_h: int):
 
 
 # --------------------------------------------------------------------------- greedy warm start
+def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, line_state: dict, camp: int,
+                      co_fill: int, has_recv: bool) -> dict | None:
+    """One batch already in process, for the greedy warm start (see _greedy, pre)."""
+    P = ds.params
+    mat, fixed, fu, no = q["mat"], q["fixed"], q["fixed_units"], q["order_no"]
+    prod = ds.products[mat.product_id]
+    lb, now_h = q["lb"], q["now_h"]
+    units = lambda pool: ds.units_for(pool, no)
+
+    def step(key, ukey, pool, earliest_s, dur, tag=None):
+        """(start, unit): as executed, else the earliest free unit from earliest_s."""
+        if key in fixed:
+            u = fu.get(ukey)
+            if u not in ds.units:  # unit not reported: one free at that time, else any allowed one
+                hit = first_free(units(pool), fixed[key], dur, fixed[key], tag)
+                u = hit[1] if hit else units(pool)[0]
+            return fixed[key], u
+        return first_free(units(pool), max(earliest_s, now_h), dur, H, tag)
+
+    out = {}
+    tc = int(P.get("thaw_clean_h", 0))
+    th = step("thaw_s", "thaw", "THAW", lb.get("thaw", 0), prod.thaw_h + tc)
+    if th is None:
+        return None
+    ts, tu = th
+    te = ts + prod.thaw_h
+    d = step("disp_s", "disp", "DISP", max(te, lb.get("disp", 0)), P["dispensing_h"])
+    if d is None:
+        return None
+    ds_, du = d
+    de = ds_ + P["dispensing_h"]
+    # compounding (fixed or the earliest free vessel), filtration (into a free storage vessel), filling. A
+    # storage vessel can still hold an earlier bulk: then filtration waits, or compounding starts later.
+    clean = P["vessel_clean_h"]
+    c_lo, f_lo = max(de, now_h), 0
+    for _ in range(4 * H):
+        if "comp_s" in fixed:
+            cs = fixed["comp_s"]
+        else:
+            hit = first_free(units("VESSEL"), c_lo, prod.compounding_h + P["filtration_h"] + clean, H)
+            if hit is None:
+                return None
+            cs = hit[0]
+        ce = cs + prod.compounding_h
+        fl_s = fixed.get("filt_s", max(ce, f_lo))
+        fl_e = fl_s + P["filtration_h"]
+        if "fill_s" in fixed:
+            lid = q["lines_ok"][0]
+            fs, fd = fixed["fill_s"], q.get("fill_d") or ds.lines[lid].fill_h(mat)
+            setup = 0
+        else:
+            best = None
+            for l in q["lines_ok"]:
+                line = ds.lines[l]
+                fd_l = line.fill_h(mat)
+                after_l = line.clean_h + (line.ext_clean_h if (line_state[l][1] + 1) % camp == 0 else 0)
+                last_c = line_state[l][2]
+                setup_l = co_fill if last_c and last_c != mat.container else 0
+                t0 = earliest(l, max(fl_e, now_h, lb.get("fill", 0), line_state[l][0] + setup_l) - setup_l,
+                              fd_l + after_l + setup_l, H)
+                if t0 is not None and (best is None or t0 + setup_l < best[0]):
+                    best = (t0 + setup_l, l, fd_l, setup_l)
+            if best is None:
+                return None
+            fs, lid, fd, setup = best
+        fe = fs + fd
+        v_end = (fl_e if has_recv else fe) + clean
+        if "comp_s" in fixed:  # executed: the vessel it ran in (not reported: one free then, else any allowed)
+            vu = fu.get("vessel")
+            if vu not in ds.units:
+                hit = first_free(units("VESSEL"), cs, v_end - cs, cs)
+                vu = hit[1] if hit else units("VESSEL")[0]
+        else:
+            hit = first_free(units("VESSEL"), cs, v_end - cs, cs)
+            if hit is None:  # the bulk would wait too long in this vessel: start compounding later
+                c_lo = cs + 1
+                continue
+            vu = hit[1]
+        recv = None
+        if has_recv:
+            if "filt_s" in fixed:
+                recv = step("filt_s", "recv", "RECV", fl_s, fe + clean - fl_s)
+            else:
+                recv = first_free(units("RECV"), fl_s, fe + clean - fl_s, fl_s)
+                if recv is None:  # no storage vessel free for this bulk yet: filtration (or compounding) later
+                    if "comp_s" in fixed:
+                        f_lo = fl_s + 1
+                    else:
+                        c_lo = cs + 1
+                    continue
+        break
+    else:
+        return None
+    line = ds.lines[lid]
+    n = line_state[lid][1] + 1
+    after = line.clean_h + (line.ext_clean_h if n % camp == 0 else 0)
+    iv(lid).append((fs - setup, fe + after, None))
+    line_state[lid] = [max(line_state[lid][0], fe + after), n, mat.container]
+    iv(tu).append((ts, te + tc, None))
+    iv(du).append((ds_, de, None))
+    iv(vu).append((cs, v_end, None))
+    out.update({"thaw_s": ts, "thaw_unit": tu, "disp_s": ds_, "disp_unit": du, "comp_s": cs, "vessel_unit": vu,
+                "filt_s": fl_s, "fill_s": fs, "fill_d": fd, "line_id": lid})
+    if recv is not None:
+        out["recv_unit"] = recv[1]
+        iv(recv[1]).append((fl_s, fe + clean, None))
+    ready = fe
+    if mat.is_lyo:
+        occ_l = mat.lyo_cycle_h + P["lyo_turnaround_h"]
+        ly = step("lyo_s", "lyo", "LYO", fe, occ_l)
+        if ly is None:
+            return None
+        out["lyo_s"], out["lyo_unit"] = ly
+        iv(ly[1]).append((ly[0], ly[0] + occ_l, None))
+        ready = ly[0] + mat.lyo_cycle_h
+    ins = step("insp_s", "insp", mat.inspection_pool, ready, mat.inspection_h, mat.container)
+    if ins is None:
+        return None
+    out["insp_s"], out["insp_unit"] = ins
+    iv(ins[1]).append((ins[0], ins[0] + mat.inspection_h, mat.container))
+    end = ins[0] + mat.inspection_h
+    if mat.assembly_h:
+        a = step("asm_s", "asm", "ASSEMBLY", max(end, lb.get("asm", 0)), mat.assembly_h)
+        if a is None:
+            return None
+        out["asm_s"], out["asm_unit"] = a
+        iv(a[1]).append((a[0], a[0] + mat.assembly_h, None))
+        end = a[0] + mat.assembly_h
+    if mat.packaging_h:
+        pk = step("pack_s", "pack", mat.packaging_pool, max(end, lb.get("pack", 0)), mat.packaging_h)
+        if pk is None:
+            return None
+        out["pack_s"], out["pack_unit"] = pk
+        iv(pk[1]).append((pk[0], pk[0] + mat.packaging_h, None))
+    return out
+
+
 def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, H: int, dt,
             line_start: dict | None = None, dues: list | None = None, extra_busy: dict | None = None,
-            line_seed: dict | None = None, order_nos: list | None = None) -> dict | None:
+            line_seed: dict | None = None, order_nos: list | None = None, pre: list | None = None) -> dict | None:
     """Serial schedule generation used as a warm start for CP-SAT.
 
     Orders are placed one at a time (earliest due date first, then lyophilised, longest cycles) at the
     earliest time where the whole chain fits. lbs[i] holds lower bounds per step
     (material release, "not before"). Returns {index: placement} or None.
+
+    pre: batches already in process, placed first: [{"mat", "lines_ok", "lb", "fixed", "fixed_units",
+    "order_no", "now_h"}]. Their executed steps stay where and when they ran, the remaining steps go to the
+    earliest free time after their predecessor (hold times may already be broken, so they do not limit the
+    search). Their placements are returned under ("pre", j); None for a batch that does not fit.
     """
     P = ds.params
     camp = int(P["campaign_size"])
@@ -172,12 +314,14 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
             after = line.clean_h + (line.ext_clean_h if n % camp == 0 else 0)
             line_state[lid] = [max(line_state[lid][0], fe + after), n, cont]
     prods = [ds.products[m.product_id] for m in mats]
+    out = {}
+    for j, q in enumerate(pre or []):
+        out[("pre", j)] = _place_in_process(ds, q, H, iv, earliest, first_free, line_state, camp, co_fill, has_recv)
     dues = dues or [None] * len(mats)
     order = sorted(range(len(mats)), key=lambda i: (dues[i] if dues[i] is not None else H,
                                                     not mats[i].is_lyo,
                                                     -mats[i].lyo_cycle_h,
                                                     -prods[i].thaw_h))
-    out = {}
     for i in order:
         mat, prod, lb = mats[i], prods[i], lbs[i]
         no = order_nos[i] if order_nos else None
@@ -462,15 +606,22 @@ def solve_operational(
     # positions of not-yet-started batches are mostly outdated).
     # Frozen orders still where the previous schedule had them are kept the same way.
     def kept(p):
-        if p["fixed"]:
-            return True
-        r = hint.get(p["o"].order_no, {})
-        return p["pin_h"] is not None and r.get("fill_s") == p["pin_h"] and r.get("line_id") in p["lines_ok"] \
-            and (not p["o"].pin_line or r.get("line_id") == p["o"].pin_line)
+        # only batches in process: frozen orders that have not started go through the greedy, which places
+        # pinned orders first at their pinned fill start (an old position can collide with what ran since)
+        return bool(p["fixed"])
     inproc = [i for i, p in enumerate(prepared) if kept(p)] if (hint and warm) else []
     sub = [i for i in range(len(prepared)) if i not in inproc]
-    extra, seed = {}, {}
-    for i in inproc:
+    # batches in process (steps executed) are placed afresh by the greedy around what already ran: their old
+    # placement, with unconfirmed steps merely moved to "now", collides with other executed steps
+    # furthest along first: what already ran (a filtered bulk in its storage vessel) claims its units first
+    active = sorted((i for i in inproc if prepared[i]["fixed"]),
+                    key=lambda i: (-len(prepared[i]["fixed"]), min(prepared[i]["fixed"].values())))
+
+    def old_spans(skip):
+      extra, seed = {}, {}
+      for i in inproc:
+        if i in skip:
+            continue
         p = prepared[i]
         r = hint.get(p["o"].order_no, {})
         mat, prod = p["mat"], p["prod"]
@@ -493,20 +644,32 @@ def solve_operational(
                 extra.setdefault(r["vessel_unit"], []).append((r["comp_s"], v_end, None))
             if split:
                 extra.setdefault(r["recv_unit"], []).append((r["filt_s"], fe + P["vessel_clean_h"], None))
-    greedy = None
-    if sub:
+      return extra, seed
+
+    pre = [{"mat": prepared[i]["mat"], "lines_ok": prepared[i]["lines_ok"], "lb": prepared[i]["lb"],
+            "fixed": prepared[i]["fixed"], "fixed_units": prepared[i]["fixed_units"],
+            "order_no": prepared[i]["o"].order_no, "now_h": now_h if now_h is not None else m_start_h,
+            "fill_d": (hint.get(prepared[i]["o"].order_no) or {}).get("fill_d")} for i in active]
+    greedy, pre_pl = None, {}
+    if sub or active:
         lbs = []
         for i in sub:
             lb = dict(prepared[i]["lb"])
             if prepared[i]["pin_h"] is not None:
                 lb["fill"] = max(lb["fill"], prepared[i]["pin_h"])
             lbs.append(lb)
-        g = _greedy(ds, [prepared[i]["mat"] for i in sub], [prepared[i]["lines_ok"] for i in sub], lbs, m_start_h, H,
-                    dt, line_start,
-                    # pinned (frozen) orders first, so they get their spot; then earliest due date
-                    [-10 ** 6 + prepared[i]["pin_h"] if prepared[i]["pin_h"] is not None else prepared[i]["due_h"]
-                     for i in sub], extra, seed, [prepared[i]["o"].order_no for i in sub])
+        def greedy_run(pre_list, skip):
+            extra, seed = old_spans(skip)
+            return _greedy(ds, [prepared[i]["mat"] for i in sub], [prepared[i]["lines_ok"] for i in sub], lbs,
+                           m_start_h, H, dt, line_start,
+                           # pinned (frozen) orders first, so they get their spot; then earliest due date
+                           [-10 ** 6 + prepared[i]["pin_h"] if prepared[i]["pin_h"] is not None else prepared[i]["due_h"]
+                            for i in sub], extra, seed, [prepared[i]["o"].order_no for i in sub], pre=pre_list)
+        g = greedy_run(pre, set(active))
+        if g is not None and any(g.get(("pre", j)) is None for j in range(len(active))):
+            g = greedy_run(None, set())  # an in-process batch does not fit: keep the old placements
         if g is not None:
+            pre_pl = {active[j]: g.pop(("pre", j)) for j in range(len(active)) if ("pre", j) in g}
             g = {sub[j]: pl for j, pl in g.items()}
             groups = {}
             for i in sub:
@@ -565,8 +728,11 @@ def solve_operational(
             b = {"p": p, "v": {}, "lits": {}}
             v = b["v"]
 
-            def choose(pool, start, size, end, key, b=b, bid=bid, p=p):
+            def choose(pool, start, size, end, key, b=b, bid=bid, p=p, virtual=False):
                 lits = {}
+                if virtual:  # last resort: a unit outside the plan (its occupancy is not modelled), reported
+                    lits[None] = model.NewBoolVar(f"{bid}_{key}_unknown")
+                    b["unknown_unit"] = lits[None]
                 units = ds.units_for(pool, p["o"].order_no)  # a unit named in the SAP order, or the whole pool
                 done_u = p["fixed_units"].get(key) if STEP_OF_UNIT.get(key) in p["fixed"] else None
                 if done_u and done_u not in units and done_u in ds.units:  # what already ran wins
@@ -640,7 +806,10 @@ def solve_operational(
                 v["recv_e"] = model.NewIntVar(LO, H, f"{bid}_re")
                 model.Add(v["recv_e"] == v["fill_e"] + P["vessel_clean_h"])
                 v["recv_d"] = model.NewIntVar(0, H, f"{bid}_rd")
-                choose("RECV", v["filt_s"], v["recv_d"], v["recv_e"], "recv")
+                # confirmed filtrations whose storage vessels cannot all be free any more (fills ran late,
+                # contradictory confirmations): in the last stage the bulk may sit in an unknown vessel
+                choose("RECV", v["filt_s"], v["recv_d"], v["recv_e"], "recv",
+                       virtual=soft_waits and "filt_s" in p["fixed"])
             if mat.is_lyo:
                 v["lyo_s"] = model.NewIntVar(LO, H, f"{bid}_ls")
                 v["lyo_busy_e"] = model.NewIntVar(LO, H, f"{bid}_lbe")
@@ -803,6 +972,7 @@ def solve_operational(
                     if batches[i]["p"]["lines_all"] and lid != batches[i]["p"]["o"].pin_line)
         devs += sum(int(P.get("stability_weight", 30)) * b["drift"] for b in batches if "drift" in b)
         devs += sum(10000 * ex for b in batches for ex in b.get("excess", []))
+        devs += sum(10 ** 6 * b["unknown_unit"] for b in batches if "unknown_unit" in b)
         devs += sum(int(P.get("hold_margin_weight", 2000)) * use for b in batches for _n, use in b.get("margin", []))
         # changeovers cost time only where they are on the critical path; a small weight
         # keeps the plan from switching container sizes for nothing
@@ -885,6 +1055,8 @@ def solve_operational(
                     # downstream steps that have not started are left to the solver (see extra above)
                     pl[idx[no]] = {k: x for k, x in r.items()
                                    if not (k in DOWNSTREAM_KEYS and DOWNSTREAM_KEYS[k] not in pp["fixed"])}
+        for i, r in pre_pl.items():  # batches in process: placed by the greedy around what already ran
+            pl[i] = dict(r)
         for i, r in (greedy or {}).items():
             pin = batches[i]["p"]["pin_h"]
             if pin is not None and r.get("fill_s") != pin and not soft_pins:
@@ -921,6 +1093,33 @@ def solve_operational(
                     model.Proto().solution_hint.values.extend(resp.solution)
                     done = True
                     break
+            if not done:
+                # a few steps of the placement collide with what already ran (unconfirmed steps moved to "now"
+                # without looking at the units): complete it as close as possible instead of all or nothing.
+                # The same build gives a model with the same variables; its objective is the distance to the
+                # placement, and its solution becomes the hint of the real model.
+                m2, b2, _a2, _s2, _mk2 = build(soft_pins, soft_waits)
+                m2.ClearObjective()
+                dist = []
+                for i, r in pl.items():
+                    for k in ("thaw_s", "disp_s", "comp_s", "filt_s", "fill_s", "lyo_s", "insp_s", "asm_s", "pack_s"):
+                        if k in r and k in b2[i]["v"]:
+                            d = m2.NewIntVar(0, 2 * H, f"near_{i}_{k}")
+                            m2.AddAbsEquality(d, b2[i]["v"][k] - int(r[k]))
+                            dist.append(d)
+                m2.Minimize(sum(dist))
+                s2 = cp_model.CpSolver()
+                s2.parameters.max_time_in_seconds = max(3.0, min(15.0, time_limit_s / 4))
+                s2.parameters.num_workers = workers
+                st2 = s2.Solve(m2)
+                spent += s2.WallTime()
+                hint_status.append("near " + s2.StatusName(st2))
+                n_main = len(model.Proto().variables)
+                if st2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+                    sol = list(s2.ResponseProto().solution)[:n_main]  # the distance variables come after the model's
+                    model.Proto().solution_hint.vars.extend(range(n_main))
+                    model.Proto().solution_hint.values.extend(sol)
+                    done = True
         solver = cp_model.CpSolver()
         if pl and not done:  # the placement contradicts the model somewhere: let CP-SAT repair it
             add_hints(model, batches, assign, slots, makespan, pl, "times")
@@ -977,6 +1176,10 @@ def solve_operational(
             r[k] = solver.Value(var)
         for key, lits in b["lits"].items():
             r[f"{key}_unit"] = next(u for u, lit in lits.items() if solver.Value(lit))
+            if r[f"{key}_unit"] is None:
+                del r[f"{key}_unit"]
+                notes.append(f"⚠ {o.order_no}: the storage vessel holding its filtered bulk cannot be planned (the "
+                             f"confirmations put more bulk in the allowed storage vessels than they hold); check in SAP")
         if p["fill_done"]:
             r["line_id"], r["line_slot"] = p["lines_ok"][0], -1
         else:

@@ -73,7 +73,7 @@ direction, and KairOS's API makes it possible.
 ## Evaluation plan (to finish)
 
 - Final sweep results (current status: no failures in all but one rare case under investigation; lateness
-  spikes reduced from 13 to about 8 jumps per 80 re-plans).
+  jumps of more than 100 h reduced from 13 to 7–9 per 80 re-plans, large spikes from 6 to 1–2).
 - Ablation: cold start, naive warm start, hold-time-aware warm start, on the same cases and seeds.
 - Stability metrics per re-plan: fills moved, mean shift, line changes.
 - Solve time and fallback frequency.

@@ -231,40 +231,102 @@ window, and reports it.
 % =====================================================================
 \section{Evaluation}
 \label{sec:eval}
+\providecommand{\warmstarttable}{\todo{pending}}
+\input{results}
 
 \subsection{Method}
 Each case generates a plant and a 24-month order book from a seed, optionally applies a stress variant
 (one compounding vessel, no or one storage vessel, stale equipment matrix, no matrix, tight hold times, long
 cleanings, a single thaw unit), schedules and publishes it, and then rolls forward four simulated days. The
 simulator generates ERP confirmations with random delays. After every solve the rule check runs and every
-API endpoint behind the views is queried. We use 10 base seeds and 8 variants on 2 seeds (26 cases, 130
-solves), with a 60\,s limit and 4 threads per solve.
+API endpoint behind the views is queried. We use 10 base seeds and 8 variants on 2 seeds (26 cases, five solves each), with a 60\,s limit and 4
+threads per solve, and run every case in three modes: KairOS as released, without the stability term, and
+with a naive warm start.
 
 \subsection{Results}
-\todo{Final numbers after the last fixes; ablation cold / naive / hold-time-aware warm start; stability
-metrics (fills moved, mean shift).}
+We test four claims that follow from the design principles: every plan respects the rules or states
+which it relaxed (correctness); the optimiser improves on the rule a planner would otherwise apply
+(quality); relaxations are rare, follow the fixed order and are explained (graceful degradation); and
+re-planning keeps published decisions where it can (stability). A fifth experiment isolates the warm start.
+All modes use common random numbers: the simulator's delays are keyed to the case, so variants of a case
+see the same disturbances as long as their plans agree.
 
-The first run, at 15\,s per solve, failed in 15 of 26 cases. The failures traced to defects that the single
-demonstration dataset never triggered, among them confirmation handling, the simulator, and fallback logic.
-After fixes, all cases produced a plan on every day except one rare state under investigation.
-Table~\ref{tab:sweep} shows plan quality over the simulated days: day-to-day jumps in maximum lateness of more
-than 100\,h fell from 15 to 11 out of 104 re-plans, and large spikes from 8 to 3, after the hold-time-aware
-warm start. On a replayed state, the warm start reduced maximum lateness from 1059\,h to 121\,h and the
-optimality gap from about $25\times$ to within $2\times$ of the bound.
+\textbf{Correctness.} Over \rnSolves{} solves in all modes, \rnFailed{} ended without a plan and
+\rnViol{} produced a rule-check violation that the plan did not itself report \todo{explain or fix}. The
+rule check is not only a safeguard for operation; during development it found defects in the model that
+no test on the demonstration data had exposed (Table~\ref{tab:defects}).
 
 \begin{table}[t]
-\caption{Robustness sweep, 26 cases, 104 re-plans, 60\,s per solve (preliminary)}
-\label{tab:sweep}
+\caption{Defects found by the robustness evaluation}
+\label{tab:defects}
 \centering
-\begin{tabular}{@{}lrr@{}}
+\footnotesize
+\begin{tabular}{@{}p{0.27\columnwidth}p{0.36\columnwidth}p{0.27\columnwidth}@{}}
 \toprule
- & naive warm start & hold-time-aware \\
+Defect & Symptom & Found by \\
 \midrule
-Cases without a plan on some day & 0 & 1 \todo{} \\
-Jumps $>100$\,h in max.\ lateness & 15 & 11 \\
-Large spikes ($>1.6\times{}+100$\,h) & 8 & 3 \\
+Warm start ignored hold times of batches in process & stage 3 relaxations, lateness spikes of up to 1059\,h & lateness jumps between days \\
+Inspection changeover after a finished inspection not enforced & changeover too short on the inspection unit & rule check \\
+Abort inside the solver library & job lost & failed solves; isolated process and retry \\
+Confirmation handling, simulator, fallback logic & no plan in 15 of 26 cases at 15\,s & failed solves \\
 \bottomrule
 \end{tabular}
+\end{table}
+
+\textbf{Quality.} As a baseline we take the plan a planner would build by rule: orders by earliest due
+date, each placed as early as equipment and hold times allow (the greedy plan that KairOS also uses as its
+starting point). Re-plans are excluded from this comparison, because the rule-based plan ignores pins and
+the frozen zone and would thus be favoured. On the \rnFirst{} first plans, KairOS reduced total tardiness
+in \rfirstBetter{} cases, by a median of \rtardRed\,\% (range \rtardRedMin--\rtardRedMax\,\%), and late
+orders from \rlateRB{} to \rlateK{} (Fig.~\ref{fig:baseline}). The solver reached the time limit in all
+solves (median wall time \rwallMed\,s); the median ratio of objective to proven lower bound was
+\rgapMed{}, so better plans may exist, and the gap is a measure the planner can see.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/baseline.pdf}
+\caption{First plans of all cases: KairOS against the rule-based plan (earliest due date, placed as early
+as possible). Points below the diagonal are cases where KairOS is better.}
+\label{fig:baseline}
+\end{figure}
+
+\textbf{Graceful degradation.} Fig.~\ref{fig:outcomes} shows how often each fallback stage was needed.
+\routNormal\,\% of solves met all rules; in \routPins\,\% the published fill starts could no longer all be
+met after the simulated delays, and they were treated as targets with each missed pin reported; in
+\routHolds\,\% a batch in process could no longer meet a hold time and was flagged for a QA decision.
+\routFailed\,\% of solves produced no plan. Every relaxation appeared as a warning in the plan.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/outcomes.pdf}
+\caption{Outcome of each solve by stress variant, in percent of solves (number of solves in brackets).
+Each solve is counted at the last fallback stage it needed.}
+\label{fig:outcomes}
+\end{figure}
+
+\textbf{Stability.} To isolate the stability term, we re-ran every case without it (no stability cost,
+no frozen zone) and compared the same re-plan days (\rnPairs{} pairs). With the stability term, a re-plan
+moved \rmovedK{} unstarted fills on average instead of \rmovedN{}, by \rshiftK\,h instead of \rshiftN\,h,
+and changed the line of \rlinesK{} instead of \rlinesN{} batches; mean total tardiness was \rtardK\,h
+against \rtardN\,h (Fig.~\ref{fig:stability}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/stability.pdf}
+\caption{Re-plans with and without the stability term, same case and day. Left: unstarted fills that
+moved against the published plan. Right: the price in tardiness.}
+\label{fig:stability}
+\end{figure}
+
+\textbf{Warm start.} Table~\ref{tab:warm} compares the hold-time-aware warm start with a naive one that
+places batches in process without shifting earlier steps within their hold times.
+
+\begin{table}[t]
+\caption{Warm start for batches in process, re-plans of all cases}
+\label{tab:warm}
+\centering
+\footnotesize
+\warmstarttable
 \end{table}
 
 % =====================================================================

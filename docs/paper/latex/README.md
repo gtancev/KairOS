@@ -1,6 +1,6 @@
-# Paper draft (IEEE conference format)
+# Paper draft (IEEE journal format)
 
-`main.tex` uses the official `IEEEtran` class (conference mode); references are in `references.bib`
+`main.tex` uses the official `IEEEtran` class (journal mode); references are in `references.bib`
 (entries marked "TODO verify" still need checking). Red `[TODO: …]` markers show open points.
 
 Build:

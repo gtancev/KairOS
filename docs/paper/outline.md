@@ -86,23 +86,27 @@ agent (a deliberate choice: the paper does not need an LLM baseline to make its 
 
 ## Venues
 
-- **AAAI IAAI**, emerging applications track (primary target) (AI applied to a real problem, not yet fully deployed,
-  pilot-stage results welcome; 8 pages). The IAAI-27 deadline (8 September 2026) has passed; the next
-  call is expected mid-2027.
-- **ECAI PAIS** (applications of intelligent systems) and the **ICAPS** application track: calls to check.
-- Journals: *Engineering Applications of Artificial Intelligence*, *Expert Systems with Applications*,
-  *Journal of Intelligent Manufacturing*.
-- *SoftwareX* or the *Journal of Open Source Software*: an additional short software paper, since the code
-  is open source.
+Target: an IEEE journal, drafted in `IEEEtran` journal mode (`latex/`). Candidates to compare (scope,
+article types, open access, length limits):
+
+- *IEEE Transactions on Automation Science and Engineering* (T-ASE): automation of manufacturing systems;
+  requires a "Note to Practitioners" section, which suits a tool paper.
+- *IEEE Transactions on Industrial Informatics*: industrial software, integration with ERP and MES.
+- *IEEE Transactions on Engineering Management*: technology in operations, closest to the operating
+  model angle.
+- *IEEE Transactions on Systems, Man, and Cybernetics: Systems*: decision systems, human in the loop.
+- *IEEE Access*: broad, open access, fast; lower prestige.
+
+Additionally, since the code is open source: a short software paper in *SoftwareX* or the *Journal of Open
+Source Software*.
 
 ## Decisions
 
 1. **Open source.** The code, the data generator, the simulator and the sweep are released under the
    Apache License 2.0 (LICENSE and NOTICE in the repository).
 2. **No comparison against an LLM agent.** The contrast is made conceptually and from the literature.
-3. **Emerging-application paper** (IAAI emerging track or equivalent): AI applied to a real problem,
-   not yet deployed; robustness evaluation on generated data; a deployed-application paper may follow a
-   pilot.
+3. **Application paper in an IEEE journal**: AI applied to a real problem, not yet deployed; robustness
+   evaluation on generated data; a paper on a deployed application may follow a pilot.
 
 ## Additional references for the AI framing
 
@@ -119,4 +123,3 @@ agent (a deliberate choice: the paper does not need an LLM baseline to make its 
 - Starjob: Dataset for LLM-driven job shop scheduling (2025). [arXiv:2503.01877](https://arxiv.org/pdf/2503.01877)
 - EMA (2024). Reflection paper on the use of artificial intelligence in the medicinal product lifecycle.
   [EMA](https://www.ema.europa.eu/use-artificial-intelligence-ai-medicinal-product-lifecycle)
-- AAAI IAAI-27 call for papers. [aaai.org](https://aaai.org/conference/aaai/aaai-27/iaai-27-call/)

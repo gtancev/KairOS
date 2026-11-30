@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 
 from kairos.data import Dataset
 
-AREA = {"thaw": "Thawing", "dispensing": "Dispensing", "compounding": "Compounding", "filtration": "Compounding", "vessel cleaning": "Compounding", "unit cleaning": "Thawing", "lyophilisation": "Freeze drying",
+AREA = {"thaw": "Thawing", "dispensing": "Dispensing", "compounding": "Compounding", "vessel cleaning": "Compounding", "unit cleaning": "Thawing", "lyophilisation": "Freeze drying",
         "inspection": "Visual inspection", "assembly": "Assembly", "packaging": "Packaging"}
 AREA_ORDER = ["Thawing", "Dispensing", "Compounding", "Filling", "Freeze drying", "Visual inspection", "Assembly", "Packaging"]
 BOM_STEP = {"thaw": "THAW", "dispensing": "DISPENSING", "filling": "FILLING", "assembly": "ASSEMBLY", "packaging": "PACKAGING"}
@@ -57,8 +57,8 @@ def build_dispatch(ds: Dataset, op: dict | None, meta: dict, day: str | None = N
         deadline = {
             "thaw": ("dispense by", st.get("thaw", {}).get("end"), P["max_thaw_to_dispense_h"]),
             "dispensing": ("compound by", st.get("dispensing", {}).get("end"), P["max_dispense_to_compound_h"]),
-            "compounding": ("filter by", st.get("compounding", {}).get("end"), P["max_compound_to_filter_h"]),
-            "filtration": ("fill must end by", st.get("filtration", {}).get("end"), P["max_filter_to_fill_end_h"]),
+            # compounding ends with the filtration into the storage vessel: the sterile bulk hold starts
+            "compounding": ("fill must end by", st.get("compounding", {}).get("end"), P["max_filter_to_fill_end_h"]),
             "filling": ("load freeze dryer by", st.get("filling", {}).get("end"), P["max_fill_to_lyo_h"]) if "lyophilisation" in st else None,
         }
         for s in b["steps"]:

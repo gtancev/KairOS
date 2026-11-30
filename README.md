@@ -71,8 +71,8 @@ synthetic dataset and schedules its process orders automatically (about a minute
   (done / running from SAP confirmations, planned, not started) and a sign-off box. **Print** gives a clean A4 list.
   Past days show what actually ran, with the times SAP confirmed (completed orders included).
 - **Schedule:** the open process orders in the window, grouped around the **filling lines**: a foldable bracket
-  per line with the steps of its batches (thawing, dispensing, compounding, filtration, filling, freeze-drying on
-  vial lines; overlapping batches in lanes), then brackets for visual inspection, assembly, packaging and the
+  per line with the steps of its batches (thawing, dispensing, compounding incl. filtration, filling, freeze-drying
+  on vial lines; overlapping batches in lanes), then brackets for visual inspection, assembly, packaging and the
   look-ahead. The **Equipment** tab shows every unit, one bracket per type with its utilisation: thaw units,
   dispensing, compounding and storage vessels, filling lines, freeze dryers, inspection, assembly, packaging, with
   waiting and **cleaning** after each use (`vessel_clean_h`, `thaw_clean_h`). An optional `VI-LYO` pool (machine or
@@ -201,7 +201,7 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
   with a sheet per table and the SAP mapping.
 - **Data ownership per table:** *maintained here*, *from SAP* (read-only in the screens, changes only by import) or
   *local override* (SAP data changed locally for a what-if, never written back).
-- **Confirmations from SAP:** order, operation (0010 thaw, 0020 dispensing, 0030 compounding, 0035 filtration, 0040 filling … 0080 packaging), work centre, actual start and end, final
+- **Confirmations from SAP:** order, operation (0010 thaw, 0020 dispensing, 0030 compounding incl. filtration, 0040 filling … 0080 packaging), work centre, actual start and end, final
   confirmation; from `API_PROC_ORDER_CONFIRMATION_2_SRV` or a COOIS confirmation list (English or German headings,
   date and time in one column).
 - **Equipment from the SAP order:** the work centre of each process-order operation (COOIS operation list or
@@ -295,7 +295,8 @@ Every batch is an ERP **process order** and runs through:
 
 ![The process and its hold times](docs/images/guide-process.svg)
 
-Equipment per step: thaw unit, dispensing booth, compounding vessel, microbial filtration into a storage vessel,
+Equipment per step: thaw unit, dispensing booth, compounding vessel (compounding ends with the microbial filtration
+into a storage vessel),
 filling line, freeze dryer (lyophilised products), visual inspection machine, assembly (syringes), vial or syringe
 packaging line.
 
@@ -310,8 +311,10 @@ Constraints in the operational model:
   Running into the margin costs `hold_margin_weight` (2000) per hour, more than a missed pin (1000) or an hour
   late (500); where a plan still uses it, it says so (note, warning within 72 h), and the dispatch list shows the
   target time with the limit below it.
-- **Microbial filtration** (`filtration_h`, 3 h incl. filter integrity tests) moves the bulk from the compounding
-  vessel into a **storage vessel** (pool `RECV`). The compounding vessel is held from compounding start until
+- **Microbial filtration** (`filtration_h`, 3 h incl. filter integrity tests) is the last phase of compounding, not
+  a step of its own: one SAP operation (0030) runs from the start of mixing to the end of the filtration, which moves
+  the bulk from the compounding vessel into a **storage vessel** (pool `RECV`; no SAP operation of its own, the
+  equipment matrix decides which). Between mixing and filtration the bulk may wait (bioburden hold). The compounding vessel is held from compounding start until
   filtration has ended and it is CIP/SIP'd (`vessel_clean_h`); the storage vessel from filtration start until the
   fill has ended and it is cleaned. Data without storage vessels keeps the bulk in the compounding vessel until the
   fill ends (as before filtration was modelled).
@@ -410,7 +413,7 @@ The steps and hold times are those of the figure in [Process model](#process-mod
 | Symbol | Meaning |
 |---|---|
 | $`b \in \mathcal{B}`$ | batches = open SAP process orders in the window |
-| $`s \in \mathcal{S}_b`$ | steps of batch $`b`$: thaw `th`, dispensing `dp`, compounding `cp`, microbial filtration `ft`, filling `fl`, freeze-drying `ly` (lyophilised products), visual inspection `vi`, assembly `as` (syringes), packaging `pk` |
+| $`s \in \mathcal{S}_b`$ | steps of batch $`b`$: thaw `th`, dispensing `dp`, compounding `cp` (mixing) and its last phase, the microbial filtration `ft` (together one SAP operation and one step on the screens), filling `fl`, freeze-drying `ly` (lyophilised products), visual inspection `vi`, assembly `as` (syringes), packaging `pk` |
 | $`\ell \in \mathcal{L}`$ | filling lines |
 | $`\mathcal{L}_b \subseteq \mathcal{L}`$ | lines batch $`b`$ may use: format, SAP production version, planner's line pin |
 | $`u \in \mathcal{U}`$ | equipment units (thaw units, dispensing booth, compounding and storage vessels, freeze dryers, inspection machines, assembly, packaging lines) |
@@ -533,7 +536,7 @@ Each step occupies its unit for an interval $`I_{b,s}`$:
 |---|---|
 | thaw, dispensing, inspection, assembly, packaging | $`[S_{b,s},\, E_{b,s})`$ |
 | compounding (compounding vessel) | $`[S_{b,\mathrm{cp}},\, E_{b,\mathrm{ft}} + \tau^{\mathrm{v}})`$: the bulk stays until filtration has ended, then CIP/SIP |
-| filtration (storage vessel) | $`[S_{b,\mathrm{ft}},\, E_{b,\mathrm{f\kern0.03em l}} + \tau^{\mathrm{v}})`$: the filtered bulk waits until the fill has ended, then CIP/SIP |
+| filtration phase (storage vessel) | $`[S_{b,\mathrm{ft}},\, E_{b,\mathrm{f\kern0.03em l}} + \tau^{\mathrm{v}})`$: the filtered bulk waits until the fill has ended, then CIP/SIP |
 | freeze-drying | $`[S_{b,\mathrm{ly}},\, S_{b,\mathrm{ly}} + p_{b,\mathrm{ly}} + \tau^{\mathrm{ly}})`$ |
 
 On every unit, the intervals of the steps assigned to it and its blocked windows do not overlap

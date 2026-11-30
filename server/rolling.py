@@ -99,7 +99,7 @@ def carry_over(ds: Dataset, origin: datetime, prev: dict | None, keep: set, now:
 
 
 STEP_KEY = {"thaw": ("thaw_s", "thaw_unit"), "dispensing": ("disp_s", "disp_unit"), "compounding": ("comp_s", "vessel_unit"),
-            "filtration": ("filt_s", "recv_unit"), "filling": ("fill_s", "line_id"), "lyophilisation": ("lyo_s", "lyo_unit"), "inspection": ("insp_s", "insp_unit"),
+            "filling": ("fill_s", "line_id"), "lyophilisation": ("lyo_s", "lyo_unit"), "inspection": ("insp_s", "insp_unit"),
             "assembly": ("asm_s", "asm_unit"), "packaging": ("pack_s", "pack_unit")}
 
 
@@ -137,7 +137,7 @@ def apply_actuals(ds: Dataset, hint: dict | None, orders: list, origin: datetime
         h = dict(hint.get(o.order_no) or {})
         cs = conf.get(o.order_no, {})
         dur_of = {"thaw": prod.thaw_h, "dispensing": P["dispensing_h"], "compounding": prod.compounding_h,
-                  "filtration": P["filtration_h"], "lyophilisation": mat.lyo_cycle_h, "inspection": mat.inspection_h, "assembly": mat.assembly_h,
+                  "lyophilisation": mat.lyo_cycle_h, "inspection": mat.inspection_h, "assembly": mat.assembly_h,
                   "packaging": mat.packaging_h}
         shift, after = 0, None  # unconfirmed steps move later together, keeping their planned spacing
         for step, (key, ukey) in STEP_KEY.items():
@@ -158,17 +158,29 @@ def apply_actuals(ds: Dataset, hint: dict | None, orders: list, origin: datetime
                 h["fill_d"] = dur
             else:
                 dur = dur_of[step]
+            if step == "compounding":
+                # one SAP operation from the start of mixing to the end of the microbial filtration into the
+                # storage vessel; the filtration phase is the last filtration_h hours of a finished operation
+                if c.end:
+                    filt = min(to_h(c.end) - P["filtration_h"], now_h - P["filtration_h"])
+                    c0 = to_h(c.start) if c.start else filt - dur
+                    c0 = min(max(c0, filt - dur - P["max_compound_to_filter_h"]), filt - dur)
+                    h[key], h["filt_s"] = c0, filt
+                    after = filt + P["filtration_h"]
+                else:
+                    h[key] = min(to_h(c.start), now_h - 1)
+                    h.pop("filt_s", None)  # still mixing or filtering: the scheduler places the filtration
+                    after = h[key] + dur + P["filtration_h"]
+                # SAP records neither vessel: the scheduler picks a free compounding vessel; the filtered bulk
+                # stays in the storage vessel the plan chose (the one it was filtered into)
+                h.pop(ukey, None)
+                actual.setdefault(o.order_no, {})[step] = {"start": c.start.isoformat(timespec="minutes"),
+                                                           "end": c.end.isoformat(timespec="minutes") if c.end else None}
+                continue
             start = to_h(c.end) - dur if c.end else to_h(c.start)
             h[key] = min(start, now_h - 1)
             after = h[key] + dur
-            if step == "compounding":
-                h.pop(ukey, None)  # SAP does not record the vessel: the scheduler picks a free one
-            elif step == "filtration":  # the filtered bulk sits in that storage vessel, if SAP names one
-                if res in ds.units and ds.units[res] == "RECV":
-                    h[ukey] = res
-                else:
-                    h.pop(ukey, None)
-            elif res:
+            if res:
                 h[ukey] = res
             actual.setdefault(o.order_no, {})[step] = {"start": c.start.isoformat(timespec="minutes"),
                                                        "end": c.end.isoformat(timespec="minutes") if c.end else None}
@@ -182,7 +194,7 @@ def apply_actuals(ds: Dataset, hint: dict | None, orders: list, origin: datetime
         mat = ds.materials[o.material]
         prod = ds.products[mat.product_id]
         for step, (key, ukey) in STEP_KEY.items():
-            if step in actual.get(o.order_no, {}) and key in h and h.get(ukey) and step not in ("compounding", "filtration"):
+            if step in actual.get(o.order_no, {}) and key in h and h.get(ukey) and step != "compounding":
                 dur = (h.get("fill_d") if step == "filling" else
                        {"thaw": prod.thaw_h, "dispensing": P["dispensing_h"], "compounding": prod.compounding_h,
                         "lyophilisation": mat.lyo_cycle_h + P["lyo_turnaround_h"], "inspection": mat.inspection_h,
@@ -208,6 +220,8 @@ def relax_units(hint: dict | None, actual: dict) -> dict | None:
         for step in actual.get(no, {}):
             if step != "filling":  # the line of a confirmed fill is known (production version)
                 h.pop(STEP_KEY[step][1], None)
+            if step == "compounding":  # and the storage vessel it filtered into
+                h.pop("recv_unit", None)
         out[no] = h
     return out
 
@@ -316,7 +330,9 @@ def simulate_sap(store, sid: str, days: float) -> dict:
     for b in sorted(op["batches"], key=lambda x: min(s["start"] for s in x["steps"])):
         if status.get(b["order_no"], {}).get("status") in ("CNF", "TECO", "DLT"):
             continue
-        prev_end, comp_wc, fill_end, recv_wc, filt_end = None, None, None, None, None
+        prev_end, comp_wc, fill_end, filt_end = None, None, None, None
+        # the storage vessel has no SAP operation of its own: it is the one the schedule chose
+        recv_wc = next((ds.work_center(s["resource"]) for s in b["steps"] if s["step"] == "storage hold"), None)
         for st in b["steps"]:
             opno = op_of.get(st["step"])
             if not opno:
@@ -324,10 +340,8 @@ def simulate_sap(store, sid: str, days: float) -> dict:
             r = have.get((b["order_no"], opno))
             if r and r.get("actual_end"):
                 prev_end = datetime.fromisoformat(r["actual_end"])
-                if st["step"] == "compounding":
-                    comp_wc = r["work_center"]
-                if st["step"] == "filtration":
-                    recv_wc, filt_end = r["work_center"], prev_end
+                if st["step"] == "compounding":  # ends with the filtration into the storage vessel
+                    comp_wc, filt_end = r["work_center"], prev_end
                 if st["step"] == "filling":
                     fill_end = prev_end
                 continue
@@ -366,9 +380,7 @@ def simulate_sap(store, sid: str, days: float) -> dict:
             if st["step"] == "lyophilisation" and end <= new_now:  # unload, defrost, CIP/SIP of the dryer
                 busy[row["work_center"]] = end + timedelta(hours=int(ds.params.get("lyo_turnaround_h", 8)))
             if st["step"] == "compounding":
-                comp_wc = row["work_center"]
-            if st["step"] == "filtration":
-                recv_wc, filt_end = row["work_center"], (end if end <= new_now else None)
+                comp_wc, filt_end = row["work_center"], (end if end <= new_now else None)
             if st["step"] == "filling" and end <= new_now:
                 fill_end = end
             if end > new_now:

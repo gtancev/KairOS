@@ -95,7 +95,7 @@ UNITS = [  # unit, pool, SAP work centre / resource
 
 def recipe_operations(product_id: str, fmt: str) -> list:
     """(operation, work centre) of a process order of this product, as copied from the master recipe."""
-    ops = [("0010", "THAW"), ("0020", "DISP"), ("0030", "COMP"), ("0035", "STOR"), ("0040", "FILL")]
+    ops = [("0010", "THAW"), ("0020", "DISP"), ("0030", "COMP"), ("0040", "FILL")]
     if fmt == "LYO":
         ops.append(("0050", "LYOP"))
     ops.append(("0060", "AVI"))
@@ -329,8 +329,8 @@ def _history(rng, mats, now):
                 best = cand
         fs, l, ts, te, ds, cs, tu, vu, co, fl, ru = best
         fe = fs + h(fill_of[l[0]])
-        ops = [("0010", tu, ts, te), ("0020", "DB1", ds, ds + h(3)), ("0030", vu, cs, cs + h(comp_h)),
-               ("0035", ru, fl, fl + h(3)), ("0040", l[0], fs, fe)]
+        ops = [("0010", tu, ts, te), ("0020", "DB1", ds, ds + h(3)), ("0030", vu, cs, fl + h(3)),  # compounding ends with the filtration
+               ("0040", l[0], fs, fe)]
         ready = fe
         if fmt == "LYO":
             lu = min(pool["LYO"], key=lambda u: free[u])

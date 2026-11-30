@@ -1,5 +1,5 @@
 """Equipment eligibility: unit named in the SAP process order, else the equipment matrix, else the pool;
-filtration moves the bulk from the compounding vessel into a storage vessel."""
+compounding ends with the filtration of the bulk from the compounding vessel into a storage vessel."""
 from kairos.data import load_dataset
 from server.jobs import run_job
 from server.store import Store
@@ -36,17 +36,19 @@ def test_schedule_respects_matrix_and_filtration(tmp_path):
     t = datetime.fromisoformat
     for b in r["batches"]:
         st_ = {s["step"]: s for s in b["steps"]}
-        comp, filt, fill = st_["compounding"], st_["filtration"], st_["filling"]
+        comp, fill, stor = st_["compounding"], st_["filling"], st_["storage hold"]
+        assert "filtration" not in st_  # part of compounding, not a step of its own
+        mix_end, filt_s = t(comp["phases"]["mixing_end"]), t(comp["phases"]["filtration_start"])
         assert comp["resource"] in ds.units_for("VESSEL", b["order_no"]), b["order_no"]
-        assert filt["resource"] in ds.units_for("RECV", b["order_no"]), b["order_no"]
-        assert t(filt["start"]) >= t(comp["end"]) and t(fill["start"]) >= t(filt["end"])
-        assert t(filt["end"]) - t(filt["start"]) == timedelta(hours=P["filtration_h"])
-        assert t(filt["start"]) - t(comp["end"]) <= timedelta(hours=P["max_compound_to_filter_h"])
-        assert t(fill["end"]) - t(filt["end"]) <= timedelta(hours=P["max_filter_to_fill_end_h"])
-        # compounding vessel: waits until filtration has ended, then cleaning; storage vessel: until the fill has ended
-        assert t(st_["vessel hold"]["end"]) == t(filt["end"]) and t(st_["storage hold"]["end"]) == t(fill["end"])
+        assert stor["resource"] in ds.units_for("RECV", b["order_no"]), b["order_no"]
+        assert t(comp["start"]) < mix_end <= filt_s < t(comp["end"]) and t(fill["start"]) >= t(comp["end"])
+        assert t(comp["end"]) - filt_s == timedelta(hours=P["filtration_h"])
+        assert filt_s - mix_end <= timedelta(hours=P["max_compound_to_filter_h"])
+        assert t(fill["end"]) - t(comp["end"]) <= timedelta(hours=P["max_filter_to_fill_end_h"])
+        # storage vessel: receives the bulk at the filtration and holds it until the fill has ended
+        assert t(stor["start"]) == filt_s and t(stor["end"]) == t(fill["end"])
         cleanings = {s["resource"]: s for s in b["steps"] if s["step"] == "vessel cleaning"}
-        assert t(cleanings[comp["resource"]]["start"]) == t(filt["end"])
-        assert t(cleanings[comp["resource"]]["end"]) == t(filt["end"]) + timedelta(hours=clean)
-        assert t(cleanings[filt["resource"]]["end"]) == t(fill["end"]) + timedelta(hours=clean)
+        assert t(cleanings[comp["resource"]]["start"]) == t(comp["end"])
+        assert t(cleanings[comp["resource"]]["end"]) == t(comp["end"]) + timedelta(hours=clean)
+        assert t(cleanings[stor["resource"]]["end"]) == t(fill["end"]) + timedelta(hours=clean)
     assert not r.get("violations")

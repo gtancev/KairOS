@@ -61,10 +61,11 @@ def build_alerts(ds: Dataset, op: dict | None, published: dict | None, orders_do
                             f"limit {lim:.0f} h, next step planned {_fmt(z)}", b["order_no"])
         # plans that run into the safety margin of a hold time, starting within 72 h
         from kairos.operational import HOLD_LABEL, HOLD_PARAM
-        opens = {"thawhold": "thaw", "disphold": "dispensing", "biohold": "compounding", "sterilehold": "filtration",
+        from .serialize import with_phases
+        opens = {"thawhold": "thaw", "disphold": "dispensing", "biohold": "mixing", "sterilehold": "filtration",
                  "lyohold": "filling"}
         for b in batches:
-            st = {x["step"]: x for x in b["steps"]}
+            st = with_phases(b)
             for n, h in (b.get("margin_used") or {}).items():
                 s0 = st.get(opens[n])
                 start = _t(s0["end"]) if s0 else None

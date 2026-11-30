@@ -63,6 +63,7 @@ export interface Step {
   end: string;
   sap_unit?: boolean; // unit named in the SAP process order (master recipe)
   unit_name?: string; // readable name of the line or unit
+  phases?: { mixing_end: string; filtration_start: string }; // compounding: mixing, then filtration into the storage vessel
 }
 
 export interface LotUse {

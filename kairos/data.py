@@ -28,8 +28,7 @@ DOWNTIME_KINDS = ("SHUTDOWN", "MAINTENANCE", "MEDIA_FILL", "REQUALIFICATION")
 OPERATIONS = [
     ("thaw", "0010", "Thaw drug substance"),
     ("dispensing", "0020", "Dispensing"),
-    ("compounding", "0030", "Compounding"),
-    ("filtration", "0035", "Microbial filtration"),
+    ("compounding", "0030", "Compounding incl. microbial filtration"),
     ("filling", "0040", "Aseptic filling"),
     ("lyophilisation", "0050", "Lyophilisation"),
     ("inspection", "0060", "Visual inspection"),
@@ -37,8 +36,9 @@ OPERATIONS = [
     ("packaging", "0080", "Packaging"),
 ]
 STEP_OF_OPERATION = {op: step for step, op, _t in OPERATIONS}
-# the operation that occupies a unit of each equipment pool
-OPERATION_OF_POOL = {"THAW": "0010", "DISP": "0020", "VESSEL": "0030", "RECV": "0035", "LYO": "0050", "VI-VIAL": "0060",
+# the operation that occupies a unit of each equipment pool (storage vessels have none: compounding ends with
+# the filtration into one, and which one comes from the equipment matrix)
+OPERATION_OF_POOL = {"THAW": "0010", "DISP": "0020", "VESSEL": "0030", "LYO": "0050", "VI-VIAL": "0060",
                      "VI-SYRINGE": "0060", "VI-LYO": "0060", "ASSEMBLY": "0070", "PACK-VIAL": "0080", "PACK-SYRINGE": "0080"}
 
 DEFAULT_PARAMS: dict = {

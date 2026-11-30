@@ -171,8 +171,11 @@ minus margin) as the deadline, with the validated limit below it.
 
 ### Filtration and vessels
 
-After compounding, the bulk is **microbially filtered** (3 h including the filter integrity tests) from the
-compounding vessel into a **storage vessel**, where it waits for the fill. The compounding vessel is free again
+Compounding ends with the **microbial filtration** (3 h including the filter integrity tests) of the bulk from the
+compounding vessel into a **storage vessel**, where it waits for the fill. It is part of the compounding operation
+(one SAP operation, 0030, from the start of mixing to the end of filtration; one bar on the Schedule tab) and not a
+step of its own. The bulk may wait between mixing and filtration, within the bioburden hold; hover over a
+compounding bar to see when mixing ends and filtration starts. The compounding vessel is free again
 once filtration has ended and it is cleaned; the storage vessel once the fill has ended and it is cleaned.
 
 **Which vessels a material may use** is set in the manufacturing instructions. The tool decides it in this order:
@@ -282,7 +285,7 @@ The main planning page.
 ![Schedule: Gantt chart with frozen fills (🔒), an incident on L2 and the planning time (blue line)](images/guide-schedule.png)
 
 - **Gantt chart, grouped around the filling lines:** one **bracket per filling line** with the steps of the
-  batches filled on it (thawing, dispensing, compounding, filtration, filling, and freeze-drying on vial lines), so
+  batches filled on it (thawing, dispensing, compounding including filtration, filling, and freeze-drying on vial lines), so
   one batch's chain reads top to bottom inside its bracket. Then brackets for **visual inspection** (one machine for
   vials, one for syringes), **assembly** and **packaging**, and the **look-ahead**. Batches that overlap in time
   share a step row in separate lanes. Click a bracket's name to fold it in or out (remembered for you). Which units
@@ -336,9 +339,8 @@ packaging. One row per unit.
 
 ![Equipment: a bracket per equipment type, one row per unit](images/guide-equipment.png)
 
-- **Compounding vessel:** compounding (full colour), then the bulk waits until filtration has ended (lighter
-  bar), then **cleaning** (grey, CIP/SIP, `vessel_clean_h`). The vessel cannot be used again before it is clean.
-- **Storage vessel:** filtration, then the filtered bulk waits until the fill has ended (lighter bar), then cleaning.
+- **Compounding vessel:** compounding including the filtration (full colour), then **cleaning** (grey, CIP/SIP, `vessel_clean_h`). The vessel cannot be used again before it is clean.
+- **Storage vessel:** receives the bulk at the filtration and holds it until the fill has ended (lighter bar), then cleaning.
 - **Thaw unit:** the thaw, then cleaning if a cleaning time is set (`thaw_clean_h`, default 0 h).
 - **Filling line:** fills, cleanings, extended cleanings and changeovers. **Freeze dryer:** cycle and turnaround.
 - **Visual inspection:** one machine for vials and one for syringes, with format changeovers. Lyophilised vials use
@@ -647,7 +649,7 @@ only the changes against the last published version go to the outbox. Every publ
 | **Changeover** | Retooling a line or inspection machine for another container format |
 | **Confirmation** | SAP record that an operation started or finished (actual times, work centre) |
 | **Equipment matrix** | Which compounding and storage vessels each material number may use (from the manufacturing instructions) |
-| **Filtration** | Microbial filtration of the bulk from the compounding vessel into a storage vessel |
+| **Filtration** | Microbial filtration of the bulk from the compounding vessel into a storage vessel; the last phase of compounding |
 | **Frozen zone** | The next 14 days, in which published fills keep their line and time |
 | **Hold time** | Maximum time allowed between two steps (validated) |
 | **Media fill** | Aseptic process simulation; a line needs one at regular intervals |

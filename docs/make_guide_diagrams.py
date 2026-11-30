@@ -69,17 +69,22 @@ def timeline():
 
 def process():
     s = page(960, 440, "The process and its hold times", "Every process order runs through these steps; the scheduler never plans beyond a hold time")
-    steps = [("Thaw", ["drug substance", "36–60 h"], "tool", False), ("Dispensing", ["booth, 3 h"], "tool", False),
-             ("Compounding", ["compounding", "vessel, 3 h"], "tool", False),
-             ("Filtration", ["into storage", "vessel, 3 h"], "tool", False), ("Filling", ["filling line"], "core", False),
-             ("Freeze-drying", ["lyo vials only", "62–130 h"], "tool", True), ("Visual", ["inspection"], "tool", False),
-             ("Assembly", ["syringes only"], "tool", True), ("Packaging", ["all formats"], "tool", False)]
+    steps = [("Thaw", ["drug substance", "36–60 h"], "tool", False, 1), ("Dispensing", ["booth, 3 h"], "tool", False, 1),
+             ("Compounding", ["mixing in the compounding vessel,", "then filtration into a storage vessel"], "tool", False, 2),
+             ("Filling", ["filling line"], "core", False, 1),
+             ("Freeze-drying", ["lyo vials only", "62–130 h"], "tool", True, 1), ("Visual", ["inspection"], "tool", False, 1),
+             ("Assembly", ["syringes only"], "tool", True, 1), ("Packaging", ["all formats"], "tool", False, 1)]
     w, gap, x0, y = 88, 12, 40, 185
-    xs = [x0 + i * (w + gap) for i in range(len(steps))]
-    for x, (t, sub, k, dashed) in zip(xs, steps):
-        s.box(x, y, w, 64, t, sub, k, dashed=dashed, tsize=11, ssize=9.5)
+    xs, ws, x = [], [], x0
+    for st in steps:
+        xs.append(x); ws.append(st[4] * w + (st[4] - 1) * gap); x += ws[-1] + gap
+    for x, wd, (t, sub, k, dashed, _n) in zip(xs, ws, steps):
+        s.box(x, y, wd, 64, t, sub, k, dashed=dashed, tsize=11, ssize=9.5)
     for i in range(len(xs) - 1):
-        s.arrow([(xs[i] + w, y + 32), (xs[i + 1] - 2, y + 32)])
+        s.arrow([(xs[i] + ws[i], y + 32), (xs[i + 1] - 2, y + 32)])
+    xc = xs[2] + ws[2] / 2  # mixing | filtration: both phases of the one compounding operation (SAP 0030)
+    s.text(xs[2] + ws[2] / 4, y + 78, "mixing, 3 h", 9.5, "middle", fill="#3a4250")
+    s.text(xs[2] + 3 * ws[2] / 4, y + 78, "filtration, 3 h", 9.5, "middle", fill="#3a4250")
 
     def bracket(xa, xb, yb, text):
         s.o.append(f'<path d="M{xa},{y-4} L{xa},{yb} L{xb},{yb} L{xb},{y-4}" fill="none" stroke="#b8423a" '
@@ -87,17 +92,17 @@ def process():
         s.text((xa + xb) / 2, yb - 6, text, 10.5, "middle", "bold", "#b8423a")
     bracket(xs[0] + w - 10, xs[1] + 12, 160, "≤ 24 h (plan 21)")
     bracket(xs[1] + w - 10, xs[2] + 12, 136, "≤ 12 h (plan 11)")
-    bracket(xs[2] + w - 10, xs[3] + 12, 160, "bioburden ≤ 12 h (plan 11)")
-    bracket(xs[3] + w - 10, xs[4] + w - 12, 112, "sterile bulk ≤ 24 h to end of fill (plan 21)")
-    bracket(xs[4] + w - 10, xs[5] + 12, 160, "≤ 2 h")
+    bracket(xc - 30, xc + 30, 160, "bioburden ≤ 12 h (plan 11)")
+    bracket(xs[2] + ws[2] - 10, xs[3] + w - 12, 112, "sterile bulk ≤ 24 h to end of fill (plan 21)")
+    bracket(xs[3] + w - 10, xs[4] + 12, 160, "≤ 2 h")
     yb = y + 64
-    s.o.append(f'<line x1="{xs[8] + w / 2}" y1="{yb}" x2="{xs[8] + w / 2}" y2="{yb + 34}" stroke="#3a4250" stroke-width="1.4"/>')
-    s.box(xs[5] + 20, yb + 34, xs[8] + w - xs[5] - 20, 46, "Due date = packed by the end of the SAP basic finish date",
+    s.o.append(f'<line x1="{xs[7] + w / 2}" y1="{yb}" x2="{xs[7] + w / 2}" y2="{yb + 34}" stroke="#3a4250" stroke-width="1.4"/>')
+    s.box(xs[4] + 20, yb + 34, xs[7] + w - xs[4] - 20, 46, "Due date = packed by the end of the SAP basic finish date",
           ["QA release follows (estimate: packaging + QC/QA lead time)"], "sap", tsize=11, ssize=9.5)
     notes = ["On the filling line: cleaning and sterilisation after every batch, an extended cleaning after every",
              "5th batch, and a 6 h changeover when the container size changes (also on the inspection machine).",
-             "Compounding vessel: occupied until filtration has ended and it is cleaned. Storage vessel: from filtration",
-             "until the fill has ended and it is cleaned. Allowed vessels per material: SAP order, else equipment matrix.",
+             "Filtration is the last phase of compounding (one SAP operation). Compounding vessel: free once it is cleaned;",
+             "storage vessel: from filtration until the fill has ended and it is cleaned. Vessels: SAP order, else matrix.",
              "Plans keep a safety margin of 15 % below each limit (whole hours). Limits are examples: set your",
              "validated values under Master data → Rules."]
     for i, t in enumerate(notes):

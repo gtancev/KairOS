@@ -8,9 +8,9 @@ const UNLABELLED = new Set(["vessel hold", "storage hold", "vessel cleaning", "u
 // Schedule tab: a bracket per filling line with the steps of its batches, then inspection, assembly, packaging;
 // Equipment tab: a bracket per equipment type with its units
 const UPSTREAM: Record<string, string> = {  // steps drawn inside the bracket of the batch's filling line
-  thaw: "thaw", dispensing: "disp", compounding: "comp", filtration: "filt", lyophilisation: "lyo", "dryer turnaround": "lyo",
+  thaw: "thaw", dispensing: "disp", compounding: "comp", lyophilisation: "lyo", "dryer turnaround": "lyo",
 };
-const STEP_LABEL: [string, string][] = [["thaw", "Thawing"], ["disp", "Dispensing"], ["comp", "Compounding"], ["filt", "Filtration"]];
+const STEP_LABEL: [string, string][] = [["thaw", "Thawing"], ["disp", "Dispensing"], ["comp", "Compounding"]];
 const DOWNSTREAM: [string, string, string[]][] = [
   ["b-vi", "Visual inspection", ["VI-VIAL", "VI-SYRINGE", "VI-LYO"]], ["b-asm", "Assembly", ["ASSEMBLY"]],
   ["b-pack", "Packaging", ["PACK-VIAL", "PACK-SYRINGE"]],
@@ -80,7 +80,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
         ...lines.map((l) => ({
           id: `b-${l.id}`, label: l.title ?? l.label, title: `${l.title ?? l.label}: the steps of the batches filled on this line`,
           rows: [
-            ...STEP_LABEL.filter(([k]) => k !== "filt" || usedSteps.has("filtration")).map(([k, label]) => ({ id: `${l.id}|${k}`, label })),
+            ...STEP_LABEL.map(([k, label]) => ({ id: `${l.id}|${k}`, label })),
             { id: l.id, label: "Filling", title: l.title },
             ...(l.line_type === "VIAL" && usedSteps.has("lyophilisation") ? [{ id: `${l.id}|lyo`, label: "Freeze-drying" }] : []),
           ],
@@ -194,6 +194,8 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
           editable: fill && !done ? { updateTime: true, updateGroup: true, remove: false } : false,
           title: esc(
             `Process order ${b.order_no} · ${b.material} · SAP ${b.status ?? ""}\n${b.description} · ${b.container}\n${s.step} on ${nameOf(s.resource)}\n${fmtTime(s.start)} – ${fmtTime(s.end)}` +
+              (s.phases ? `\nmixing until ${fmtTime(s.phases.mixing_end)} · filtration into the storage vessel from ${fmtTime(s.phases.filtration_start)}` : "") +
+              (s.step === "storage hold" ? "\nreceives the filtered bulk, holds it until the fill has ended" : "") +
               (b.due ? `\ndue ${b.due}${b.late && b.tardiness_h ? ` · packed ${(b.tardiness_h / 24).toFixed(1)} days late` : ""}` : "") +
               (act ? `\nconfirmed in SAP: ${fmtTime(act.start)} – ${act.end ? fmtTime(act.end) : "running"}` : "") +
               (waited.has(s.step) ? "\nwaited for material release" : "") +

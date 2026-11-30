@@ -316,8 +316,8 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
             </div>
             {eq ? (
               <p className="note">
-                Which thaw unit and which vessels each order uses. Compounding vessel: compounding, then the bulk waits until
-                filtration has ended (lighter bar); storage vessel: filtration, then the filtered bulk waits until the fill has
+                Which thaw unit and which vessels each order uses. Compounding vessel: compounding, which ends with the microbial
+                filtration into a storage vessel; storage vessel: receives the filtered bulk and holds it until the fill has
                 ended (lighter bar). After each use a vessel is cleaned (grey, CIP/SIP) and cannot be used before. Click a bar to
                 see the order; <b>right-click</b> for actions. Ctrl + scroll zooms.
               </p>

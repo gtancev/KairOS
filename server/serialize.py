@@ -88,18 +88,15 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
             steps.append(("unit cleaning", b["thaw_unit"], b["thaw_e"], b["thaw_e"] + int(ds.params["thaw_clean_h"])))
         steps += [
                  ("dispensing", b["disp_unit"], b["disp_s"], b["disp_e"]),
-                 ("compounding", b["vessel_unit"], b["comp_s"], b["comp_e"])]
+                 ("compounding", b["vessel_unit"], b["comp_s"], b["filt_e"])]  # mixing, then filtration
         clean = int(ds.params.get("vessel_clean_h", 4))  # a vessel cannot be used again before its CIP/SIP
-        if b.get("recv_unit"):  # filtration into the storage vessel, which holds the bulk until the fill has ended
-            steps.append(("vessel hold", b["vessel_unit"], b["comp_e"], b["vessel_e"] - clean))
+        if b.get("recv_unit"):  # filtered into the storage vessel, which holds the bulk until the fill has ended
             steps.append(("vessel cleaning", b["vessel_unit"], b["vessel_e"] - clean, b["vessel_e"]))
-            steps.append(("filtration", b["recv_unit"], b["filt_s"], b["filt_e"]))
-            steps.append(("storage hold", b["recv_unit"], b["filt_e"], b["recv_e"] - clean))
+            steps.append(("storage hold", b["recv_unit"], b["filt_s"], b["recv_e"] - clean))
             steps.append(("vessel cleaning", b["recv_unit"], b["recv_e"] - clean, b["recv_e"]))
         else:  # no storage vessels in the data: the bulk stays in the compounding vessel until the fill has ended
-            steps.append(("vessel hold", b["vessel_unit"], b["comp_e"], b["vessel_e"] - clean))
+            steps.append(("vessel hold", b["vessel_unit"], b["filt_e"], b["vessel_e"] - clean))
             steps.append(("vessel cleaning", b["vessel_unit"], b["vessel_e"] - clean, b["vessel_e"]))
-            steps.append(("filtration", b["vessel_unit"], b["filt_s"], b["filt_e"]))
         steps.append(("filling", b["line_id"], b["fill_s"], b["fill_e"]))
         if "lyo_s" in b:
             steps.append(("lyophilisation", b["lyo_unit"], b["lyo_s"], b["lyo_e"]))
@@ -109,11 +106,14 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
             steps.append(("assembly", b["asm_unit"], b["asm_s"], b["asm_e"]))
         if "pack_s" in b:
             steps.append(("packaging", b["pack_unit"], b["pack_s"], b["pack_e"]))
-        pool_of = {"thaw": "THAW", "dispensing": "DISP", "compounding": "VESSEL", "filtration": "RECV", "lyophilisation": "LYO",
+        pool_of = {"thaw": "THAW", "dispensing": "DISP", "compounding": "VESSEL", "lyophilisation": "LYO",
                    "inspection": mat.inspection_pool, "assembly": "ASSEMBLY", "packaging": mat.packaging_pool}
         r["steps"] = [{"step": s, "resource": u, "unit_name": ds.label(u), "start": iso(a), "end": iso(e),
                        **({"sap_unit": True} if s in pool_of and ds.unit_fixed_by_sap(pool_of[s], b["order_no"]) else {})}
                       for s, u, a, e in steps]
+        # phases inside compounding: mixing ends, (bioburden hold,) filtration into the storage vessel
+        comp = next(x for x in r["steps"] if x["step"] == "compounding")
+        comp["phases"] = {"mixing_end": iso(b["comp_e"]), "filtration_start": iso(b["filt_s"])}
         start_of = {s: a for s, _u, a, _e in steps}
         # linked materials: reserved lots, release status, and whether the step waited for them
         items = res.reservations.get(b["order_no"], [])
@@ -228,8 +228,8 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
 
 
 # a step's predecessor in the chain of a batch (thaw has none: it waits for material or the planning time)
-PREDECESSOR = {"dispensing": ("thaw",), "compounding": ("dispensing",), "filtration": ("compounding",),
-               "filling": ("filtration", "compounding"), "lyophilisation": ("filling",),
+PREDECESSOR = {"dispensing": ("thaw",), "compounding": ("dispensing",),
+               "filling": ("compounding",), "lyophilisation": ("filling",),
                "inspection": ("lyophilisation", "filling"), "assembly": ("inspection",),
                "packaging": ("assembly", "inspection")}
 EVENT_LABEL = {"clean": "cleaning", "ext_clean": "extended cleaning", "changeover": "container changeover"}
@@ -253,7 +253,7 @@ def mark_equipment_waits(ds: Dataset, batches: list, line_events: list, iso) -> 
         waits = []
         for i, st in enumerate(b["steps"]):
             pred = next((steps[p] for p in PREDECESSOR.get(st["step"], ()) if p in steps), None)
-            if pred is None or st["step"] == "filtration" and st["resource"] == steps.get("compounding", {}).get("resource"):
+            if pred is None:
                 continue
             ready, start = t(pred["end"]), t(st["start"])
             if (start - ready).total_seconds() < 3600:
@@ -272,3 +272,17 @@ def mark_equipment_waits(ds: Dataset, batches: list, line_events: list, iso) -> 
             waits.append({"index": i, "step": st["step"], "h": round((start - ready).total_seconds() / 3600),
                           "unit": ds.label(st["resource"]), "by": last[2], "what": last[3]})
         b["waits"] = waits
+
+
+def with_phases(b: dict) -> dict:
+    """Steps of a serialized batch by name, plus the two phases of compounding as pseudo-steps
+    ("mixing" ends when the bioburden hold starts; "filtration" ends when the sterile bulk hold starts)."""
+    st = {s["step"]: s for s in b["steps"]}
+    comp = st.get("compounding")
+    if comp:
+        ph = comp.get("phases") or {}
+        st["mixing"] = {"step": "mixing", "resource": comp["resource"], "start": comp["start"],
+                        "end": ph.get("mixing_end", comp["end"])}
+        st["filtration"] = {"step": "filtration", "resource": comp["resource"],
+                            "start": ph.get("filtration_start", comp["end"]), "end": comp["end"]}
+    return st

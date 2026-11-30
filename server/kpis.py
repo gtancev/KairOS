@@ -52,7 +52,7 @@ NOT_YET = [
 ]
 HOLDS = [("thaw", "dispensing", "max_thaw_to_dispense_h", "start", "thawed drug substance"),
          ("dispensing", "compounding", "max_dispense_to_compound_h", "start", "dispensed material"),
-         ("compounding", "filtration", "max_compound_to_filter_h", "start", "bioburden (to filtration)"),
+         ("mixing", "filtration", "max_compound_to_filter_h", "start", "bioburden (to filtration)"),
          ("filtration", "filling", "max_filter_to_fill_end_h", "end", "sterile bulk (to fill end)"),
          ("filling", "lyophilisation", "max_fill_to_lyo_h", "start", "filled vials → freeze dryer")]
 
@@ -67,7 +67,8 @@ def _h(a, b) -> float:
 
 def hold_phases(ds: Dataset, b: dict) -> list:
     """Planned hold-time phases of one batch: (label, start, end, limit_h)."""
-    st = {s["step"]: s for s in b["steps"]}
+    from .serialize import with_phases
+    st = with_phases(b)
     out = []
     for a, z, key, edge, label in HOLDS:
         if a in st and z in st:

@@ -97,9 +97,8 @@ agent (a deliberate choice: the paper does not need an LLM baseline to make its 
 
 ## Decisions
 
-1. **Open source.** The code, the data generator, the simulator and the sweep are released. Still to
-   choose: the licence (none in the repository yet). Apache-2.0 is a common choice for tools meant for
-   industrial use (explicit patent grant); MIT is simpler; GPL-3.0 keeps derivatives open.
+1. **Open source.** The code, the data generator, the simulator and the sweep are released under the
+   Apache License 2.0 (LICENSE and NOTICE in the repository).
 2. **No comparison against an LLM agent.** The contrast is made conceptually and from the literature.
 3. **Emerging-application paper** (IAAI emerging track or equivalent): AI applied to a real problem,
    not yet deployed; robustness evaluation on generated data; a deployed-application paper may follow a

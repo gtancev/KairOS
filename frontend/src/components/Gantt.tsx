@@ -110,6 +110,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
   const [hidden, setHidden] = useState<Set<string>>(() => readHidden(storageKey));
   const [picker, setPicker] = useState(false);
   const groupsRef = useRef<DataSet<Record<string, unknown>> | null>(null);
+  const selectedIds = useRef<string[]>([]); // re-applied after bars are rewritten (zoom relabels them)
   const collapsedKey = `${storageKey}.collapsed`;
   const changeHidden = (h: Set<string>) => {
     setHidden(h);
@@ -138,6 +139,7 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
       updates.push({ id, content, className: it.cls + extra });
     });
     ds.update(updates as never);
+    if (selectedIds.current.length) (t as unknown as Timeline).setSelection(selectedIds.current);
   };
 
   useEffect(() => {
@@ -429,7 +431,8 @@ export function Gantt({ res, history = [], orders, selected, onSelect, onContext
     if (!t) return;
     const b = res.batches.find((x) => x.order_no === selected);
     const ds = itemsRef.current;
-    t.setSelection(b ? b.steps.map((_, i) => `${b.order_no}|${i}`).filter((id) => !ds || ds.get(id)) : []);
+    selectedIds.current = b ? b.steps.map((_, i) => `${b.order_no}|${i}`).filter((id) => !ds || ds.get(id)) : [];
+    t.setSelection(selectedIds.current);
     // the selected batch stands out: its bars stay, everything else fades
     ref.current?.classList.toggle("has-selection", !!b);
   }, [selected, res]);

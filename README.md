@@ -17,6 +17,23 @@ which equipment** each process order runs, and shows where the shop floor cannot
 | Method | constraint programming (OR-Tools CP-SAT) | capacitated lot-sizing, MILP (SCIP) |
 | Objective | meet due dates, then utilisation, few changeovers, high-speed lines | no backlog > safety stock > low inventory |
 
+## At a glance
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/guide-schedule.png" alt="Schedule"><br><b>Schedule</b>: a foldable bracket per filling line with the steps of its batches; frozen fills 🔒, an incident, the planning time</td>
+<td width="50%" valign="top"><img src="docs/images/readme-chain.png" alt="Equipment"><br><b>Equipment</b>: every unit by type with its utilisation; one selected batch highlighted along its whole chain, with waiting and cleaning of the vessels</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/guide-dashboard.png" alt="Dashboard"><br><b>Dashboard</b>: orders packed late with the reasons, capacity per week, material readiness, disruptions, overdue orders</td>
+<td width="50%" valign="top"><img src="docs/images/guide-dispatch.png" alt="Dispatch list"><br><b>Dispatch list</b>: tasks per shift and area, materials to stage with lots, hold-time deadlines with safety margin; printable</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/guide-board.png" alt="Line board"><br><b>Line board</b>: what every line and unit does now, campaign counts, media fills, hold-time clocks, work in progress</td>
+<td width="50%" valign="top"><img src="docs/images/guide-matrix.png" alt="Equipment matrix"><br><b>Equipment matrix</b>: which compounding and storage vessels each material may use, ticked in the tool</td>
+</tr>
+</table>
+
 **Using the tool** (planners, shift leads, data stewards, administrators): [docs/user-guide.md](docs/user-guide.md).
 
 **How it optimises** (motivation, variables, objective, constraints, with figures): [Optimisation model](#optimisation-model) (also as a PDF:

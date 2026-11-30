@@ -149,7 +149,7 @@ def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, li
     # later. When the line is free only later, the steps not yet run move later within their hold times,
     # so the bulk does not wait for the line longer than allowed.
     clean = P["vessel_clean_h"]
-    c_lo, f_lo, d_lo = now_h, 0, 0
+    c_lo, f_lo, d_lo, fill_lo = now_h, 0, 0, 0
     d_at = None
     for _ in range(4 * H):
         if d_at != d_lo:
@@ -188,7 +188,7 @@ def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, li
                 after_l = line.clean_h + (line.ext_clean_h if (line_state[l][1] + 1) % camp == 0 else 0)
                 last_c = line_state[l][2]
                 setup_l = co_fill if last_c and last_c != mat.container else 0
-                t0 = earliest(l, max(fl_e, now_h, lb.get("fill", 0), line_state[l][0] + setup_l) - setup_l,
+                t0 = earliest(l, max(fl_e, now_h, lb.get("fill", 0), fill_lo, line_state[l][0] + setup_l) - setup_l,
                               fd_l + after_l + setup_l, H)
                 if t0 is not None and (best is None or t0 + setup_l < best[0]):
                     best = (t0 + setup_l, l, fd_l, setup_l)
@@ -196,6 +196,12 @@ def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, li
                 return None
             fs, lid, fd, setup = best
         fe = fs + fd
+        if mat.is_lyo and "fill_s" not in fixed and "lyo_s" not in fixed:
+            # the filled vials may wait only briefly for a freeze dryer: fill later if none is free in time
+            ly = first_free(units("LYO"), fe, mat.lyo_cycle_h + P["lyo_turnaround_h"], H)
+            if ly is not None and ly[0] > fe + P["max_fill_to_lyo_h"]:
+                fill_lo = ly[0] - P["max_fill_to_lyo_h"] - fd
+                continue
         if "fill_s" not in fixed and "filt_s" not in fixed and fe - fl_e > P["max_filter_to_fill_end_h"]:
             want_f = fe - P["max_filter_to_fill_end_h"] - P["filtration_h"]  # filtration as late as the hold needs
             if "comp_s" in fixed:  # compounded already: only as late as the bioburden hold allows

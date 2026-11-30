@@ -649,7 +649,8 @@ planner constraints) keep their order-number sequence: $`S_{b,\mathrm{f\kern0.03
   where and when it ran (SAP confirmations applied), the remaining steps go to the earliest free time after their
   predecessor, and a storage vessel must be free when a bulk is filtered into it. If the line is free only later,
   the steps not yet run (dispensing, compounding, filtration) move later within their hold times, so the bulk does
-  not wait longer than allowed (a hold time already broken does not block the placement). Then it places all other
+  not wait longer than allowed; likewise a lyophilised batch fills only when a freeze dryer will be free within
+  the fill-to-lyo hold (a hold time already broken does not block the placement). Then it places all other
   orders around them, pinned (frozen) orders first at their pinned fill start. Old positions are not reused: with
   unconfirmed steps merely moved to "now", they collide with what ran since. Because the placement covers only
   part of the variables, a short phase with `fix_variables_to_their_hinted_value` completes it (first with the

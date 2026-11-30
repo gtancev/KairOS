@@ -5,6 +5,8 @@
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 \usepackage{xcolor}
@@ -78,7 +80,10 @@ Symbolic optimisation offers the opposite: constraints that hold by construction
 checked. In a GMP environment, where every automated decision must be explainable and the system validated,
 we argue that the second family should decide whenever the problem can be stated precisely.
 
-This paper presents KairOS, an open-source scheduler built on this premise.
+This paper presents KairOS, an open-source scheduler built on this premise. In the operating-model
+framework of~\cite{tancev2026adoption}, it implements the \emph{automate} and \emph{govern} steps for
+production scheduling, an application previously classified as lacking pharmaceutical-context
+evidence~\cite{tancev2026ipa}.
 Our contributions are:
 \begin{itemize}
 \item \textbf{The tool:} an end-to-end decision system for aseptic fill-finish, from master data and ERP
@@ -129,21 +134,74 @@ the medicinal product lifecycle~\cite{emaai}.
 \section{Requirements from the Operating Model}
 \label{sec:req}
 
-KairOS makes part of the manufacturing operating model executable. The requirements follow from it:
+KairOS is designed from an operating-model view of AI in pharmaceutical manufacturing, developed in
+earlier work~\cite{tancev2026adoption,tancev2026ipa}. Its central claim is that AI creates value at scale
+only when the operating model is redesigned around it, not when it is inserted into existing workflows.
+The redesign follows the \emph{Transformation Sequence}: reduce, standardise, digitise, automate,
+augment, govern~\cite{tancev2026adoption}. Two distinctions from that work shape the requirements. First,
+\emph{routing functions}, in which a person moves information or applies a documented rule, should be
+automated, while \emph{judgment functions} stay with people. Second, \emph{waste friction}, such as
+re-entering data or rebuilding a schedule by hand, should be removed, while \emph{control friction}, such as
+independent QA review or a signed approval, exists on purpose and must be preserved~\cite{tancev2026ipa}.
+
+For drug product manufacturing, the target operating model has a scheduling optimisation engine that
+confirms batches to lines under capacity, campaign, maintenance and regulatory constraints, and a planner
+who is invoked by exception, when the engine flags a constraint it cannot resolve~\cite{tancev2026adoption}.
+In a portfolio assessment of 49 AI applications across the pharmaceutical value chain, constraint-based
+production scheduling was classified as \emph{Research}: the method class is mature in other industries,
+but a GxP-coupled capacity and constraint model and pharmaceutical-context evidence were
+missing~\cite{tancev2026ipa}. KairOS supplies such a model for aseptic fill-finish and evidence on
+generated data; production evidence requires a pilot. Table~\ref{tab:sequence} maps the sequence to KairOS.
+
+\begin{table}[t]
+\caption{The Transformation Sequence~\cite{tancev2026adoption} applied to fill-finish scheduling}
+\label{tab:sequence}
+\centering
+\footnotesize
+\begin{tabular}{@{}L{0.15\columnwidth}L{0.36\columnwidth}L{0.39\columnwidth}@{}}
+\toprule
+Step & Fill-finish scheduling & KairOS \\
+\midrule
+Reduce & Building a schedule is a routing function: documented rules applied to orders, master data and
+  confirmations & Rules stated as a constraint model (Section~\ref{sec:core}); disposition and
+  prioritisation stay with people \\
+Standardise & Hold times, equipment eligibility, cleaning and changeover rules explicit and consistent &
+  Typed master data, equipment matrix, one owner per table \\
+Digitise & Orders and confirmations flow without manual re-entry & File and S/4HANA connectors, outbox for
+  process orders \\
+Automate & Deterministic, rule-based planning, not machine learning & CP-SAT decision core with warm start
+  and independent rule check \\
+Augment & Forecasts and predicted downtime feed the plan & Not in scope; incidents and maintenance windows
+  enter as constraints \\
+Govern & Planner invoked by exception; accountability explicit & Fallback stages with reported
+  relaxations, audit trail, e-signature \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+From this view follow five requirements:
 \begin{itemize}
-\item \textbf{Decision rights.} The planner proposes and publishes (with an electronic signature); the shop
-  floor executes and confirms; quality assurance holds or rejects batches; the ERP system (SAP S/4HANA)
-  remains the system of record.
-\item \textbf{Data ownership.} Each table has one owner (ERP or KairOS); imports never overwrite data owned
-  by the other side.
-\item \textbf{Cadence and feedback.} Plans are rebuilt as confirmations arrive; executed steps stay fixed;
-  published decisions move only for a reason.
-\item \textbf{Compliance.} Validated hold times and equipment eligibility are never traded off; every change
-  is audited.
-\item \textbf{Explainability.} When not every rule or due date can be met, the plan states what was relaxed
-  and why.
+\item \textbf{Decision rights.} The accountability architecture assigns each decision to the system, to
+  the system with human approval, or to human judgment~\cite{tancev2026adoption}. KairOS proposes the plan;
+  the planner publishes it with an electronic signature; the shop floor executes and confirms; quality
+  assurance holds or rejects batches; the ERP system (SAP S/4HANA) remains the system of record.
+\item \textbf{Data ownership.} Standardisation and digitisation precede automation. Each table has one
+  owner (ERP or KairOS), and imports never overwrite data owned by the other side.
+\item \textbf{Cadence and feedback.} Plans are rebuilt as confirmations arrive, not in a weekly cycle;
+  executed steps stay fixed; published decisions move only for a reason.
+\item \textbf{Compliance as control friction.} Validated hold times and equipment eligibility are never
+  traded against lateness; every change is audited.
+\item \textbf{Exceptions, not every plan, need attention.} When not every rule or due date can be met, the
+  plan states what was relaxed and why, so that the planner's attention goes where it changes the outcome,
+  the pattern called \emph{information-proportional attention} in~\cite{tancev2026ipa}.
 \end{itemize}
-\todo{Map each requirement to the operating-model framework of the author's research.}
+
+The transition model of~\cite{tancev2026adoption} distinguishes a \emph{Validation} phase, in which the
+system recommends and the human decides, from a \emph{Delegation} phase, in which the system operates within
+validated boundaries and the human is invoked by exception. KairOS operates in Validation: every plan is
+reviewed and signed. Its rule check, audit trail and reported relaxations are the evidence that a move to
+Delegation would rest on, for example publishing re-plans without relaxations automatically. The evaluation
+in Section~\ref{sec:eval} measures how often a planner would be invoked.
 
 % =====================================================================
 \section{Design Principles}
@@ -170,7 +228,7 @@ strength where a problem cannot be stated precisely. Fill-finish scheduling can 
 \label{tab:contrast}
 \centering
 \small
-\begin{tabular}{@{}p{2.1cm}p{2.7cm}p{2.7cm}@{}}
+\begin{tabular}{@{}L{2.1cm}L{2.7cm}L{2.7cm}@{}}
 \toprule
 Property & Agentic AI (LLM agents) & KairOS \\
 \midrule
@@ -261,7 +319,7 @@ no test on the demonstration data had exposed (Table~\ref{tab:defects}).
 \label{tab:defects}
 \centering
 \footnotesize
-\begin{tabular}{@{}p{0.27\columnwidth}p{0.36\columnwidth}p{0.27\columnwidth}@{}}
+\begin{tabular}{@{}L{0.27\columnwidth}L{0.36\columnwidth}L{0.27\columnwidth}@{}}
 \toprule
 Defect & Symptom & Found by \\
 \midrule
@@ -336,8 +394,18 @@ places batches in process without shifting earlier steps within their hold times
 plan in natural language, as long as the decision and its verification stay with the model.
 \textbf{Limitations.} The evaluation uses generated data and a simulated shop floor; a pilot at a site with
 planner feedback is the next step. The model omits personnel, QC laboratory capacity and shelf life.
-\textbf{Validation.} An explicit model and generated test cases suit computerised system validation;
-\todo{relate to GAMP 5 and the EU AI Act.}
+\textbf{Validation and regulation.} GAMP~5 asks for validation proportionate to risk and fitness for
+intended use. For deterministic software, intended behaviour is specified through code and configuration;
+for machine learning, behaviour also depends on training data, which adds the validated operating space,
+drift monitoring and revalidation after retraining to the validation package~\cite{tancev2026ipa}. KairOS
+learns nothing from data: its behaviour is fully specified by the model in Section~\ref{sec:core}, which
+serves as the functional specification, and the generator and simulator provide reproducible test cases
+for every release. Under the EU AI Act, scheduling applications do not process patient data and are not
+automatically high-risk; classical rather than LLM governance applies~\cite{tancev2026ipa}. LLM-based
+systems, by contrast, carry residual failure modes such as hallucination and output boundary violations
+that validation cannot be assumed to eliminate, and agentic systems require governance one level above the
+equivalent single-inference tool~\cite{tancev2026llm}. The validation burden of an agentic scheduler would
+therefore be higher, for a decision that a deterministic method can make with guarantees.
 
 % =====================================================================
 \section{Conclusion}

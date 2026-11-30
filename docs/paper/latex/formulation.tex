@@ -21,7 +21,7 @@ the window.
 \label{tab:params}
 \centering
 \footnotesize
-\begin{tabular}{@{}lp{6.2cm}@{}}
+\begin{tabular}{@{}lL{6.2cm}@{}}
 \toprule
 $p_{b,s}$ & duration of step $s$ (master data) \\
 $f_{b,\ell}$ & fill time of $b$ on line $\ell$ (batch size / fill rate) \\
@@ -46,7 +46,7 @@ $\pi_b, \theta_b$ & pinned fill start (planner or frozen zone); published fill s
 \label{tab:vars}
 \centering
 \footnotesize
-\begin{tabular}{@{}lp{6.2cm}@{}}
+\begin{tabular}{@{}lL{6.2cm}@{}}
 \toprule
 $S_{b,s} \in \mathbb{Z}$ & start of step $s$; end $E_{b,s} = S_{b,s} + p_{b,s}$, for filling
   $E_{b,\fl} = S_{b,\fl} + d_b$ \\

@@ -24,10 +24,15 @@ still help around it (data preparation, explanation) without taking the decision
 
 ## Position in the operating model
 
-KairOS makes part of the manufacturing operating model executable: decision rights (planner proposes and
-publishes with an e-signature, shop floor executes and confirms, QA holds and rejects, SAP remains the
-system of record), data ownership per table, the cadence of re-planning, and the feedback loop from
-confirmations to the next plan. The paper uses this as the requirements frame.
+Framed by the author's operating-model work: *From Adoption to Transformation* (Transformation Sequence:
+reduce, standardise, digitise, automate, augment, govern; Validation and Delegation phases; routing versus
+judgment functions) and *Information-Proportional Attention* (waste versus control friction; readiness
+classification, in which constraint-based production scheduling is Research for lack of a GxP-coupled
+constraint model and pharmaceutical evidence; governance: not automatically high-risk under the EU AI Act,
+classical rather than LLM governance). KairOS implements the automate and govern steps for fill-finish
+scheduling and operates in the Validation phase; its reported relaxations measure how often a planner
+would be invoked under Delegation. The LLM risk-engineering preprint supplies the governance argument
+against an agentic scheduler (agentic systems one governance level higher).
 
 ## Contributions (as a tool paper)
 

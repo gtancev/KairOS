@@ -234,7 +234,7 @@ export interface OperationalResult {
   batches: Batch[];
   notes: string[];
   unscheduled: { order_no: string; material: string; reason: string }[];
-  pins_missed: { order_no: string; wanted: string; got: string }[];
+  pins_missed: { order_no: string; wanted: string; got: string; wanted_line?: string; got_line?: string }[];
   material_policy: string;
   lines: Record<string, { name: string; line_type: string }>;
   line_events: {

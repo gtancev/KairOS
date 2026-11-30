@@ -65,7 +65,7 @@ class OwnershipError(StoreError):
     """The table is maintained in SAP: change it by import, not in the screens."""
 
 
-def check_dataset(data_dir: Path) -> None:
+def check_dataset(data_dir: Path, known_problems: list | None = None) -> None:
     """Raise StoreError with a readable message if the master data is inconsistent."""
     try:
         ds = load_dataset(data_dir)
@@ -145,8 +145,20 @@ def check_dataset(data_dir: Path) -> None:
             probs.append(f"downtime: unknown resource {d.resource}")
         if d.end <= d.start:
             probs.append(f"downtime {d.resource}: end must be after start")
-    if probs:
-        raise StoreError("; ".join(probs[:8]))
+    new = [x for x in probs if x not in (known_problems or ())]
+    if new:
+        raise StoreError("; ".join(new[:8]))
+
+
+def dataset_problems(data_dir: Path) -> list:
+    """Problems the data already has (e.g. edited outside the tool): a write is refused only for problems it adds."""
+    try:
+        check_dataset(data_dir)
+    except StoreError as e:
+        return str(e).split("; ")
+    except Exception:
+        return []
+    return []
 
 
 class Store:
@@ -394,7 +406,7 @@ class Store:
                 (trial / TABLES[table]).write_text(buf.getvalue())
             else:
                 raise KeyError(table)
-            check_dataset(trial)
+            check_dataset(trial, known_problems=dataset_problems(dd))
             if dry_run:
                 return None
             name = "params.json" if table == "params" else TABLES[table]

@@ -57,6 +57,7 @@ class Order:
     target_fill_start: datetime | None = None  # published fill start: moving away costs a little (stability)
     due: datetime | None = None  # SAP basic finish date: packed by then
     status: str = ""  # SAP system status (CRTD, REL, PCNF)
+    line_soft: bool = False  # pin_line comes from the frozen zone: a target once pins cannot all be met
 
 
 # schedule values per order: start times and assigned units, used for warm starts and to
@@ -66,6 +67,10 @@ UNIT_KEYS = {"thaw": "thaw_unit", "disp": "disp_unit", "vessel": "vessel_unit", 
              "insp": "insp_unit", "asm": "asm_unit", "pack": "pack_unit"}
 STEP_OF_UNIT = {"thaw": "thaw_s", "disp": "disp_s", "vessel": "comp_s", "recv": "filt_s", "lyo": "lyo_s", "insp": "insp_s",
                 "asm": "asm_s", "pack": "pack_s"}
+# steps after filling/freeze-drying: re-placed when not started (their old slots are no guide)
+DOWNSTREAM = ("insp_s", "asm_s", "pack_s")
+DOWNSTREAM_KEYS = {"insp_s": "insp_s", "insp_unit": "insp_s", "asm_s": "asm_s", "asm_unit": "asm_s",
+                   "pack_s": "pack_s", "pack_unit": "pack_s"}
 LB_OF_STEP = {"thaw_s": "thaw", "disp_s": "disp", "fill_s": "fill", "insp_s": "insp", "asm_s": "asm", "pack_s": "pack"}
 
 
@@ -413,8 +418,10 @@ def solve_operational(
         lines_ok = [l.line_id for l in ds.lines.values() if ds.can_fill(l, mat)]
         if fix_lines and o.planned_line in lines_ok:
             lines_ok = [o.planned_line]
+        lines_all = None
         if o.pin_line:
             if o.pin_line in lines_ok:
+                lines_all = lines_ok if o.line_soft and len(lines_ok) > 1 else None
                 lines_ok = [o.pin_line]
             else:
                 notes.append(f"{o.order_no}: line {o.pin_line} cannot fill {mat.fmt}, pin ignored")
@@ -427,9 +434,9 @@ def solve_operational(
             lb["fill"] = max(lb["fill"], nb_h)
         if "fill_s" in fixed:
             lines_ok = [prev["line_id"]]
-            pin_h = None
+            pin_h, lines_all = None, None
         prepared.append({"o": o, "mat": mat, "prod": ds.products[mat.product_id], "lb": lb,
-                         "lines_ok": lines_ok, "pin_h": pin_h, "ready": ready, "fixed": fixed,
+                         "lines_ok": lines_ok, "lines_all": lines_all, "pin_h": pin_h, "ready": ready, "fixed": fixed,
                          "fixed_units": fixed_units, "target_h": to_h(o.target_fill_start, ceil=False),
                          "must_soft": _hold_already_broken(fixed, ds.products[mat.product_id], mat, P, now_h, lines_ok),
                          "fill_done": _fill_done(ds, fixed, prev, mat, now_h),
@@ -473,6 +480,8 @@ def solve_operational(
         if mat.is_lyo:
             spans.append(("lyo_unit", "lyo_s", mat.lyo_cycle_h + P["lyo_turnaround_h"]))
         for uk, sk, d in spans:
+            if sk in DOWNSTREAM and sk not in p["fixed"]:
+                continue  # not started: placed afresh (an outdated slot would block others and drift later)
             if uk in r and sk in r and d:
                 extra.setdefault(r[uk], []).append((r[sk], r[sk] + d, mat.container if uk == "insp_unit" else None))
         if "fill_s" in r and "fill_d" in r and "line_id" in r:
@@ -547,6 +556,10 @@ def solve_operational(
         unit_intervals = {u: [] for u in ds.units}
         batches = []
         for p in prepared:
+            if soft_pins and p["lines_all"]:
+                # frozen order whose pins cannot all be met: its line becomes a target too, so it can move to
+                # another line instead of waiting out a shutdown or maintenance on its own (stages only relax)
+                p["lines_ok"] = p["lines_all"]
             o, mat, prod, lb = p["o"], p["mat"], p["prod"], p["lb"]
             bid = o.order_no
             b = {"p": p, "v": {}, "lits": {}}
@@ -785,6 +798,9 @@ def solve_operational(
             model.Add(makespan >= b["end"])
         pref = sum(int(10 * ds.lines[lid].preference_cost) * a for (_, lid, _), a in assign.items())
         devs = sum(1000 * b["dev"] for b in batches if "dev" in b)
+        # a frozen order off its published line costs as much as two days off its pinned fill start
+        devs += sum(48000 * a for (i, lid, _), a in assign.items()
+                    if batches[i]["p"]["lines_all"] and lid != batches[i]["p"]["o"].pin_line)
         devs += sum(int(P.get("stability_weight", 30)) * b["drift"] for b in batches if "drift" in b)
         devs += sum(10000 * ex for b in batches for ex in b.get("excess", []))
         devs += sum(int(P.get("hold_margin_weight", 2000)) * use for b in batches for _n, use in b.get("margin", []))
@@ -861,12 +877,18 @@ def solve_operational(
                     continue
                 pp = batches[idx[no]]["p"]
                 same_pin = pp["pin_h"] is not None and r.get("fill_s") == pp["pin_h"]  # frozen where it was
-                if not constrained(pp) or same_pin:
-                    pl[idx[no]] = dict(r)
+                # a batch in process stays in the hint (unless the planner held or moved it): left out, the search
+                # must place it and every later line position (campaign cleanings, changeovers) shifts
+                in_process = pp["fixed"] and not (pp["o"].hold_until or pp["o"].not_before or
+                                                  pp["o"].pin_line and not pp["o"].line_soft)
+                if not constrained(pp) or same_pin or in_process:
+                    # downstream steps that have not started are left to the solver (see extra above)
+                    pl[idx[no]] = {k: x for k, x in r.items()
+                                   if not (k in DOWNSTREAM_KEYS and DOWNSTREAM_KEYS[k] not in pp["fixed"])}
         for i, r in (greedy or {}).items():
             pin = batches[i]["p"]["pin_h"]
-            if pin is not None and r.get("fill_s") != pin:
-                continue  # greedy could not meet the pin: leave this order to the solver
+            if pin is not None and r.get("fill_s") != pin and not soft_pins:
+                continue  # greedy could not meet the pin: leave this order to the solver (unless pins are targets)
             pl.setdefault(i, dict(r))
         # line positions follow the fill order of the combined placement
         by_line = {}
@@ -899,19 +921,22 @@ def solve_operational(
                     model.Proto().solution_hint.values.extend(resp.solution)
                     done = True
                     break
-            if not done:
-                add_hints(model, batches, assign, slots, makespan, pl, "times")
         solver = cp_model.CpSolver()
+        if pl and not done:  # the placement contradicts the model somewhere: let CP-SAT repair it
+            add_hints(model, batches, assign, slots, makespan, pl, "times")
+            solver.parameters.repair_hint = True
         solver.parameters.max_time_in_seconds = max(1.0, time_limit_s - spent)
         solver.parameters.num_workers = workers
         st = solver.Solve(model)
         return solver, st, batches, assign, slots, makespan
 
+    found = (cp_model.OPTIMAL, cp_model.FEASIBLE)
+    # each stage relaxes the previous one; move on when a stage is infeasible or finds no plan in its time
     solver, st, batches, assign, slots, makespan = run(soft_pins=False)
-    if st == cp_model.INFEASIBLE and any(p["pin_h"] is not None for p in prepared):
+    if st not in found and any(p["pin_h"] is not None for p in prepared):
         notes.append("pinned fill starts cannot all be met; pins treated as targets")
         solver, st, batches, assign, slots, makespan = run(soft_pins=True)
-    if st == cp_model.INFEASIBLE and any(p["fixed"] for p in prepared):
+    if st not in found and any(p["fixed"] for p in prepared):
         # a batch already in process cannot respect its hold times any more (hold, incident):
         # schedule everything else and report it, instead of failing the whole plan
         solver, st, batches, assign, slots, makespan = run(soft_pins=True, soft_waits=True)
@@ -930,6 +955,9 @@ def solve_operational(
                 notes.append(note)
     status = solver.StatusName(st)
     if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        if sub and greedy is None:  # not even one batch after the other fits: too little capacity for the window
+            raise RuntimeError(f"No feasible schedule found ({status}): the orders do not fit within the window "
+                               f"plus {slack_days} days (capacity).")
         raise RuntimeError(f"No feasible schedule found ({status}). Try a longer solver time or remove planner constraints.")
     if hint and warm and inproc:
         notes.append("warm start: batches in process as before, the others placed greedily" if greedy is not None
@@ -961,6 +989,7 @@ def solve_operational(
         r["status"] = o.status
         r["lb"] = p["lb"]
         r["pin_line"] = o.pin_line
+        r["line_soft"] = bool(p["lines_all"])  # frozen line: a target once pins cannot all be met
         r["pin_fill_start_h"] = p["pin_h"]
         r["not_before_h"] = to_h(o.not_before)
         r["hold_until_h"] = to_h(o.hold_until)
@@ -969,8 +998,10 @@ def solve_operational(
         for n, h in r["margin_used"].items():
             notes.append(f"{o.order_no}: {HOLD_LABEL[n]} uses {h} h of its {margin_h(HOLD_PARAM[n])} h safety margin "
                          f"(limit {P[HOLD_PARAM[n]]} h)")
-        if p["pin_h"] is not None and r["fill_s"] != p["pin_h"]:
-            pins_missed.append({"order_no": o.order_no, "wanted_h": p["pin_h"], "got_h": r["fill_s"]})
+        if p["pin_h"] is not None and (r["fill_s"] != p["pin_h"] or o.pin_line and r["line_id"] != o.pin_line):
+            pins_missed.append({"order_no": o.order_no, "wanted_h": p["pin_h"], "got_h": r["fill_s"],
+                                **({"wanted_line": o.pin_line, "got_line": r["line_id"]}
+                                   if o.pin_line and r["line_id"] != o.pin_line else {})})
         out_batches.append(r)
     by_slot = {(r["line_id"], r["line_slot"]): r for r in out_batches}
     for lid, sl in slots.items():

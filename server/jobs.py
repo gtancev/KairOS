@@ -56,20 +56,34 @@ def run_job(root: str, job_id: str) -> None:
             hint, actual = apply_actuals(ds, hint, orders, origin, now)
             kw = dict(time_limit_s=float(params.get("time_limit", 60)), fix_lines=bool(params.get("fix_lines", False)),
                       workers=threads, reservations=reservations, now=now, line_start=line_start, warm=warm)
-            try:
-                res = solve_operational(ds, now, orders, hint=hint, **kw)
-            except RuntimeError:
-                if not actual:
-                    raise
+            def attempt(**more):
                 try:
-                    res = solve_operational(ds, now, orders, hint=relax_units(hint, actual), **kw)
+                    return solve_operational(ds, now, orders, hint=hint, **kw, **more)
+                except RuntimeError:
+                    if not actual:
+                        raise
+                try:
+                    res = solve_operational(ds, now, orders, hint=relax_units(hint, actual), **kw, **more)
                     res.notes.append("⚠ the confirmed operations could not keep their reported equipment; "
                                      "the scheduler reassigned it (check the confirmations in SAP)")
                 except RuntimeError:
                     res = solve_operational(ds, now, orders, hint=release_running(relax_units(hint, actual), actual,
-                                                                                  origin, now), **kw)
+                                                                                  origin, now), **kw, **more)
                     res.notes.append("⚠ operations reported as running break a rule of the plan (e.g. no cleaning "
                                      "before a fill); they are planned from now on: check the confirmations in SAP")
+                return res
+
+            try:
+                res = attempt()
+            except RuntimeError as e:
+                if "(capacity)" not in str(e):
+                    raise
+                # too little capacity: the orders do not fit within the window plus 28 days; plan with a longer
+                # tail instead of failing, and say so
+                res = attempt(slack_days=120)
+                res.notes.insert(0, "⚠ capacity: the open orders do not fit within the window plus 28 days; planned up "
+                                    f"to {int(ds.params.get('horizon_days', 42)) + 120} days ahead (check equipment, "
+                                    "downtime and order volume)")
             extra = {"now": now, "frozen_h": frozen_h, "frozen": frozen, "affected": affected,
                      "cancelled": cancelled, "incidents": incidents,
                      "published_at": (published or {}).get("published_at"),

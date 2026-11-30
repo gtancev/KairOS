@@ -52,7 +52,7 @@ def timeline():
     s.o.append(f'<line x1="{x_now}" y1="{y0-14}" x2="{x_now}" y2="{ax}" stroke="#b8423a" stroke-width="2"/>')
     notes = [
         (x_hist, x_now, ["Steps that started: fixed.", "Confirmed steps show the", "SAP times; produced batches", "stay visible for a year."]),
-        (x_now, x_frz, ["Published fills keep line", "and start time. Moves only", "for incidents, holds,", "unfreeze or shop delays."]),
+        (x_now, x_frz, ["Published fills keep line", "and start; they move only for", "incidents, holds, unfreeze or", "delays (to another line if need be)."]),
         (x_frz, x_win, ["Re-optimised on every run for due dates, then utilisation.",
                         "Moving a published order has a cost, so only",
                         "what helps moves. Late orders may end up to",

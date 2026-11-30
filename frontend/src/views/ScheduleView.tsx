@@ -192,7 +192,7 @@ export function ScheduleView({ scenario, jobs, refresh, focus, onJob, onError, o
       )}
       {!eq && res && res.pins_missed.length > 0 && (
         <div className="banner">
-          Not every pin could be met: {res.pins_missed.map((p) => `${p.order_no} wanted ${fmtTime(p.wanted)}, got ${fmtTime(p.got)}`).join("; ")}
+          Not every pin could be met: {res.pins_missed.map((p) => `${p.order_no} wanted ${fmtTime(p.wanted)}${p.wanted_line ? ` on ${res.lines[p.wanted_line]?.name ?? p.wanted_line}` : ""}, got ${fmtTime(p.got)}${p.got_line ? ` on ${res.lines[p.got_line]?.name ?? p.got_line}` : ""}`).join("; ")}
         </div>
       )}
       {!res && !loading && (

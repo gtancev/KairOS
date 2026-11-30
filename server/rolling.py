@@ -149,6 +149,8 @@ def apply_actuals(ds: Dataset, hint: dict | None, orders: list, origin: datetime
                     if planned < lb:
                         shift += lb - planned
                         planned = lb
+                    if key == "comp_s" and "filt_s" in h:  # the filtration phase moves with its compounding
+                        h["filt_s"] += planned - h[key]
                     h[key] = planned  # not before now: SAP has no confirmation, so it has not started
                 continue
             res = wc_res.get(c.work_center)
@@ -292,7 +294,7 @@ def build_orders(doc: dict, published: dict | None, now: datetime | None, frozen
                 target = fill
         orders.append(Order(o["order_no"], o["material"], o.get("planned_line"), pin_line, pin_fill,
                             when(o.get("not_before")), hold, target, parse_day(o["due"]) if o.get("due") else None,
-                            o.get("status", "")))
+                            o.get("status", ""), line_soft=o["order_no"] in frozen and not o.get("pin_line")))
     orders.sort(key=lambda x: (x.due or datetime.max, x.order_no))  # earlier due dates draw materials first
     return orders, frozen, affected, cancelled
 
@@ -365,7 +367,9 @@ def simulate_sap(store, sid: str, days: float) -> dict:
                     break  # has not started yet; later steps neither
             dur = when(st["end"]) - when(st["start"])
             end = a0 + dur
-            row = {"order_no": b["order_no"], "operation": opno, "work_center": ds.work_center(st["resource"]),
+            # an operation already reported as running stays on its work centre, wherever the plan now has it
+            wc_row = r["work_center"] if r and r.get("work_center") else ds.work_center(st["resource"])
+            row = {"order_no": b["order_no"], "operation": opno, "work_center": wc_row,
                    "actual_start": a0.isoformat(timespec="minutes"),
                    "actual_end": end.isoformat(timespec="minutes") if end <= new_now else "",
                    "final": "X" if end <= new_now else ""}

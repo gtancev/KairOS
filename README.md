@@ -247,7 +247,9 @@ connector, not by rebuilding. See [docs/sap-mapping.md](docs/sap-mapping.md).
 - **Publish:** makes the current schedule the version the shop floor works with and queues the changed dates for
   SAP. Later solves report how many orders moved against it.
 - **Frozen zone (default 14 days, `frozen_h` = 336):** published orders that fill within 14 days of now keep their
-  filling line and fill start, marked 🔒. The steps before the fill follow from the hold times; visual inspection,
+  filling line and fill start, marked 🔒. If shop-floor delays make that impossible, the order moves as little as
+  possible, and to another line only if its own is unavailable for long (a line change costs as much as two days
+  off the pinned start); the note "Not every pin could be met" names the old and new line. The steps before the fill follow from the hold times; visual inspection,
   assembly and packaging stay free, so inspection can still group formats to save changeovers. Unpublished orders
   can be placed in free gaps of the frozen zone. The freeze is not absolute:
   - **Incident:** "L2 down from … until (expected) …". A step already running finishes, then the resource is
@@ -475,6 +477,7 @@ weighted sum:
 \;+\; \underbrace{w_\mu \sum_{b,j} m_{b,j}}_{\text{safety margin}}
 \;+\; \underbrace{w_\varepsilon \sum_{b,j} \varepsilon_{b,j}}_{\text{hold exceeded}}
 \;+\; \underbrace{w_\psi \sum_b \psi_b}_{\text{missed pins}}
+\;+\; \underbrace{w_\lambda \sum_{b \in \mathcal{F}} \sum_{\ell \ne \lambda_b,\,k} a_{b,\ell,k}}_{\text{frozen line changed}}
 \;+\; \underbrace{w_\rho \sum_b \rho_b}_{\text{plan stability}} \\
 & +\; \underbrace{w_\chi \Big(\sum_{\ell,k} \chi_{\ell,k} + \sum_{u}\sum_{b,b' : c_b \ne c_{b'}} z^u_{b,b'}\Big)}_{\text{changeovers}}
 \;+\; \underbrace{10 \sum_{b,\ell,k} \kappa_\ell \, a_{b,\ell,k}}_{\text{line preference}}
@@ -487,11 +490,13 @@ weighted sum:
 | $`w_\varepsilon`$ | fixed | 10 000 |
 | $`w_\mu`$ | `hold_margin_weight` | 2 000 |
 | $`w_\psi`$ | fixed | 1 000 |
+| $`w_\lambda`$ | fixed, per line change | 48 000 (two days off the pinned start) |
 | $`w_T`$ | `tardiness_weight` | 500 |
 | $`w_\chi`$ | fixed | 50 |
 | $`w_\rho`$ | `stability_weight` | 30 |
 
-The order of the weights encodes the priorities: never exceed a validated hold time; keep the safety margin;
+$`\mathcal{F}`$ are the frozen orders and $`\lambda_b`$ their published line; the line-change term exists only in
+fallback stage 2 and later (see constraint 7). The order of the weights encodes the priorities: never exceed a validated hold time; keep the safety margin;
 keep pins and the frozen zone; then meet due dates; then avoid changeovers, keep the published plan, prefer the
 fast lines and finish early. The weights for lateness and stability are per hour, so one hour late costs as
 much as moving a published order by about 17 hours.
@@ -613,7 +618,10 @@ $`o_\ell`$ and the container the line continues from, instead of taking a slot.
 \end{aligned}
 ```
 
-A line pin restricts $`\mathcal{L}_b`$ to one line in all stages.
+A planner's line pin restricts $`\mathcal{L}_b`$ to one line in all stages. The line of a frozen order
+(its published line $`\lambda_b`$) does so in stage 1; from stage 2 on, it becomes a target like its fill start:
+$`\mathcal{L}_b`$ is the full set of lines that can fill it, and a change costs $`w_\lambda`$. Otherwise a frozen order
+whose slot became impossible would wait out a shutdown or maintenance of its line instead of moving.
 
 **(8) Lateness and makespan.**
 
@@ -631,16 +639,23 @@ planner constraints) keep their order-number sequence: $`S_{b,\mathrm{f\kern0.03
 *What the model treats as history, frozen, optimised and look-ahead.*
 
 - **Rolling window.** The model covers the open process orders from the planning time over `horizon_days` (42);
-  batches may end up to 28 days later, so late orders still get a position and show their lateness. Firmed planned
+  batches may end up to 28 days later, so late orders still get a position and show their lateness. If even that
+  is too short (too little capacity for the order book), the model is solved again with 120 days and a warning
+  says so, instead of returning no plan. Firmed planned
   orders after the window are only shown as a look-ahead. With *follow real time* the model is rebuilt every hour.
 - **Warm start.** A greedy schedule (pinned orders first, then earliest due date; each batch at the earliest time
   its whole chain of steps fits) gives a first solution. On a re-optimisation, batches in process and frozen
-  orders keep their previous placement and the greedy places the rest around them. Because these placements cover
-  only part of the variables, a short phase with `fix_variables_to_their_hinted_value` completes them (first with
-  the units, then with the times only); the full assignment is then passed to CP-SAT as a solution hint.
-- **Fallback stages.** If the model has no solution:
+  orders keep their previous placement up to the fill (with the SAP confirmations applied), and the greedy places
+  the rest around them; inspection, assembly and packaging that have not started are placed afresh, so an
+  outdated slot cannot drift later from plan to plan. A batch in process always stays in this placement: left out,
+  every later line position would shift (campaign cleanings, changeovers) and none of it would fit. Because the
+  placements cover only part of the variables, a short phase with `fix_variables_to_their_hinted_value` completes
+  them (first with the units, then with the times only); the full assignment is then passed to CP-SAT as a
+  solution hint. If neither completes, CP-SAT gets the times with `repair_hint`.
+- **Fallback stages.** If a stage is infeasible or finds no solution within its time:
   1. all pins hard ($`\psi`$ absent);
-  2. pins become targets with weight $`w_\psi`$ ("Not every pin could be met");
+  2. pins become targets with weight $`w_\psi`$, the frozen line too, with $`w_\lambda`$ ("Not every pin could be
+     met");
   3. hold times of batches already in process may be exceeded with weight $`w_\varepsilon`$, and the batch is
      reported so QA can decide (reject or deviation).
 - **Time limit.** 60 s by default (selectable 15–300 s); CP-SAT runs with all cores (`SOLVER_THREADS`).
@@ -788,6 +803,25 @@ Outputs go to `output/`: `tactical_plan.csv`, `tactical_utilization.csv`, `tacti
 
 `kairos/validate.py` re-checks every operational schedule against the rules independently of the
 solver model, so a modelling error shows up as a violation instead of a plausible-looking Gantt chart.
+
+### Robustness tests
+
+The demo dataset comes from one fixed seed (42), so passing tests could mean "works for that dataset". `tests/test_robustness.py`
+therefore generates datasets from other seeds and stress variants of them, and rolls each forward over simulated SAP days
+with random shop-floor delays (schedule → publish → one day of confirmations → schedule again, four times):
+
+| Variant | What it stresses |
+|---|---|
+| `base` (10 seeds) | other product mixes, order books, due dates and stock |
+| `one_vessel`, `one_recv`, `no_recv` | one compounding vessel; one storage vessel; no storage vessels at all |
+| `no_matrix`, `stale_matrix` | no equipment matrix; a matrix naming units that were removed outside the tool |
+| `tight_holds` | hold times of 8, 4, 2, 12 and 1 h |
+| `long_cleaning` | 16 h vessel and 8 h thaw-unit cleaning |
+| `one_thaw` | far too little capacity for the order book |
+
+Each run must produce a plan; the rule check may only report hold times a reported delay already broke (with a warning);
+every screen's API must answer. One case runs with `pytest -q`; the full sweep (about 30–40 minutes) with
+`pytest -q --robust`.
 
 ## Code map
 

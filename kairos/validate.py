@@ -89,7 +89,7 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
                 need(b["asm_s"] >= lb.get("asm", 0), "assembly before device release")
             if mat.packaging_h:
                 need(b["pack_s"] >= lb.get("pack", 0), "packaging before packaging material release")
-        if b.get("pin_line"):
+        if b.get("pin_line") and not b.get("line_soft"):  # a planner's line pin; the frozen line is a target
             need(b["line_id"] == b["pin_line"], f"pinned to line {b['pin_line']}")
         if b.get("hold_until_h") is not None:
             for key in ("thaw_s", "disp_s", "fill_s", "insp_s", "asm_s", "pack_s"):

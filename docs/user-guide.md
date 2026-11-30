@@ -133,6 +133,10 @@ After publishing, the **frozen zone** protects the near future:
 
 A frozen order moves only if an **incident** or **hold** affects it, if a planner **unfreezes** it, or if delays
 on the shop floor make its slot impossible. In that case it moves as little as possible, and the alerts say so.
+If its line is then unavailable for a long time (a shutdown or maintenance), it may move to another line that can
+fill it, rather than wait: a line change costs as much as two days off the pinned start. The note above the
+schedule says "wanted 10.12. 06:00 on Syringe line 2, got 11.12. 02:00 on Syringe line 1". A line you pinned
+yourself (right-click → pin to line) is never changed.
 
 Beyond the frozen zone, published orders can move, but every hour of movement has a cost, so the tool moves only
 what it must.
@@ -634,6 +638,11 @@ meanwhile; the jobs indicator in the top bar shows progress.
 Usually contradictory pins (two orders pinned to the same time on one line) or a very long incident inside the
 frozen zone. Remove or loosen pins (right-click → *clear all planner constraints*) and re-optimise. With *follow
 real time*, a failed hourly run waits an hour before trying again.
+
+**"⚠ capacity: the open orders do not fit within the window plus 28 days".**
+There is too little equipment time for the order book (for example a unit taken out of service, long maintenance).
+The tool still plans every order, up to about five months ahead, so you can see how far it reaches. Check the
+equipment list, the downtime and the order volume.
 
 **Can I undo a publish?** There is no undo button. Adjust the schedule (pins, re-optimise) and publish again;
 only the changes against the last published version go to the outbox. Every publish is kept in the audit trail.

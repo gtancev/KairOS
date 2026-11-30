@@ -891,3 +891,8 @@ docker-compose.yml    one service + data volume
 4. **QC/QA lead time and shelf life:** lab capacity, batch record review, expiry-first lot use (FEFO).
 5. **Scenario comparison:** KPIs of two scenarios side by side.
 6. **Single sign-on:** company directory (SAML / OpenID Connect) instead of local accounts.
+
+## License
+
+KairOS is open source under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
+Third-party dependencies keep their own licences.

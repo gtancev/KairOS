@@ -645,9 +645,11 @@ planner constraints) keep their order-number sequence: $`S_{b,\mathrm{f\kern0.03
   orders after the window are only shown as a look-ahead. With *follow real time* the model is rebuilt every hour.
 - **Warm start.** A greedy schedule (pinned orders first, then earliest due date; each batch at the earliest time
   its whole chain of steps fits) gives a first solution. On a re-optimisation, the greedy first places the batches
-  in process, furthest along first: what already ran stays where and when it ran (SAP confirmations applied), the
-  remaining steps go to the earliest free time after their predecessor, and a storage vessel must be free when a
-  bulk is filtered into it (hold times may already be broken, so they do not limit this). Then it places all other
+  in process, furthest along first (equally far along: in the previous plan's fill order): what already ran stays
+  where and when it ran (SAP confirmations applied), the remaining steps go to the earliest free time after their
+  predecessor, and a storage vessel must be free when a bulk is filtered into it. If the line is free only later,
+  the steps not yet run (dispensing, compounding, filtration) move later within their hold times, so the bulk does
+  not wait longer than allowed (a hold time already broken does not block the placement). Then it places all other
   orders around them, pinned (frozen) orders first at their pinned fill start. Old positions are not reused: with
   unconfirmed steps merely moved to "now", they collide with what ran since. Because the placement covers only
   part of the variables, a short phase with `fix_variables_to_their_hinted_value` completes it (first with the

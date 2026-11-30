@@ -144,16 +144,22 @@ def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, li
         return None
     ts, tu = th
     te = ts + prod.thaw_h
-    d = step("disp_s", "disp", "DISP", max(te, lb.get("disp", 0)), P["dispensing_h"])
-    if d is None:
-        return None
-    ds_, du = d
-    de = ds_ + P["dispensing_h"]
-    # compounding (fixed or the earliest free vessel), filtration (into a free storage vessel), filling. A
-    # storage vessel can still hold an earlier bulk: then filtration waits, or compounding starts later.
+    # dispensing, compounding (fixed or the earliest free vessel), filtration (into a free storage vessel),
+    # filling. A storage vessel can still hold an earlier bulk: then filtration waits, or compounding starts
+    # later. When the line is free only later, the steps not yet run move later within their hold times,
+    # so the bulk does not wait for the line longer than allowed.
     clean = P["vessel_clean_h"]
-    c_lo, f_lo = max(de, now_h), 0
+    c_lo, f_lo, d_lo = now_h, 0, 0
+    d_at = None
     for _ in range(4 * H):
+        if d_at != d_lo:
+            d = step("disp_s", "disp", "DISP", max(te, lb.get("disp", 0), d_lo), P["dispensing_h"])
+            if d is None:
+                return None
+            ds_, du = d
+            de = ds_ + P["dispensing_h"]
+            d_at = d_lo
+        c_lo = max(c_lo, de)
         if "comp_s" in fixed:
             cs = fixed["comp_s"]
         else:
@@ -161,6 +167,12 @@ def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, li
             if hit is None:
                 return None
             cs = hit[0]
+            # compounding later than the dispensed material may wait: dispense later too (within the thaw hold)
+            if "disp_s" not in fixed and cs > de + P["max_dispense_to_compound_h"]:
+                want_d = min(cs - P["max_dispense_to_compound_h"] - P["dispensing_h"], te + P["max_thaw_to_dispense_h"])
+                if want_d > d_lo:
+                    d_lo = want_d
+                    continue
         ce = cs + prod.compounding_h
         fl_s = fixed.get("filt_s", max(ce, f_lo))
         fl_e = fl_s + P["filtration_h"]
@@ -184,6 +196,19 @@ def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, li
                 return None
             fs, lid, fd, setup = best
         fe = fs + fd
+        if "fill_s" not in fixed and "filt_s" not in fixed and fe - fl_e > P["max_filter_to_fill_end_h"]:
+            want_f = fe - P["max_filter_to_fill_end_h"] - P["filtration_h"]  # filtration as late as the hold needs
+            if "comp_s" in fixed:  # compounded already: only as late as the bioburden hold allows
+                want_f = min(want_f, ce + P["max_compound_to_filter_h"])
+            moved = False
+            if want_f > f_lo and (want_f <= ce + P["max_compound_to_filter_h"] or "comp_s" in fixed):
+                f_lo, moved = want_f, True
+            elif "comp_s" not in fixed:
+                want_c = want_f - P["max_compound_to_filter_h"] - prod.compounding_h
+                if want_c > c_lo:
+                    c_lo, f_lo, moved = want_c, want_f, True
+            if moved:
+                continue
         v_end = (fl_e if has_recv else fe) + clean
         if "comp_s" in fixed:  # executed: the vessel it ran in (not reported: one free then, else any allowed)
             vu = fu.get("vessel")
@@ -613,9 +638,14 @@ def solve_operational(
     sub = [i for i in range(len(prepared)) if i not in inproc]
     # batches in process (steps executed) are placed afresh by the greedy around what already ran: their old
     # placement, with unconfirmed steps merely moved to "now", collides with other executed steps
-    # furthest along first: what already ran (a filtered bulk in its storage vessel) claims its units first
-    active = sorted((i for i in inproc if prepared[i]["fixed"]),
-                    key=lambda i: (-len(prepared[i]["fixed"]), min(prepared[i]["fixed"].values())))
+    # furthest along first: what already ran (a filtered bulk in its storage vessel) claims its units first.
+    # Equally far along: in the previous plan's fill order, which met the hold times (the first executed step
+    # says little: two batches thawed together may compound a day apart, and the later one would take the line)
+    def progress(i):
+        p = prepared[i]
+        old_fill = (hint.get(p["o"].order_no) or {}).get("fill_s")
+        return (-len(p["fixed"]), old_fill if old_fill is not None else float("inf"), min(p["fixed"].values()))
+    active = sorted((i for i in inproc if prepared[i]["fixed"]), key=progress)
 
     def old_spans(skip):
       extra, seed = {}, {}

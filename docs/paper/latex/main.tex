@@ -1,0 +1,284 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+% Draft markers: remove before submission
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\begin{document}
+
+\title{KairOS: Verifiable Decision Automation\\for Aseptic Fill-Finish Scheduling}
+
+\author{\IEEEauthorblockN{\todo{Author names}}
+\IEEEauthorblockA{\todo{Affiliation}\\
+\todo{City, Country}\\
+\todo{e-mail}}}
+
+\maketitle
+
+\begin{abstract}
+Automated decisions in regulated pharmaceutical manufacturing must respect validated limits by
+construction, be reproducible, explain themselves, and be open to validation. Agentic AI systems built on
+large language models offer flexibility, but none of these guarantees. We present KairOS, an open-source
+shop-floor scheduler for aseptic fill-finish that takes the opposite design point: a constraint-programming
+model decides, an independent rule check verifies every plan, and a planner approves and publishes it.
+KairOS schedules the full chain from thawing of drug substance to packaging, treats hold times between
+steps as hard constraints, re-plans as enterprise resource planning (ERP) confirmations arrive, keeps
+published decisions stable, and degrades in a fixed, reported order when not all rules can be met. We
+derive five design principles for verifiable decision automation from Good Manufacturing Practice (GMP)
+requirements and the manufacturing operating model, describe the architecture, and evaluate robustness on
+generated plants, stress variants and simulated shop-floor days. The evaluation exposed defects invisible on
+a single demonstration dataset, among them warm starts that silently break hold times. We argue that where a
+decision problem can be stated precisely, a method with guarantees should decide.
+\end{abstract}
+
+\begin{IEEEkeywords}
+production scheduling, constraint programming, decision automation, pharmaceutical manufacturing,
+aseptic processing, rescheduling, explainability, agentic AI
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+
+Aseptic fill-finish turns a sterile drug substance into vials or syringes ready for release. Each batch
+passes through thawing, dispensing, compounding with microbial filtration into a storage vessel, filling,
+optionally lyophilisation, visual inspection, assembly and packaging (Fig.~\ref{fig:process}). Between
+these steps run validated hold times: a sterile bulk may wait only a limited time between filtration and the
+end of filling, and filled vials must enter a freeze dryer within a few hours~\cite{annex1}. A decision on one
+filling line therefore propagates to vessels, freeze dryers and inspection, and through the hold times to
+thawing a day or two earlier. Plans change daily: steps run late, batches are put on hold, lines break down.
+
+Scheduling such a plant is a decision problem with hard, regulated constraints. Two families of AI compete
+for it. Agentic AI, in which large language models (LLMs) plan and act through tools, is flexible and
+easy to instruct. But LLMs cannot plan or verify plans on their own~\cite{kambhampati2024}, and LLM
+scheduling agents remain bounded by classical heuristics on dynamic scheduling~\cite{dynaschedbench}.
+Symbolic optimisation offers the opposite: constraints that hold by construction and solutions that can be
+checked. In a GMP environment, where every automated decision must be explainable and the system validated,
+we argue that the second family should decide whenever the problem can be stated precisely.
+
+This paper presents KairOS, an open-source scheduler built on this premise, as an emerging application.
+Our contributions are:
+\begin{itemize}
+\item \textbf{The tool:} an end-to-end decision system for aseptic fill-finish, from master data and ERP
+  confirmations through a constraint-programming decision core to role-specific views and GMP controls
+  (Sections~\ref{sec:arch}--\ref{sec:core}).
+\item \textbf{Design principles} for verifiable decision automation in regulated manufacturing, derived
+  from the operating model and contrasted with agentic AI (Section~\ref{sec:principles}).
+\item \textbf{A robustness evaluation method} for such tools, based on generated plants, stress variants and
+  simulated shop-floor days, and the defects it revealed (Section~\ref{sec:eval}).
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/process.pdf}
+\caption{Process chain of aseptic fill-finish as modelled in KairOS. \todo{redraw for print: larger font,
+hold times annotated on the arrows}}
+\label{fig:process}
+\end{figure*}
+
+% =====================================================================
+\section{Background and Related Work}
+
+\subsection{Scheduling in pharmaceutical manufacturing}
+Short-term batch scheduling is well reviewed~\cite{mendez2006}, as is the gap between academic models and
+industrial use, where usability, interfacing and integration are the main obstacles~\cite{harjunkoski2014}.
+Pharmaceutical secondary manufacturing has been addressed with discrete- and continuous-time
+MILP~\cite{stefansson2011}, and constraint programming has been applied to batch pharmaceutical
+facilities~\cite{cppharma2021} and, recently with CP-SAT, to an industrial pharmaceutical job
+shop~\cite{cpsatpharma2026}. Fill-finish itself is barely covered: we found facility design and operation
+studies~\cite{fillfinishdesign}, but no scheduling model of the full aseptic chain with coupled hold times
+and storage vessels. \todo{confirm with systematic database search}
+
+\subsection{Hold times, rescheduling and stability}
+In scheduling terms, hold times are maximum time lags~\cite{timelags2010}. Rescheduling strategies,
+policies and methods are classified in~\cite{vieira2003}; online scheduling in process systems raises its
+own design questions~\cite{gupta2016}; stability of rescheduled plans is measured, for example, by the
+number and size of changes~\cite{pfeiffer2007}. Warm-starting solvers with greedy solutions is known to help
+in industrial rescheduling~\cite{cp2021workload}.
+
+\subsection{Agentic AI for planning and scheduling}
+LLMs have been used as end-to-end schedulers~\cite{starjob}, as modelling assistants that write
+constraint models~\cite{agenticcp2026}, and inside agent frameworks for production
+scheduling~\cite{apex2026}. Position and benchmark papers point to their limits as planners and
+verifiers~\cite{kambhampati2024,dynaschedbench}. Regulators ask for a risk-based, human-centric use of AI in
+the medicinal product lifecycle~\cite{emaai}.
+
+% =====================================================================
+\section{Requirements from the Operating Model}
+\label{sec:req}
+
+KairOS makes part of the manufacturing operating model executable. The requirements follow from it:
+\begin{itemize}
+\item \textbf{Decision rights.} The planner proposes and publishes (with an electronic signature); the shop
+  floor executes and confirms; quality assurance holds or rejects batches; the ERP system (SAP S/4HANA)
+  remains the system of record.
+\item \textbf{Data ownership.} Each table has one owner (ERP or KairOS); imports never overwrite data owned
+  by the other side.
+\item \textbf{Cadence and feedback.} Plans are rebuilt as confirmations arrive; executed steps stay fixed;
+  published decisions move only for a reason.
+\item \textbf{Compliance.} Validated hold times and equipment eligibility are never traded off; every change
+  is audited.
+\item \textbf{Explainability.} When not every rule or due date can be met, the plan states what was relaxed
+  and why.
+\end{itemize}
+\todo{Map each requirement to the operating-model framework of the author's research.}
+
+% =====================================================================
+\section{Design Principles}
+\label{sec:principles}
+
+\begin{enumerate}
+\item \textbf{A model decides.} Decisions come from an explicit model whose constraints are the
+  specification, not from generated text.
+\item \textbf{Every output is verified independently.} A separate rule check, sharing no code with the
+  model, recomputes every hold time, unit assignment and cleaning on every plan.
+\item \textbf{Relax in a fixed, reported order.} If the hard rules cannot all be met, the model is solved
+  again with first planner pins, then broken hold times of batches already in process, then extra capacity
+  as weighted targets; each relaxation is reported.
+\item \textbf{Published decisions are stable.} A frozen zone, change costs and the published line as a
+  target keep the shop floor's plan steady.
+\item \textbf{Humans publish.} The tool proposes; a planner reviews and signs.
+\end{enumerate}
+
+Table~\ref{tab:contrast} contrasts these properties with agentic AI. Flexibility is the agentic side's
+strength where a problem cannot be stated precisely. Fill-finish scheduling can be.
+
+\begin{table}[t]
+\caption{Properties needed for automated decisions in GMP manufacturing}
+\label{tab:contrast}
+\centering
+\small
+\begin{tabular}{@{}p{2.1cm}p{2.7cm}p{2.7cm}@{}}
+\toprule
+Property & Agentic AI (LLM agents) & KairOS \\
+\midrule
+Rules respected & probabilistic; needs external checks & hard constraints; independent check \\
+Reproducibility & sampling, prompt and model drift & same input, equivalent plan \\
+Explanation & generated rationale, not guaranteed faithful & explicit constraints and reported relaxations \\
+Validation & hard to specify and test & model is the specification; generated test cases \\
+Infeasible input & may improvise & fixed relaxation order, warnings \\
+Flexibility & high & limited to the model \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Architecture}
+\label{sec:arch}
+
+\todo{Compact architecture figure: ERP connector (file import, S/4HANA OData) $\rightarrow$ data store with
+ownership $\rightarrow$ decision core (CP-SAT, warm start, fallback stages) $\rightarrow$ rule check
+$\rightarrow$ publish and outbox to ERP $\rightarrow$ views.}
+
+KairOS consists of a Python back end (FastAPI) and a React front end. Master data and process orders come
+from the ERP system by file import or an S/4HANA connector; confirmations of executed operations flow back
+in. The decision core builds and solves the scheduling model; the rule check validates the result;
+publishing writes changed orders to an outbox for the ERP system and records the plan in an audit trail with
+an electronic signature. Views per role show the plan: a schedule (Fig.~\ref{fig:schedule}), a line board
+with hold-time clocks, dispatch lists per area and shift, alerts, KPIs and component stock.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/schedule.png}
+\caption{Schedule view: filling lines, equipment, the frozen zone and the current time.}
+\label{fig:schedule}
+\end{figure}
+
+% =====================================================================
+\section{Decision Core}
+\label{sec:core}
+
+\subsection{Model}
+For every open process order the model decides the start of each step, the equipment unit (optional
+interval variables with no-overlap per unit) and the position on a filling line (for container changeovers
+and an extended cleaning after every fifth batch). Hold times are maximum time lags between consecutive
+steps; a compounding vessel stays occupied until filtration ends, a storage vessel until filling ends. All
+times are integer hours. The objective is a weighted sum ordered by priority: exceeded hold times (only in
+fallback, $10\,000$/h), the safety margin to hold limits, missed pins, lateness ($500$/h), changeovers, plan
+stability ($30$/h) and line preference. \todo{Formulation in an appendix or a compact table.}
+
+\subsection{Warm start for batches in process}
+Each re-plan starts from a greedy placement that is completed into a full solution hint. Batches already in
+process are placed first, around what has already run. A naive placement starts every remaining step as
+early as possible. Our evaluation showed that this breaks hold times: the bulk was compounded early and then
+waited for its line beyond the sterile hold, or filled vials waited for a busy freeze dryer. The hint then
+contradicts the model, its completion fails, and the search starts far from good solutions. KairOS
+therefore plans backwards from the filling line and the freeze dryer: when either is free only later, the
+steps not yet run move later within their own hold times.
+
+\subsection{Fallback stages}
+If a stage is infeasible or finds no solution within its time, the next relaxes one rule class: (1) pins
+hard; (2) pins and the published line as weighted targets; (3) hold times of batches already in process as
+weighted targets, and a storage vessel that cannot be identified from the confirmations as unknown. Beyond
+the model, the job retries with released unit assignments and, if capacity is insufficient, with an extended
+window, and reports it.
+
+% =====================================================================
+\section{Evaluation}
+\label{sec:eval}
+
+\subsection{Method}
+Each case generates a plant and a 24-month order book from a seed, optionally applies a stress variant
+(one compounding vessel, no or one storage vessel, stale equipment matrix, no matrix, tight hold times, long
+cleanings, a single thaw unit), schedules and publishes it, and then rolls forward four simulated days. The
+simulator generates ERP confirmations with random delays. After every solve the rule check runs and every
+API endpoint behind the views is queried. We use 10 base seeds and 8 variants on 2 seeds (26 cases, 130
+solves), with a 60\,s limit and 4 threads per solve.
+
+\subsection{Results}
+\todo{Final numbers after the last fixes; ablation cold / naive / hold-time-aware warm start; stability
+metrics (fills moved, mean shift).}
+
+The first run, at 15\,s per solve, failed in 15 of 26 cases. The failures traced to defects that the single
+demonstration dataset never triggered, among them confirmation handling, the simulator, and fallback logic.
+After fixes, all cases produced a plan on every day except one rare state under investigation.
+Table~\ref{tab:sweep} shows plan quality over the simulated days: day-to-day jumps in maximum lateness of more
+than 100\,h fell from 15 to 11 out of 104 re-plans, and large spikes from 8 to 3, after the hold-time-aware
+warm start. On a replayed state, the warm start reduced maximum lateness from 1059\,h to 121\,h and the
+optimality gap from about $25\times$ to within $2\times$ of the bound.
+
+\begin{table}[t]
+\caption{Robustness sweep, 26 cases, 104 re-plans, 60\,s per solve (preliminary)}
+\label{tab:sweep}
+\centering
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & naive warm start & hold-time-aware \\
+\midrule
+Cases without a plan on some day & 0 & 1 \todo{} \\
+Jumps $>100$\,h in max.\ lateness & 15 & 11 \\
+Large spikes ($>1.6\times{}+100$\,h) & 8 & 3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Discussion}
+
+\textbf{Where agents fit.} Agents may help around the decision core, preparing master data or explaining a
+plan in natural language, as long as the decision and its verification stay with the model.
+\textbf{Limitations.} The evaluation uses generated data and a simulated shop floor; a pilot at a site with
+planner feedback is the next step. The model omits personnel, QC laboratory capacity and shelf life.
+\textbf{Validation.} An explicit model and generated test cases suit computerised system validation;
+\todo{relate to GAMP 5 and the EU AI Act.}
+
+% =====================================================================
+\section{Conclusion}
+
+KairOS shows that a scheduling problem with regulated constraints can be automated end to end with a method
+that guarantees its constraints, verifies its output and explains its relaxations. Where a decision problem
+can be stated precisely, such a method should decide. KairOS is available as open source under the Apache
+License 2.0 at \todo{repository URL}, together with the generator, simulator and evaluation scripts needed
+to reproduce every number in this paper.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

@@ -4,7 +4,7 @@
   stress variant, plans, publishes and rolls forward four simulated days, and prints one JSON line.
   Modes: `aware` (KairOS as released), `nostab` (no stability term, no frozen zone), `naive` (warm start
   without hold-time shifting), `none` (cold start). Case data is kept when the rule check flags a plan.
-- `run_all.sh` runs every case in `cases.txt` in the three modes of the paper (about 7 hours on 4 cores; resumable, skips cases already in `results_ab.jsonl`).
+- `run_all.sh` (results to `$RESULTS`, default `results_ab.jsonl`) runs every case in `cases.txt` in the three modes of the paper (about 7 hours on 4 cores; resumable, skips cases already in `results_ab.jsonl`).
 - `analyze.py results_ab.jsonl` writes the figures to `../latex/figures/` and the numbers to
   `../latex/results.tex`.
 

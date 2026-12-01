@@ -6,6 +6,11 @@ supply plan: the supply planning system (e.g. Kinaxis) creates firmed planned or
 converts them into **process orders** when they enter the opening period. KairOS decides only **when and on
 which equipment** each process order runs, and shows where the shop floor cannot deliver what was planned.
 
+> **Status.** KairOS is a research prototype, released as open source. It has been tested on generated plants and
+> order books with simulated shop-floor days (78 runs of 5 plans each; see the [robustness tests](#robustness-tests)
+> and the evaluation in [docs/paper](docs/paper)), not yet in a pilot at a site. Using it for real decisions
+> requires your own validation against your processes, data and computerised-system requirements.
+
 ![The planning cycle: SAP process orders in, schedule, review, publish, changed dates and lines back to SAP](docs/images/guide-cycle.svg)
 
 | | Shop-floor schedule (the tool's job) | Capacity check (optional) |

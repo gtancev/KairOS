@@ -18,7 +18,7 @@ export function JobsIndicator({ jobs, scenarios }: { jobs: Job[]; scenarios: Sce
       <span className="spin" />
       {run ? (
         <span>
-          Solving {run.kind === "tactical" ? "tactical plan" : `schedule ${run.params.month}`} · {name(run.scenario)}
+          Solving {run.kind === "tactical" ? "tactical plan" : (run.params.month ? `schedule ${run.params.month}` : "schedule")} · {name(run.scenario)}
           {run.started ? ` · ${Math.round(Date.now() / 1000 - run.started)}s / ${run.params.time_limit}s` : ""}
         </span>
       ) : (

@@ -114,28 +114,61 @@ changes.}
 \section{Background and Related Work}
 
 \subsection{Scheduling in pharmaceutical manufacturing}
-Short-term batch scheduling is well reviewed~\cite{mendez2006}, as is the gap between academic models and
-industrial use, where usability, interfacing and integration are the main obstacles~\cite{harjunkoski2014}.
-Pharmaceutical secondary manufacturing has been addressed with discrete- and continuous-time
-MILP~\cite{stefansson2011}, and constraint programming has been applied to batch pharmaceutical
-facilities~\cite{cppharma2021} and, recently with CP-SAT, to an industrial pharmaceutical job
-shop~\cite{cpsatpharma2026}. Fill-finish itself is barely covered: we found facility design and operation
-studies~\cite{fillfinishdesign}, but no scheduling model of the full aseptic chain with coupled hold times
-and storage vessels. \todo{confirm with systematic database search}
+Short-term batch scheduling is well reviewed~\cite{mendez2006}: discrete- and continuous-time
+formulations, storage policies, rescheduling and software. The gap between academic models and industrial
+use is equally well documented; usability, interfacing with enterprise systems and integration into daily
+work, rather than solution quality, are the main obstacles~\cite{harjunkoski2014}. KairOS addresses
+exactly these obstacles, which is why a large part of this paper describes the system around the model.
 
-\subsection{Hold times, rescheduling and stability}
-In scheduling terms, hold times are maximum time lags~\cite{timelags2010}. Rescheduling strategies,
-policies and methods are classified in~\cite{vieira2003}; online scheduling in process systems raises its
-own design questions~\cite{gupta2016}; stability of rescheduled plans is measured, for example, by the
-number and size of changes~\cite{pfeiffer2007}. Warm-starting solvers with greedy solutions is known to help
-in industrial rescheduling~\cite{cp2021workload}.
+Pharmaceutical secondary manufacturing has been addressed with discrete- and continuous-time
+MILP~\cite{stefansson2011} and with general discrete-time models for real chemical-pharmaceutical plants
+with changeovers and limited shared storage~\cite{moniz2014}. Constraint programming has been applied to
+batch pharmaceutical facilities~\cite{cppharma2021} and to an industrial pharmaceutical job shop with
+cleaning, calendars and maintenance~\cite{cpsatpharma2026}. Fill-finish itself is barely covered: we found
+studies of facility design and operation with simulation and scheduling tools~\cite{fillfinishdesign},
+practitioner material on changeovers and the freeze dryer as bottleneck, but no scheduling model of the
+full aseptic chain with coupled hold times and storage vessels, and none with rolling re-planning from ERP
+confirmations. \todo{confirm with systematic database search}
+
+\subsection{Hold times, storage and time lags}
+EU GMP Annex~1 requires maximum permitted times for each stage of aseptic processing, from the start of
+preparation through filtration to the end of filling, and validated hold times before
+filtration~\cite{annex1}. In scheduling terms these are maximum time lags, or generalised precedences with
+negative offsets. The job shop with maximum time lags has dedicated constraint propagation~\cite{timelags2010}
+and constraint-programming models~\cite{grimes2010}, and process systems engineering treats the related
+storage policies, from unlimited to zero-wait intermediate storage~\cite{mendez2006}. The constraint types
+are therefore known. What is specific to fill-finish is their coupling: a storage vessel decouples
+compounding from filling but is itself occupied until the fill has ended, and the freeze dryer must accept
+the filled vials within hours. The contribution of our formulation lies in this domain model and its
+combination with re-planning, not in the time lags as such.
+
+\subsection{Rescheduling and stability}
+Rescheduling strategies, policies (periodic, event-driven, hybrid) and methods (repair, regeneration) are
+classified in~\cite{vieira2003}. Match-up scheduling restores the original plan after a
+disruption~\cite{bean1991}; online scheduling in process systems raises its own questions of
+re-optimisation frequency, horizon and feedback~\cite{gupta2016}. Stability of rescheduled plans is
+measured, for example, by the number of changes and the deviation of start times~\cite{pfeiffer2007};
+frozen horizons and change penalties are the common remedies. KairOS uses these known devices (a frozen
+zone, change costs, pins as targets) and measures their effect with the same kind of metrics. Warm-starting
+solvers with greedy solutions helps in industrial rescheduling~\cite{cp2021workload}; how to build hints
+for partly executed batches under maximum time lags is rarely addressed.
+
+\subsection{Explaining infeasibility}
+When not all constraints can be met, explanations through minimal relaxations identify which constraints to
+give up~\cite{lauffer2019}. Fixed priority orders of relaxations are common in practice but rarely
+documented. KairOS takes the simple, auditable form: a fixed order of rule classes, each relaxed only when
+the previous stage is infeasible, with every relaxation reported in the plan.
 
 \subsection{Agentic AI for planning and scheduling}
-LLMs have been used as end-to-end schedulers~\cite{starjob}, as modelling assistants that write
-constraint models~\cite{agenticcp2026}, and inside agent frameworks for production
-scheduling~\cite{apex2026}. Position and benchmark papers point to their limits as planners and
-verifiers~\cite{kambhampati2024,dynaschedbench}. Regulators ask for a risk-based, human-centric use of AI in
-the medicinal product lifecycle~\cite{emaai}.
+Large language models have been trained as end-to-end schedulers~\cite{starjob}, used as modelling
+assistants that write constraint models~\cite{agenticcp2026}, and placed inside agent frameworks for
+production scheduling~\cite{apex2026}. Position and benchmark papers point to their limits: LLMs cannot
+plan or verify plans on their own and need external verifiers~\cite{kambhampati2024}, and LLM scheduling
+agents do not consistently outperform dispatching rules on dynamic scheduling~\cite{dynaschedbench}.
+Regulators ask for a risk-based, human-centric use of AI in the medicinal product lifecycle~\cite{emaai}.
+Our work takes the opposite route: a symbolic model decides and an independent check verifies, which is
+the verifier role that~\cite{kambhampati2024} assigns to model-based components, here without an LLM in the
+loop.
 
 % =====================================================================
 \section{Requirements from the Operating Model}
@@ -477,8 +510,15 @@ for a real plant. What carries over is the structure: each invocation comes with
 exceeded hold, a capacity gap), which is what information-proportional attention requires~\cite{tancev2026ipa}.
 \textbf{Where agents fit.} Agents may help around the decision core, preparing master data or explaining a
 plan in natural language, as long as the decision and its verification stay with the model.
-\textbf{Limitations.} The evaluation uses generated data and a simulated shop floor; a pilot at a site with
-planner feedback is the next step. The model omits personnel, QC laboratory capacity and shelf life.
+\textbf{Limitations.} The evaluation uses generated plants and order books and a simulated shop floor; a
+pilot at a site with planner feedback is the next step. The simulator's delay distribution is an assumption,
+and the shares of relaxed pins and exceeded holds depend on it. Each stress variant was run on two seeds, so
+differences between variants are indicative. With a time limit and several threads, CP-SAT does not return
+the same plan on every run: rerunning a case gives different plans, and rare events such as the vessel
+conflict of Section~\ref{sec:eval} do not reappear on demand, which is why the evaluation keeps the data of
+every flagged case. The solver reached its time limit in every solve, with a median gap of
+\rgapMed{}$\times$ to the lower bound, so the reported quality is a lower bound on what the model allows. The
+model omits personnel, QC laboratory capacity and shelf life, and covers one site.
 \textbf{Validation and regulation.} GAMP~5 asks for validation proportionate to risk and fitness for
 intended use. For deterministic software, intended behaviour is specified through code and configuration;
 for machine learning, behaviour also depends on training data, which adds the validated operating space,

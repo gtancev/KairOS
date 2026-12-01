@@ -10,6 +10,8 @@
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 \usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
 
 % Draft markers: remove before submission
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
@@ -247,16 +249,42 @@ Flexibility & high & limited to the model \\
 \section{Architecture}
 \label{sec:arch}
 
-\todo{Compact architecture figure: ERP connector (file import, S/4HANA OData) $\rightarrow$ data store with
-ownership $\rightarrow$ decision core (CP-SAT, warm start, fallback stages) $\rightarrow$ rule check
-$\rightarrow$ publish and outbox to ERP $\rightarrow$ views.}
+Fig.~\ref{fig:arch} shows the components and the flow of data. KairOS consists of a Python back end
+(FastAPI) and a React front end, shipped as one container.
 
-KairOS consists of a Python back end (FastAPI) and a React front end. Master data and process orders come
-from the ERP system by file import or an S/4HANA connector; confirmations of executed operations flow back
-in. The decision core builds and solves the scheduling model; the rule check validates the result;
-publishing writes changed orders to an outbox for the ERP system and records the plan in an audit trail with
-an electronic signature. Views per role show the plan: a schedule (Fig.~\ref{fig:schedule}), a line board
-with hold-time clocks, dispatch lists per area and shift, alerts, KPIs and component stock.
+\begin{figure}[t]
+\centering
+\input{figures/architecture.tex}
+\caption{Architecture. The ERP system remains the system of record: orders, master data and confirmations
+come in through the connector, and only changed orders go back, after review and an electronic signature.}
+\label{fig:arch}
+\end{figure}
+
+\textbf{Connector and data store.} Process orders, planned orders, master data and confirmations of executed
+operations come from the ERP system, either as files (standard SAP list exports or templates, with a preview
+before import) or through an S/4HANA OData connector. Every table has one owner: data owned by the ERP
+system is never edited in KairOS, and an import never overwrites data that KairOS owns, such as the
+equipment matrix or planner pins. Every change is recorded in an audit trail with user and time.
+
+\textbf{Decision core.} A re-plan reads the current state, places batches already in process around what
+has run, and solves the model of Section~\ref{sec:core} with CP-SAT within a time limit. Each solve runs in
+its own operating-system process, so that a fault in the solver library cannot take down the application; a
+failed solve is restarted, at most twice, the last time without a warm start, and the restart is reported in
+the plan.
+
+\textbf{Rule check.} A separate module recomputes every hold time, unit assignment, cleaning and
+changeover from the plan alone and lists every violation. It shares no code with the model, so a modelling
+error appears as a violation rather than as a plausible schedule; Section~\ref{sec:eval} shows that this
+caught real defects.
+
+\textbf{Review and publish.} The planner reviews the plan, can pin fills to a line and time and re-optimise
+around them, and publishes with an electronic signature. Publishing freezes the near term and writes only
+the orders whose dates or lines changed to an outbox for the ERP system.
+
+\textbf{Views.} Each role sees what it acts on: the schedule for planners (Fig.~\ref{fig:schedule}), a line
+board with hold-time clocks for supervisors, dispatch lists per area and shift for the shop floor, alerts
+with acknowledgement, KPIs and component stock. The shop floor confirms execution in the ERP system, which
+closes the loop to the next re-plan.
 
 \begin{figure*}[t]
 \centering

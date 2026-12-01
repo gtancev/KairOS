@@ -48,7 +48,7 @@ def outcome(s):
     return "normal"
 
 
-def diag(ax, xs, ys, xlabel, ylabel, log=False, better="Optimised\nbetter"):
+def diag(ax, xs, ys, xlabel, ylabel, log=False):
     """Paired values of one case or re-plan: x for the reference, y for the compared plan; below the diagonal is better."""
     if log:  # tardiness spans orders of magnitude (capacity-starved variants)
         lo = 10 ** int(math.floor(math.log10(max(1, min(v for v in xs + ys if v > 0)))))
@@ -62,7 +62,6 @@ def diag(ax, xs, ys, xlabel, ylabel, log=False, better="Optimised\nbetter"):
     ax.scatter(xs, ys, s=9, color=C0, alpha=0.75, linewidths=0, zorder=3)
     ax.set_aspect("equal")
     ax.set_xlabel(xlabel); ax.set_ylabel(ylabel)
-    ax.text(0.97, 0.05, better, transform=ax.transAxes, ha="right", va="bottom", fontsize=6, color="#666666")
 
 
 def main(path):

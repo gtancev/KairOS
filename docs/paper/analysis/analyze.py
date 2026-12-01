@@ -1,7 +1,7 @@
 """Figures and tables for the evaluation section, generated from the sweep results.
 
 Usage: python analyze.py results_ab.jsonl
-Writes ../latex/figures/{baseline,stability,outcomes}.pdf and ../latex/results.tex (macros and tables)."""
+Writes ../latex/figures/{baseline,stability,outcomes}.png (600 dpi) and ../latex/results.tex (macros and tables)."""
 import json, math, statistics as st, sys
 from collections import defaultdict
 from pathlib import Path
@@ -87,7 +87,7 @@ def main(path):
     axs[0].set_title("Total tardiness", fontsize=8, color=INK)
     diag(axs[1], rb_l, k_l, BLUE, "Rule-based plan", "KairOS")
     axs[1].set_title("Late orders", fontsize=8, color=INK)
-    fig.tight_layout(pad=0.3, w_pad=1.2); fig.savefig(FIG / "baseline.pdf"); plt.close(fig)
+    fig.tight_layout(pad=0.3, w_pad=1.2); fig.savefig(FIG / "baseline.png", dpi=600); plt.close(fig)
     red = [1 - k / r for k, r in zip(k_t, rb_t) if r > 0]
     M["nFirst"] = len(first)
     M["tardRed"] = round(100 * st.median(red))
@@ -113,7 +113,7 @@ def main(path):
         diag(axs[1], [b["tard_h"] for a, b in pairs], [a["tard_h"] for a, b in pairs], BLUE,
              "No stability cost (h)", "KairOS (h)", log=True)
         axs[1].set_title("Total tardiness", fontsize=8, color=INK)
-        fig.tight_layout(pad=0.3, w_pad=1.2); fig.savefig(FIG / "stability.pdf"); plt.close(fig)
+        fig.tight_layout(pad=0.3, w_pad=1.2); fig.savefig(FIG / "stability.png", dpi=600); plt.close(fig)
         M["nPairs"] = len(pairs)
         M["movedK"] = round(st.mean(a["moved"] for a, b in pairs), 1)
         M["movedN"] = round(st.mean(b["moved"] for a, b in pairs), 1)
@@ -146,7 +146,7 @@ def main(path):
         ax.xaxis.tick_top(); ax.tick_params(length=0)
         for sp in ax.spines.values():
             sp.set_visible(False)
-        fig.tight_layout(pad=0.3); fig.savefig(FIG / "outcomes.pdf"); plt.close(fig)
+        fig.tight_layout(pad=0.3); fig.savefig(FIG / "outcomes.png", dpi=600); plt.close(fig)
     allS = [s for r in aware.values() for s in r["solves"]]
     for c in cats:
         M["out" + c.capitalize()] = round(100 * sum(1 for s in allS if outcome(s) == c) / max(1, len(allS)))

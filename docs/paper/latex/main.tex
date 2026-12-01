@@ -371,6 +371,15 @@ enforced. Beyond
 the model, the job retries with released unit assignments and, if capacity is insufficient, with an extended
 window, and reports it.
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/walkthrough.png}
+\caption{Schedule view after one simulated day (demonstration mode). The banners report what the shop floor
+confirmed and which published fill starts the re-plan could not keep, with the time wanted and the time
+planned; the key figures show late orders and the result of the independent rule check.}
+\label{fig:walk}
+\end{figure*}
+
 % =====================================================================
 \section{Evaluation}
 \label{sec:eval}
@@ -385,6 +394,19 @@ simulator generates ERP confirmations with random delays. After every solve the 
 runs on the plan. We use 10 base seeds and 8 variants on 2 seeds (26 cases, five solves each), with a 60\,s limit and 4
 threads per solve, and run every case in three modes: KairOS as released, without the stability term, and
 with a naive warm start.
+
+\subsection{A day in operation}
+Fig.~\ref{fig:walk} shows what a planner sees after one simulated day in the demonstration mode of the
+released tool. The plan of 44 process orders had been published with a frozen zone of two weeks. The
+simulated shop floor then reported the day: one operation started, two components released. KairOS rebuilt
+the plan within its 60\,s limit. Two published fills could no longer start at their pinned times; instead of
+failing or moving them silently, the plan names both, with the time wanted and the time it could give
+(order 1000010: 15:00 wanted, 20:00 planned; order 1000017: one day later). The header states that five
+orders moved since publishing, twelve orders will be packed after their SAP due date, and the independent
+rule check found no violation. The planner can accept the plan, pin an order and re-optimise around it, or
+report an incident; publishing again requires a signature. This is the pattern measured in aggregate below:
+the relaxation is made, but in the open and with its reason.
+
 
 \subsection{Results}
 We test four claims that follow from the design principles: every plan respects the rules or states

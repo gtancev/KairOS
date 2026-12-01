@@ -1,0 +1,834 @@
+{
+ "arxiv_query": "(abs:\"fill finish\" OR abs:\"fill-finish\" OR abs:\"aseptic\" OR abs:\"sterile\" OR abs:\"lyophilization\" OR abs:\"freeze-drying\" OR abs:\"drug product\") AND (abs:scheduling OR abs:rescheduling)",
+ "arxiv": [
+  [
+   "Parallel batch scheduling for optimizing hospital sterilization operations: arc-flow formulations, column generation and Lagrangian heuristics for flowtime minimization",
+   "2026"
+  ],
+  [
+   "Accelerator-based Short-baseline Neutrino Oscillation Experiments",
+   "2015"
+  ],
+  [
+   "Status Report (22th J-PARC PAC): Searching for a Sterile Neutrino at J-PARC MLF (E56, JSNS2)",
+   "2016"
+  ],
+  [
+   "Search for Sterile Neutrinos in the Muon Neutrino Disappearance Mode at FNAL",
+   "2015"
+  ]
+ ],
+ "q4": "(\"pharmaceutical\" OR \"biopharmaceutical\" OR \"drug product\") AND (\"rescheduling\" OR \"reactive scheduling\" OR \"rolling horizon\" OR \"online scheduling\")",
+ "q4_hits": [
+  {
+   "id": "https://openalex.org/W4391057951",
+   "doi": "https://doi.org/10.1007/s10479-023-05787-4",
+   "title": "A modified particle swarm optimization algorithm in a rolling horizon framework for the aggregate production planning problem: pharmaceutical industry case",
+   "publication_year": 2024
+  },
+  {
+   "id": "https://openalex.org/W2980805696",
+   "doi": "https://doi.org/10.1016/j.drugpo.2019.08.008",
+   "title": "Changes in Australian prescription opioid use following codeine rescheduling: A retrospective study using pharmaceutical benefits data",
+   "publication_year": 2019
+  },
+  {
+   "id": "https://openalex.org/W4416590243",
+   "doi": "https://doi.org/10.1177/08258597251398132",
+   "title": "Impact of Hydrocodone Rescheduling on Pharmaceutical Pain Management in End-of-Life Lung Cancer Patients",
+   "publication_year": 2025
+  },
+  {
+   "id": "https://openalex.org/W2107184209",
+   "doi": "https://doi.org/10.1007/s00291-007-0086-3",
+   "title": "Setting safety stocks in multi-stage inventory systems under rolling horizon mathematical programming models",
+   "publication_year": 2007
+  },
+  {
+   "id": "https://openalex.org/W2294907044",
+   "doi": "https://doi.org/10.4321/s2340-98942015000400004",
+   "title": "Factors related to missing and rescheduling pharmaceutical care appointments by aged outpatients in a Brazilian public health setting",
+   "publication_year": 2015
+  },
+  {
+   "id": "https://openalex.org/W7165394708",
+   "doi": "https://doi.org/10.2139/ssrn.6960838",
+   "title": "The FDA Backdoor to MDMA Rescheduling",
+   "publication_year": 2026
+  },
+  {
+   "id": "https://openalex.org/W3172375360",
+   "doi": "https://doi.org/10.1007/978-3-540-93775-3_8",
+   "title": "Setting safety stocks in multi-stage inventory systems under rolling horizon mathematical programming models",
+   "publication_year": 2009
+  },
+  {
+   "id": "https://openalex.org/W2077812307",
+   "doi": "https://doi.org/10.1016/s0098-1354(01)00674-3",
+   "title": "An MILP-based reordering algorithm for complex industrial scheduling and rescheduling",
+   "publication_year": 2001
+  },
+  {
+   "id": "https://openalex.org/W2477041399",
+   "doi": "https://doi.org/10.1016/b978-0-444-63576-1.50033-9",
+   "title": "Optimal Scheduling of Liquid Drug Product Manufacturing",
+   "publication_year": 2015
+  },
+  {
+   "id": "https://openalex.org/W3088981068",
+   "doi": "https://doi.org/10.1002/aic.17069",
+   "title": "Multisite supply planning for drug products under uncertainty",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W2940937969",
+   "doi": null,
+   "title": "DEA Reschedules CBD-Based Drug to Schedule V",
+   "publication_year": 2018
+  },
+  {
+   "id": "https://openalex.org/W7127897909",
+   "doi": "https://doi.org/10.25560/127630",
+   "title": "Towards process automation in upstream biopharmaceutical processing",
+   "publication_year": 2024
+  },
+  {
+   "id": "https://openalex.org/W3023265311",
+   "doi": "https://doi.org/10.1016/s1570-7946(00)80004-8",
+   "title": "An MILP-Based reordering algorithm for complex industrial scheduling and rescheduling",
+   "publication_year": 2000
+  },
+  {
+   "id": "https://openalex.org/W3012745388",
+   "doi": "https://doi.org/10.5694/mja2.50552",
+   "title": "Changes in sales of analgesics to pharmacies after codeine was rescheduled as a prescription only medicine",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W3093719638",
+   "doi": "https://doi.org/10.1109/isec49495.2020.9229946",
+   "title": "Rescheduling Preventive Maintenance For Utilities Equipment Using Criticality Analysis",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W2555410813",
+   "doi": "https://doi.org/10.1016/j.drugpo.2016.10.008",
+   "title": "Alprazolam in fatal overdose following regulatory rescheduling: A response to Deacon et al.",
+   "publication_year": 2016
+  },
+  {
+   "id": "https://openalex.org/W2996780107",
+   "doi": "https://doi.org/10.1111/add.14881",
+   "title": "Commentary on Cairns et al. (2020): Codeine rescheduling\u2014where to from here?",
+   "publication_year": 2019
+  },
+  {
+   "id": "https://openalex.org/W3024871405",
+   "doi": "https://doi.org/10.1016/j.drugpo.2020.102767",
+   "title": "Use of analgesics following rescheduling of codeine in Australia: An interrupted time series analysis in the veteran population",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W2891353136",
+   "doi": "https://doi.org/10.1016/j.compchemeng.2018.09.019",
+   "title": "Fast genetic algorithm approaches to solving discrete-time mixed integer linear programming problems of capacity planning and scheduling of biopharmaceutical manufacture",
+   "publication_year": 2018
+  },
+  {
+   "id": "https://openalex.org/W3009394316",
+   "doi": "https://doi.org/10.5694/mja2.50524",
+   "title": "Community pharmacy naloxone supply, before and after rescheduling as an over\u2010the\u2010counter drug: sales and prescriptions data, 2014\u20132018",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W2041293872",
+   "doi": "https://doi.org/10.1016/j.compchemeng.2014.12.014",
+   "title": "Heuristic solution approaches to the pharmaceutical R&D pipeline management problem",
+   "publication_year": 2014
+  },
+  {
+   "id": "https://openalex.org/W7143902260",
+   "doi": "https://doi.org/10.18572/3034-2341-2025-1-5-37-44",
+   "title": "Psychophysiological comfort of pharmaceutical specialists in the context of digitalization",
+   "publication_year": 2025
+  },
+  {
+   "id": "https://openalex.org/W2030806664",
+   "doi": "https://doi.org/10.1016/j.ijpe.2014.07.001",
+   "title": "A robust R&D project portfolio optimization model for pharmaceutical contract research organizations",
+   "publication_year": 2014
+  },
+  {
+   "id": "https://openalex.org/W3193440158",
+   "doi": "https://doi.org/10.1007/978-3-030-75506-5_64",
+   "title": "Deep Learning-Based Automatic Detection of Defective Tablets in Pharmaceutical Manufacturing",
+   "publication_year": 2021
+  },
+  {
+   "id": "https://openalex.org/W1557707254",
+   "doi": "https://doi.org/10.6100/ir656997",
+   "title": "Planning of outsourced operations in pharmaceutical supply chains",
+   "publication_year": 2010
+  },
+  {
+   "id": "https://openalex.org/W4291227780",
+   "doi": "https://doi.org/10.1016/j.compchemeng.2022.107957",
+   "title": "Optimal contract selection for contract manufacturing organizations in the secondary pharmaceutical industry",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W280371581",
+   "doi": "https://doi.org/10.1016/b978-0-444-63455-9.50049-0",
+   "title": "A Quick Knapsack Heuristic Solution for Pharmaceutical R&D Pipeline Management Problems",
+   "publication_year": 2014
+  },
+  {
+   "id": "https://openalex.org/W2062682016",
+   "doi": "https://doi.org/10.1016/s1570-7946(01)80144-9",
+   "title": "The integration of production plan and operating schedule in a pharmaceutical pilot plant",
+   "publication_year": 2001
+  },
+  {
+   "id": "https://openalex.org/W2061076968",
+   "doi": "https://doi.org/10.1016/j.compchemeng.2014.03.017",
+   "title": "Simultaneous regular and non-regular production scheduling of multipurpose batch plants: A real chemical\u2013pharmaceutical case study",
+   "publication_year": 2014
+  },
+  {
+   "id": "https://openalex.org/W4289209433",
+   "doi": "https://doi.org/10.1016/b978-0-323-95879-0.50261-7",
+   "title": "Optimal Contract Selection for Contract Manufacturing Organisations in the Pharmaceutical Industry Under Uncertainty",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W2556457510",
+   "doi": null,
+   "title": "Simulating Health Policy Interventions to Reduce Nonmedical Use of Pharmaceutical Opioids",
+   "publication_year": 2013
+  },
+  {
+   "id": "https://openalex.org/W2074356866",
+   "doi": "https://doi.org/10.1016/j.ejor.2010.06.002",
+   "title": "MIP-based decomposition strategies for large-scale scheduling problems in multiproduct multistage batch plants: A benchmark scheduling problem of the pharmaceutical industry",
+   "publication_year": 2010
+  },
+  {
+   "id": "https://openalex.org/W2558960270",
+   "doi": "https://doi.org/10.3303/cet1021086",
+   "title": "Solving Scheduling Problems in a Multi-stage Multi-product Batch Pharmaceutical Industry",
+   "publication_year": 2010
+  },
+  {
+   "id": "https://openalex.org/W7162560344",
+   "doi": "https://doi.org/10.17605/osf.io/4tesa",
+   "title": "The impact of regulatory changes to pharmaceutical opioid prescribing on opioid mortality in Australia",
+   "publication_year": 2026
+  },
+  {
+   "id": "https://openalex.org/W1977662576",
+   "doi": "https://doi.org/10.1080/07408179508936772",
+   "title": "The performance of rolling production schedules in a process industry",
+   "publication_year": 1995
+  },
+  {
+   "id": "https://openalex.org/W2090395322",
+   "doi": "https://doi.org/10.1016/j.ces.2015.02.030",
+   "title": "PAROC\u2014An integrated framework and software platform for the optimisation and advanced model-based control of process systems",
+   "publication_year": 2015
+  },
+  {
+   "id": "https://openalex.org/W3105899763",
+   "doi": "https://doi.org/10.1016/j.orhc.2020.100277",
+   "title": "Planning out-of-hours services for pharmacies",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W4283725029",
+   "doi": "https://doi.org/10.1016/j.cie.2022.108387",
+   "title": "Integration of industrial IoT architectures for dynamic scheduling",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W4400032467",
+   "doi": "https://doi.org/10.1016/b978-0-443-28824-1.50325-2",
+   "title": "Causality-driven dynamic scheduling of multipurpose batch plants",
+   "publication_year": 2024
+  },
+  {
+   "id": "https://openalex.org/W2955824081",
+   "doi": "https://doi.org/10.17535/crorr.2019.0016",
+   "title": "Optimization of a perishable inventory system with both stochastic demand and supply: comparison of two scenario approaches",
+   "publication_year": 2019
+  },
+  {
+   "id": "https://openalex.org/W4248885866",
+   "doi": "https://doi.org/10.1211/pj.2014.20066825",
+   "title": "Ketamine regulations",
+   "publication_year": 2014
+  },
+  {
+   "id": "https://openalex.org/W3165155296",
+   "doi": "https://doi.org/10.1016/j.apm.2021.04.029",
+   "title": "A Study on the Optimal Inventory Allocation for Clinical Trial Supply Chains",
+   "publication_year": 2021
+  },
+  {
+   "id": "https://openalex.org/W4241285846",
+   "doi": "https://doi.org/10.1002/cpu.20223",
+   "title": "Table of Contents",
+   "publication_year": 2014
+  },
+  {
+   "id": "https://openalex.org/W4308771238",
+   "doi": "https://doi.org/10.1111/add.16083",
+   "title": "A wastewater\u2010based evaluation of the effectiveness of codeine control measures in Australia",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W2048568640",
+   "doi": "https://doi.org/10.1016/j.compchemeng.2008.09.010",
+   "title": "Scheduling of testing tasks and resource planning in new product development using stochastic programming",
+   "publication_year": 2008
+  },
+  {
+   "id": "https://openalex.org/W2980706614",
+   "doi": "https://doi.org/10.2196/15540",
+   "title": "Impact of Removing Nonprescription Codeine in Australia: Protocol for a Prospective Cohort Study",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W4285792109",
+   "doi": "https://doi.org/10.1016/j.apenergy.2022.119675",
+   "title": "Technology pathways for industrial cogeneration systems: Optimal investment planning considering long-term trends",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W7171673667",
+   "doi": "https://doi.org/10.2139/ssrn.5551858",
+   "title": "Selling Psychedelics",
+   "publication_year": 2025
+  },
+  {
+   "id": "https://openalex.org/W4310170729",
+   "doi": "https://doi.org/10.1016/j.neuropharm.2022.109352",
+   "title": "Considerations in assessing the abuse potential of psychedelics during drug development",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W2050246666",
+   "doi": "https://doi.org/10.1016/0165-6147(84)90415-2",
+   "title": "Abuse liability assessment in human subjects",
+   "publication_year": 1984
+  },
+  {
+   "id": "https://openalex.org/W3008841995",
+   "doi": "https://doi.org/10.15381/idata.v22i2.17391",
+   "title": "Dise\u00f1o de un modelo de planificaci\u00f3n de la mano de obra directa para la gesti\u00f3n de producci\u00f3n de empresas farmac\u00e9uticas",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W4310461109",
+   "doi": "https://doi.org/10.25318/82-003-x202201100002-eng",
+   "title": "Difficulties accessing health care in Canada during the COVID-19 pandemic: Comparing individuals with and without chronic conditions",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W3128861591",
+   "doi": "https://doi.org/10.28934/jwee20.34.pp101-122",
+   "title": "eHealth Skills of Female Entrepreneurs in Serbia",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W7112471464",
+   "doi": null,
+   "title": "Magic Mushrooms as Medicine: What the United States Can Learn from Jamaica\u2019s Unregulated Psilocybin Industry as FDA Approval Nears",
+   "publication_year": 2025
+  },
+  {
+   "id": "https://openalex.org/W2037286561",
+   "doi": "https://doi.org/10.1016/j.explore.2009.10.002",
+   "title": "The Role of Mindfulness in Healthcare Reform: A Policy Paper",
+   "publication_year": 2009
+  },
+  {
+   "id": "https://openalex.org/W4292136326",
+   "doi": "https://doi.org/10.1016/j.neuropharm.2022.109220",
+   "title": "Psychedelic drug abuse potential assessment research for new drug applications and Controlled Substances Act scheduling",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W2344656130",
+   "doi": "https://doi.org/10.1016/j.jval.2015.03.1764",
+   "title": "Hydrocodone: a review of the Literature",
+   "publication_year": 2015
+  },
+  {
+   "id": "https://openalex.org/W627788838",
+   "doi": null,
+   "title": "Decision Making Support Systems: Achievements and Challenges for the New Decade",
+   "publication_year": 2002
+  },
+  {
+   "id": "https://openalex.org/W7115821045",
+   "doi": "https://doi.org/10.71548/12581",
+   "title": "An Automation Framework for Chromatography in Integrated Continuous Biomanufacturing",
+   "publication_year": 2025
+  },
+  {
+   "id": "https://openalex.org/W2317696675",
+   "doi": "https://doi.org/10.1016/s1042-0991(15)30689-7",
+   "title": "Newsyou can use",
+   "publication_year": 2014
+  },
+  {
+   "id": "https://openalex.org/W3204360742",
+   "doi": "https://doi.org/10.31557/apjcp.2021.22.9.2945",
+   "title": "Preparing for the Next Pandemic: An Asian National Cancer Centers Alliance (ANCCA) Initiative",
+   "publication_year": 2021
+  },
+  {
+   "id": "https://openalex.org/W2895194101",
+   "doi": "https://doi.org/10.1007/978-3-030-01183-3_8",
+   "title": "Production Scheduling in Large-Scale Multistage Batch Process Industries",
+   "publication_year": 2018
+  },
+  {
+   "id": "https://openalex.org/W4200086823",
+   "doi": "https://doi.org/10.1002/jac5.1584",
+   "title": "Chronic pain and medical cannabis: Narrative review and practice considerations in persons living with HIV",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W2937671416",
+   "doi": "https://doi.org/10.1016/j.cor.2019.04.015",
+   "title": "Tailoring customer order scheduling search algorithms",
+   "publication_year": 2019
+  },
+  {
+   "id": "https://openalex.org/W4386924091",
+   "doi": "https://doi.org/10.1556/2054.2023.00273",
+   "title": "Beyond the psychedelic hype: Exploring the persistence of the neoliberal paradigm",
+   "publication_year": 2023
+  },
+  {
+   "id": "https://openalex.org/W4220722928",
+   "doi": "https://doi.org/10.1108/dhs-11-2021-0060",
+   "title": "WHO\u2019s first scientific review of medicinal Cannabis: from global struggle to patient implications",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W7223155532",
+   "doi": "https://doi.org/10.2139/ssrn.7649676",
+   "title": "Behind-the-meter battery storage across industrial sectors and Nordic\u2013Baltic electricity markets: a techno-economic and revenue stream analysis",
+   "publication_year": 2026
+  },
+  {
+   "id": "https://openalex.org/W7171338422",
+   "doi": "https://doi.org/10.1109/etfa68377.2026.11725249",
+   "title": "Agentic AI for Human-Centric Scheduling: LLM-Driven Reinforcement Learning",
+   "publication_year": 2026
+  },
+  {
+   "id": "https://openalex.org/W4406671335",
+   "doi": "https://doi.org/10.3390/ijerph22020134",
+   "title": "Psychedelics: Safety and Efficacy",
+   "publication_year": 2025
+  },
+  {
+   "id": "https://openalex.org/W3194642610",
+   "doi": "https://doi.org/10.15488/11300",
+   "title": "Combining Process Mining And Simulation In Production Planning",
+   "publication_year": 2021
+  },
+  {
+   "id": "https://openalex.org/W4220733917",
+   "doi": "https://doi.org/10.2139/ssrn.4055389",
+   "title": "WHO's First Scientific Review of Medicinal Cannabis: From Global Struggle to Patient Implications",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W4384559725",
+   "doi": "https://doi.org/10.56367/oag-039-011-edit",
+   "title": "Exploring the effects of medical cannabis for chronic pain",
+   "publication_year": 2023
+  },
+  {
+   "id": "https://openalex.org/W4403534454",
+   "doi": "https://doi.org/10.1109/codit62066.2024.10708608",
+   "title": "Reactive Real-time Scheduling Using Simulation-Optimization and Evolutionary Algorithms",
+   "publication_year": 2024
+  },
+  {
+   "id": "https://openalex.org/W2259575228",
+   "doi": "https://doi.org/10.1177/001857870303800406",
+   "title": "Serious Abuse Potential",
+   "publication_year": 2003
+  },
+  {
+   "id": "https://openalex.org/W2106076380",
+   "doi": "https://doi.org/10.1016/j.jala.2006.08.002",
+   "title": "Automation and Optimization of Protein Expression and Purification on a Novel Robotic Platform",
+   "publication_year": 2006
+  },
+  {
+   "id": "https://openalex.org/W4376956237",
+   "doi": "https://doi.org/10.3389/fdgth.2023.1060828",
+   "title": "Empirical networks for localized COVID-19 interventions using WiFi infrastructure at university campuses",
+   "publication_year": 2023
+  },
+  {
+   "id": "https://openalex.org/W4300074254",
+   "doi": null,
+   "title": "MethyPatch Noven.",
+   "publication_year": 2002
+  },
+  {
+   "id": "https://openalex.org/W1581793585",
+   "doi": "https://doi.org/10.14309/00000434-200809001-01316",
+   "title": "Characterization of NO-Show Patients and Their Impact on the Efficient Delivery of Endoscopic Services in the Ambulatory Endoscopy Center (AEC).",
+   "publication_year": 2008
+  },
+  {
+   "id": "https://openalex.org/W2806242670",
+   "doi": null,
+   "title": "ANALISIS PERENCANAAN QUALITY ASSURANCE DITINJAU DARI ASPEK INPUT PELAYANAN KEPERAWATAN RAWAT INAP PASCA AKREDITASI PARIPURNA RS SWASTA X KOTA SEMARANG",
+   "publication_year": 2017
+  },
+  {
+   "id": "https://openalex.org/W7213547932",
+   "doi": "https://doi.org/10.53365/nrfhh.1658",
+   "title": "Flow-shop Scheduling Framework for Optimizing Resource Utilization under Non-Resumable Unavailability Constraints",
+   "publication_year": 2026
+  },
+  {
+   "id": "https://openalex.org/W2787347982",
+   "doi": "https://doi.org/10.5694/mja17.00749",
+   "title": "Identifying and treating codeine dependence: a systematic review",
+   "publication_year": 2018
+  },
+  {
+   "id": "https://openalex.org/W2921441895",
+   "doi": "https://doi.org/10.1007/s11096-019-00804-8",
+   "title": "Pharmacists\u2019 views on the upscheduling of codeine-containing analgesics to \u2018prescription only\u2019 medicines in Australia",
+   "publication_year": 2019
+  },
+  {
+   "id": "https://openalex.org/W2412497331",
+   "doi": "https://doi.org/10.1007/s40120-016-0046-4",
+   "title": "Medication Therapy Management Service for Patients with Parkinson\u2019s Disease: A Before-and-After Study",
+   "publication_year": 2016
+  },
+  {
+   "id": "https://openalex.org/W4285305696",
+   "doi": "https://doi.org/10.1007/978-3-031-05144-9_11",
+   "title": "Pre- and Post-harvest Processing and Quality Standardization",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W4411816219",
+   "doi": "https://doi.org/10.69997/sct.183349",
+   "title": "Evolutionary Algorithm Based Real-time Scheduling via Simulation-Optimization for Multiproduct Batch Plants",
+   "publication_year": 2025
+  },
+  {
+   "id": "https://openalex.org/W3120371753",
+   "doi": "https://doi.org/10.1016/j.ptdy.2020.12.014",
+   "title": "Marijuana: What federal legalization may look like",
+   "publication_year": 2021
+  },
+  {
+   "id": "https://openalex.org/W4313649530",
+   "doi": "https://doi.org/10.1002/adaw.33660",
+   "title": "In Case You Haven't Heard\u2026",
+   "publication_year": 2023
+  },
+  {
+   "id": "https://openalex.org/W2412379600",
+   "doi": "https://doi.org/10.1016/j.jval.2015.09.1087",
+   "title": "Economic Impact of the Detection of Medication Errors in Oncological Patients with Afebrile Neutropenia in a Cancer Hospital",
+   "publication_year": 2015
+  },
+  {
+   "id": "https://openalex.org/W3107326532",
+   "doi": null,
+   "title": "Stochastic Capacity and Facility Location Planning with Ambiguous Probabilities",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W4394763199",
+   "doi": "https://doi.org/10.25318/82-003-x202400200002-eng",
+   "title": "Reported need for and access to oral health care services during the COVID-19 pandemic in Canada",
+   "publication_year": 2024
+  },
+  {
+   "id": "https://openalex.org/W7161395023",
+   "doi": "https://doi.org/10.5281/zenodo.20241444",
+   "title": "Eberhardt Medical Marijuana Lobby",
+   "publication_year": 2026
+  },
+  {
+   "id": "https://openalex.org/W2963983731",
+   "doi": null,
+   "title": "Learning From Past Mistakes \u2013 Opioids, Cannabis and the Treatment of Chronic Non-Cancer Pain Conditions",
+   "publication_year": 2019
+  },
+  {
+   "id": "https://openalex.org/W4379011782",
+   "doi": "https://doi.org/10.1158/1538-7755.asgcr23-abstract-68",
+   "title": "Abstract 68: Preparing for the Next Pandemic: An Asian National Cancer Centers Alliance (ANCCA) Initiative",
+   "publication_year": 2023
+  },
+  {
+   "id": "https://openalex.org/W3132135257",
+   "doi": null,
+   "title": "Improving Planning Stability : A case study of Planning at AstraZeneca",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W4389465286",
+   "doi": "https://doi.org/10.1212/wnl.92.15_supplement.p5.6-009",
+   "title": "Remotely Supervised Transcranial Direct Current Stimulation (RS-tDCS) Paired with a Hand Exercise Program to Improve Manual Dexterity in Progressive Multiple Sclerosis: A Randomized Sham Controlled Trial (P5.6-009)",
+   "publication_year": 2019
+  },
+  {
+   "id": "https://openalex.org/W1542050714",
+   "doi": null,
+   "title": "Scheduling under process uncertainty: A batch serial line study",
+   "publication_year": 1999
+  },
+  {
+   "id": "https://openalex.org/W3175722067",
+   "doi": "https://doi.org/10.1093/ejcts/ezab304",
+   "title": "Fighting against \u2018cancel culture\u2019 in cardiac surgery",
+   "publication_year": 2021
+  },
+  {
+   "id": "https://openalex.org/W7170170562",
+   "doi": "https://doi.org/10.1055/s-0046-1825435",
+   "title": "Economic Impact of Clinical Pharmacy Interventions in the Management of Oral Antineoplastic Therapy in a Brazilian Outpatient Oncology Center",
+   "publication_year": 2026
+  },
+  {
+   "id": "https://openalex.org/W2093599214",
+   "doi": "https://doi.org/10.7326/0003-4819-114-9-809_3",
+   "title": "Medical Use of Marijuana",
+   "publication_year": 1991
+  },
+  {
+   "id": "https://openalex.org/W7154467934",
+   "doi": "https://doi.org/10.5281/zenodo.19582985",
+   "title": "One Substance, Multiple Legal Realities: Classification Cascades in the Psychedelic Medicine Transition",
+   "publication_year": 2026
+  },
+  {
+   "id": "https://openalex.org/W4393005548",
+   "doi": "https://doi.org/10.1136/ejhpharm-2024-eahp.328",
+   "title": "4CPS-224 Medication reconciliation in a surgery department: 6-months\u2019 experience",
+   "publication_year": 2024
+  },
+  {
+   "id": "https://openalex.org/W2519327548",
+   "doi": "https://doi.org/10.4103/2229-5178.190490",
+   "title": "Scientific chairman: DERMACON 2016; let us make it meaningful and delighful",
+   "publication_year": 2016
+  },
+  {
+   "id": "https://openalex.org/W2015565889",
+   "doi": "https://doi.org/10.1176/pn.44.1.0018",
+   "title": "Medical Use of Marijuana Divides AMA Delegates",
+   "publication_year": 2009
+  },
+  {
+   "id": "https://openalex.org/W2922451002",
+   "doi": "https://doi.org/10.1111/dar.12916",
+   "title": "What can Australia learn from the North American opioid crisis? The role of opioid regulation and other evidence\u2010based responses",
+   "publication_year": 2019
+  },
+  {
+   "id": "https://openalex.org/W3091974011",
+   "doi": "https://doi.org/10.1093/ibd/izaa254",
+   "title": "Telemedicine and Remote Screening for COVID-19 in Inflammatory Bowel Disease Patients: Results From the SoCOVID-19 Survey",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W4385610174",
+   "doi": "https://doi.org/10.5694/mja2.52060",
+   "title": "Management of opiate dependence related to dihydrocodeine\u2013sorbitol misuse",
+   "publication_year": 2023
+  },
+  {
+   "id": "https://openalex.org/W4205900425",
+   "doi": "https://doi.org/10.1097/01.hj.0000616160.08984.6c",
+   "title": "Manufacturers News",
+   "publication_year": 2019
+  },
+  {
+   "id": "https://openalex.org/W7216890669",
+   "doi": null,
+   "title": "A STUDY ON MULTITASK AND MULTISTAGE PRODUCTION PLANNING AND SCHEDULING FOR PROCESS INDUSTRIES",
+   "publication_year": 2023
+  },
+  {
+   "id": "https://openalex.org/W4281739544",
+   "doi": "https://doi.org/10.1016/j.gie.2022.04.360",
+   "title": "IMPACT OF RACE AND GENDER ON OUTPATIENT ENDOSCOPY PROCEDURES DURING COVID: RESULTS FROM A LARGE POPULATION-BASED SURVEY",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W7131958227",
+   "doi": null,
+   "title": "Cannabis use for medicinal purposes: peculiarities, challenges and perspectives on legal regulation in Lithuania and other countries.",
+   "publication_year": 2021
+  },
+  {
+   "id": "https://openalex.org/W2033013093",
+   "doi": "https://doi.org/10.1111/j.1524-6175.2005.04908.x",
+   "title": "American Society of Hypertension, Inc. Leadership Message",
+   "publication_year": 2005
+  },
+  {
+   "id": "https://openalex.org/W2268346583",
+   "doi": "https://doi.org/10.2139/ssrn.1359446",
+   "title": "Demand Driven Education Required",
+   "publication_year": 2009
+  },
+  {
+   "id": "https://openalex.org/W3009537168",
+   "doi": "https://doi.org/10.1093/cid/ciaa229",
+   "title": "\u201cThe Art of War\u201d in the Era of Coronavirus Disease 2019 (COVID-19)",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W4404711027",
+   "doi": "https://doi.org/10.1097/prs.0000000000011631",
+   "title": "Discussion: Effects of Cutting Planes on Costal Cartilage Warping",
+   "publication_year": 2024
+  },
+  {
+   "id": "https://openalex.org/W4287527612",
+   "doi": "https://doi.org/10.4103/kjo.kjo_194_21",
+   "title": "Connect, collaborate, contribute, and create",
+   "publication_year": 2021
+  },
+  {
+   "id": "https://openalex.org/W4242126199",
+   "doi": "https://doi.org/10.1097/00006534-200410001-00106",
+   "title": "&NA;",
+   "publication_year": 2004
+  },
+  {
+   "id": "https://openalex.org/W2544951169",
+   "doi": null,
+   "title": "The experience of foreign investment in Egypt under Infitah",
+   "publication_year": 1990
+  },
+  {
+   "id": "https://openalex.org/W4282944338",
+   "doi": "https://doi.org/10.1093/schbul/sbac063",
+   "title": "A Psychotic Experience",
+   "publication_year": 2022
+  },
+  {
+   "id": "https://openalex.org/W4237190044",
+   "doi": "https://doi.org/10.1002/psb.105",
+   "title": "Latest news and product developments",
+   "publication_year": 2007
+  },
+  {
+   "id": "https://openalex.org/W2551107344",
+   "doi": null,
+   "title": "Investigations on the distribution and transmission of Schmallenberg virus in sheep and goat flocks",
+   "publication_year": 2013
+  },
+  {
+   "id": "https://openalex.org/W3042997705",
+   "doi": "https://doi.org/10.4103/crst.crst_146_20",
+   "title": "Impact of COVID-19 on oncology clinical trials: A \u201cnovel\u201c challenge",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W4254989403",
+   "doi": "https://doi.org/10.1111/add.14414",
+   "title": "News and Notes: Compiled by John Witton and Jean O'Reilly",
+   "publication_year": 2018
+  },
+  {
+   "id": "https://openalex.org/W1539086707",
+   "doi": "https://doi.org/10.1038/ajg.2014.272",
+   "title": "Optimizing Adequacy of Bowel Cleansing for Colonoscopy: Recommendations From the US Multi-Society Task Force on Colorectal Cancer",
+   "publication_year": 2014
+  },
+  {
+   "id": "https://openalex.org/W2551601799",
+   "doi": "https://doi.org/10.1097/01.cot.0000508615.58780.1e",
+   "title": "Biden Report Details Specific Steps Toward Progress",
+   "publication_year": 2016
+  },
+  {
+   "id": "https://openalex.org/W2237532456",
+   "doi": "https://doi.org/10.1016/s1042-0991(15)31050-1",
+   "title": "Gaining momentum: Pharmacists recognized for health care contributions",
+   "publication_year": 2013
+  },
+  {
+   "id": "https://openalex.org/W3138731727",
+   "doi": "https://doi.org/10.1089/jwh.2021.0088",
+   "title": "COVID-19 Sheds Light on Opportunities to Reshape Contraception Delivery",
+   "publication_year": 2021
+  },
+  {
+   "id": "https://openalex.org/W3019231780",
+   "doi": "https://doi.org/10.1093/cvr/cvaa108",
+   "title": "Postponement of Frontiers in Cardiovascular Biomedicine (FCVB) 2020 due to COVID-19: a look forward to 2021",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W2097592633",
+   "doi": "https://doi.org/10.1093/rheumatology/keh555",
+   "title": "Gerontorheumatology: the challenge to meet health-care demands for the elderly with musculoskeletal conditions",
+   "publication_year": 2005
+  },
+  {
+   "id": "https://openalex.org/W2155770886",
+   "doi": "https://doi.org/10.1016/j.carage.2014.03.002",
+   "title": "Association's Policy Focus Is on New Quality Measures",
+   "publication_year": 2014
+  },
+  {
+   "id": "https://openalex.org/W4231940160",
+   "doi": "https://doi.org/10.1093/ae/tmaa048",
+   "title": "Crabby Days",
+   "publication_year": 2020
+  },
+  {
+   "id": "https://openalex.org/W2013796508",
+   "doi": "https://doi.org/10.1331/1544345054003750",
+   "title": "APhA Academies 2004\u20132005: Answering the Bell on MTM Services and Much More",
+   "publication_year": 2005
+  },
+  {
+   "id": "https://openalex.org/W3126752252",
+   "doi": "https://doi.org/10.1093/af/vfaa045",
+   "title": "Facts and thoughts on how the COVID-19 pandemic has affected animal agriculture in Argentina",
+   "publication_year": 2021
+  },
+  {
+   "id": "https://openalex.org/W4237048902",
+   "doi": "https://doi.org/10.1097/opx.0000000000000195",
+   "title": "In the News/New Products",
+   "publication_year": 2014
+  },
+  {
+   "id": "https://openalex.org/W2324167466",
+   "doi": "https://doi.org/10.1097/01.cot.0000292690.39058.58",
+   "title": "Seeking a New Standard of Care for Metastatic Bladder Cancer",
+   "publication_year": 2002
+  },
+  {
+   "id": "https://openalex.org/W2080717201",
+   "doi": "https://doi.org/10.1016/j.pmrj.2013.12.003",
+   "title": "Did We Reach Too Far? The Opioid Epidemic and Chronic Pain",
+   "publication_year": 2014
+  }
+ ]
+}

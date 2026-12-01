@@ -85,8 +85,8 @@ we argue that the second family should decide whenever the problem can be stated
 
 This paper presents KairOS, an open-source scheduler built on this premise. In the operating-model
 framework of~\cite{tancev2026adoption}, it implements the \emph{automate} and \emph{govern} steps for
-production scheduling, an application previously classified as lacking pharmaceutical-context
-evidence~\cite{tancev2026ipa}.
+production scheduling, an application previously classified as not yet ready for deployment for lack of
+pharmaceutical production evidence~\cite{tancev2026ipa}.
 Our contributions are:
 \begin{itemize}
 \item \textbf{The tool:} an end-to-end decision system for aseptic fill-finish, from master data and ERP
@@ -112,6 +112,7 @@ changes.}
 
 % =====================================================================
 \section{Background and Related Work}
+\label{sec:related}
 
 \subsection{Scheduling in pharmaceutical manufacturing}
 Short-term batch scheduling is well reviewed~\cite{mendez2006}: discrete- and continuous-time
@@ -124,11 +125,22 @@ Pharmaceutical secondary manufacturing has been addressed with discrete- and con
 MILP~\cite{stefansson2011} and with general discrete-time models for real chemical-pharmaceutical plants
 with changeovers and limited shared storage~\cite{moniz2014}. Constraint programming has been applied to
 batch pharmaceutical facilities~\cite{cppharma2021} and to an industrial pharmaceutical job shop with
-cleaning, calendars and maintenance~\cite{cpsatpharma2026}. Fill-finish itself is barely covered: we found
-studies of facility design and operation with simulation and scheduling tools~\cite{fillfinishdesign},
-practitioner material on changeovers and the freeze dryer as bottleneck, but no scheduling model of the
-full aseptic chain with coupled hold times and storage vessels, and none with rolling re-planning from ERP
-confirmations. \todo{confirm with systematic database search}
+cleaning, calendars and maintenance~\cite{cpsatpharma2026}.
+
+Sterile drug product manufacturing has a small but specific literature. Eberle et al.\ formulated a
+mid-term scheduling model on a state-task network that accounts for the sterile holding time, shift
+operation and weekend breaks, and applied it to an industrial filling line~\cite{eberle2015,eberle2016};
+related work added plant-specific constraints~\cite{casola2016} and integrated the design of H$_2$O$_2$
+decontamination with the scheduling of filling~\cite{yabuta2021}. Simulation has been used to assess lead
+time and risk of a sterile drug product line~\cite{spindler2021} and facility design and
+operation~\cite{fillfinishdesign}. To position KairOS against this work, we searched OpenAlex and arXiv
+systematically (four boolean queries over titles and abstracts and a forward citation search, 781
+records screened; protocol and data in the repository). We found no model that covers the chain from thawing
+to packaging with several coupled hold times (thawed substance, dispensing to compounding, bioburden,
+sterile bulk to the end of filling, filling to the freeze dryer) together with the occupancy of storage
+vessels, and none that re-plans from ERP confirmations of executed operations while keeping published
+decisions stable. These two aspects, and the system around the model, are where KairOS goes beyond the
+existing formulations.
 
 \subsection{Hold times, storage and time lags}
 EU GMP Annex~1 requires maximum permitted times for each stage of aseptic processing, from the start of
@@ -189,9 +201,11 @@ confirms batches to lines under capacity, campaign, maintenance and regulatory c
 who is invoked by exception, when the engine flags a constraint it cannot resolve~\cite{tancev2026adoption}.
 In a portfolio assessment of 49 AI applications across the pharmaceutical value chain, constraint-based
 production scheduling was classified as \emph{Research}: the method class is mature in other industries,
-but a GxP-coupled capacity and constraint model and pharmaceutical-context evidence were
-missing~\cite{tancev2026ipa}. KairOS supplies such a model for aseptic fill-finish and evidence on
-generated data; production evidence requires a pilot. Table~\ref{tab:sequence} maps the sequence to KairOS.
+but a GxP-coupled capacity and constraint model in operation, and production evidence for it, were
+missing~\cite{tancev2026ipa}. Academic scheduling models for pharmaceutical and sterile drug product
+manufacturing exist (Section~\ref{sec:related}); what KairOS adds is such a model embedded in the
+operating model, with ERP integration, verification and GMP controls, and evidence on generated data.
+Production evidence requires a pilot. Table~\ref{tab:sequence} maps the sequence to KairOS.
 
 \begin{table}[t]
 \caption{The Transformation Sequence~\cite{tancev2026adoption} applied to fill-finish scheduling}

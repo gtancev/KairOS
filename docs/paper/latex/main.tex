@@ -362,12 +362,13 @@ placed as early as possible). Points below the diagonal are cases where the opti
 \label{fig:baseline}
 \end{figure}
 
-\textbf{Graceful degradation.} Fig.~\ref{fig:outcomes} shows how often each fallback stage was needed.
-\routNormal\,\% of solves met all rules; in \routPins\,\% the published fill starts could no longer all be
+\textbf{Graceful degradation.} Fig.~\ref{fig:outcomes} shows how often each fallback stage was needed in
+the daily re-plans (first plans have nothing published or in process to relax). \routNormal\,\% of
+re-plans met all rules; in \routPins\,\% the published fill starts could no longer all be
 met after the simulated delays, and they were treated as targets with each missed pin reported; in
 \routHolds\,\% a batch in process had already exceeded a hold time and was flagged for a QA decision; and in
-\routCapacity\,\% the window was extended for lack of capacity, mostly in the single-thaw-unit variant built
-for that purpose. \routFailed\,\% of solves produced no plan. Every relaxation appeared as a warning in the
+\routCapacity\,\% the window was extended for lack of capacity, all in the single-thaw-unit variant built
+for that purpose. \routFailed\,\% of re-plans produced no plan. Every relaxation appeared as a warning in the
 plan. The exceeded holds are facts, not choices of the planner: in a typical case, a batch finished filling
 at 04:00 and its freeze-drying was confirmed from 07:00, three hours against a limit of two, because the
 simulator delays a tenth of all operations by four to eight hours. KairOS cannot undo such a delay; it plans
@@ -376,8 +377,8 @@ around the batch and reports it, which is what a QA decision on rejection or dev
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/outcomes.png}
-\caption{Outcome of each solve by stress variant, in percent of solves (number of solves in brackets).
-Each solve is counted at the last fallback stage it needed.}
+\caption{Outcome of the daily re-plans by stress variant, as a share of each variant's re-plans. Each
+re-plan is counted at the last fallback stage it needed.}
 \label{fig:outcomes}
 \end{figure}
 

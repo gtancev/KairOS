@@ -148,7 +148,7 @@ def main(path):
     clab = ["Normal", "Pins\nrelaxed", "Hold\nexceeded", "Window\nextended", "No\nplan"]
     counts = {v: defaultdict(int) for v in VARIANTS}
     for (seed, v), r in aware.items():
-        for s in r["solves"]:
+        for s in r["solves"][1:]:  # re-plans: first plans have nothing published or in process to relax
             counts[v][outcome(s)] += 1
     vs = [v for v in VARIANTS if sum(counts[v].values())]
     if vs:
@@ -157,21 +157,22 @@ def main(path):
         ax.imshow(data, cmap="Blues", vmin=0, vmax=1.15, aspect="auto")
         for i, row in enumerate(data):
             for j, x in enumerate(row):
-                ax.text(j, i, f"{round(100 * x)}", ha="center", va="center", fontsize=6.5,
+                ax.text(j, i, f"{round(100 * x)}%", ha="center", va="center", fontsize=6.5,
                         color="white" if x > 0.6 else (INK if x else "#aaaaaa"))
-        ax.set_xticks(range(len(cats)), clab, fontsize=5.5); ax.set_yticks(range(len(vs)), [f"{LABEL[v]} ({sum(counts[v].values())})" for v in vs])
+        ax.set_xticks(range(len(cats)), clab, fontsize=5.5); ax.set_yticks(range(len(vs)), [LABEL[v] for v in vs])
         ax.set_xticks([x - 0.5 for x in range(1, len(cats))], minor=True)
         ax.set_yticks([y - 0.5 for y in range(1, len(vs))], minor=True)
         ax.grid(which="minor", color="white", lw=1.2); ax.tick_params(which="both", length=0)
         ax.xaxis.tick_top(); ax.xaxis.set_label_position("top")
-        ax.set_xlabel("Last fallback stage (% of solves)", labelpad=4)
-        ax.set_ylabel("Stress variant (solves)")
+        ax.set_xlabel("Last fallback stage (share of re-plans)", labelpad=4)
+        ax.set_ylabel("Stress variant")
         for sp in ax.spines.values():
             sp.set_visible(False)
         fig.tight_layout(pad=0.3); fig.savefig(FIG / "outcomes.png", dpi=600); plt.close(fig)
     allS = [s for r in aware.values() for s in r["solves"]]
+    reS = [s for r in aware.values() for s in r["solves"][1:]]
     for c in cats:
-        M["out" + c.capitalize()] = round(100 * sum(1 for s in allS if outcome(s) == c) / max(1, len(allS)))
+        M["out" + c.capitalize()] = round(100 * sum(1 for s in reS if outcome(s) == c) / max(1, len(reS)))
 
     # Optimality gap (objective over bound) for KairOS plans
     gaps = [s["objective"] / s["bound"] for s in allS if s["ok"] and s.get("bound")]

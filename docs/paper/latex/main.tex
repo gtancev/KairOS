@@ -34,12 +34,12 @@ model decides, an independent rule check verifies every plan, and a planner appr
 KairOS schedules the full chain from thawing of drug substance to packaging, treats hold times between
 steps as hard constraints, re-plans as enterprise resource planning (ERP) confirmations arrive, keeps
 published decisions stable, and degrades in a fixed, reported order when not all rules can be met. We
-derive five design principles for verifiable decision automation from Good Manufacturing Practice (GMP)
-requirements and the manufacturing operating model, describe the architecture, and evaluate robustness on
-generated plants, stress variants and simulated shop-floor days. The evaluation exposed defects invisible on
-a single demonstration dataset; the independent rule check caught a missing changeover rule and a simulator
-that confirmed physically impossible vessel occupancies. We argue that where a
-decision problem can be stated precisely, a method with guarantees should decide.
+derive five design principles from Good Manufacturing Practice (GMP) requirements and the operating model,
+and evaluate KairOS on generated plants, stress variants and simulated shop-floor days. In
+390 solves, every plan either met the rules or reported its relaxations; optimised plans cut total tardiness
+by a median of 43\,\% against rule-based plans, and the stability term more than halved the published fills
+moved, at no cost in lateness. We argue that where a decision problem can be stated precisely, a method with
+guarantees should decide.
 \end{abstract}
 
 {\renewcommand{\abstractname}{Note to Practitioners}
@@ -52,9 +52,9 @@ forces a move, and says exactly which rule or due date it could not meet and why
 verifies every plan before it is published with an electronic signature. The tool connects to SAP S/4HANA,
 offers views for planners, line supervisors and area teams, and is available as open source. We deliberately
 use constraint programming rather than an AI agent: where the rules can be written down, a method that
-guarantees them is safer and easier to validate. The evaluation uses generated plants and simulated
-shop-floor days; a pilot with real data is the next step. \todo{check length against the current T-ASE
-guidelines}
+guarantees them is safer and easier to validate. On generated plants with simulated
+shop-floor days, it produced a plan every day and cut lateness by a median of 43\,\% against planning by
+rule, while moving less than half as many published fills; a pilot with real data is the next step.
 \end{abstract}}
 
 \begin{IEEEkeywords}

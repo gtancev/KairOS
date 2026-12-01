@@ -30,7 +30,7 @@
 \begin{abstract}
 Automated decisions in regulated pharmaceutical manufacturing must respect validated limits by
 construction, be reproducible, explain themselves, and be open to validation. Agentic AI built on large
-language models offer flexibility, but none of these guarantees. We present KairOS, an open-source
+language models offers flexibility, but none of these guarantees. We present KairOS, an open-source
 shop-floor scheduler for aseptic fill-finish that takes the opposite design point: a constraint-programming
 model decides, an independent rule check verifies every plan, and a planner approves and publishes it.
 KairOS schedules the full chain from thawing to packaging, treats hold times between
@@ -277,8 +277,8 @@ live operation and not yet built.}
 \item \textbf{Every output is verified independently.} A separate rule check, sharing no code with the
   model, recomputes every hold time, unit assignment and cleaning on every plan.
 \item \textbf{Relax in a fixed, reported order.} If the hard rules cannot all be met, the model is solved
-  again with first planner pins, then broken hold times of batches already in process, then extra capacity
-  as weighted targets; each relaxation is reported.
+  again with first the pins and the published lines as targets, then the hold times of batches already in
+  process, and finally with an extended window; each relaxation is reported.
 \item \textbf{Published decisions are stable.} A frozen zone, change costs and the published line as a
   target keep the shop floor's plan steady.
 \item \textbf{Humans publish.} The tool proposes; a planner reviews and signs.
@@ -297,7 +297,7 @@ strength where a problem cannot be stated precisely. Fill-finish scheduling can 
 Property & Agentic AI (LLM agents) & KairOS \\
 \midrule
 Rules respected & probabilistic; needs external checks & hard constraints; independent check \\
-Reproducibility & sampling, prompt and model drift & same input, equivalent plan \\
+Reproducibility & sampling, prompt and model drift & versioned model; repeatable with a deterministic time limit \\
 Explanation & generated rationale, not guaranteed faithful & explicit constraints and reported relaxations \\
 Validation & hard to specify and test & model is the specification; generated test cases \\
 Infeasible input & may improvise & fixed relaxation order, warnings \\
@@ -381,15 +381,15 @@ window, and reports it.
 Each case generates a plant and a 24-month order book from a seed, optionally applies a stress variant
 (one compounding vessel, no or one storage vessel, stale equipment matrix, no matrix, tight hold times, long
 cleanings, a single thaw unit), schedules and publishes it, and then rolls forward four simulated days. The
-simulator generates ERP confirmations with random delays. After every solve the rule check runs and every
-API endpoint behind the views is queried. We use 10 base seeds and 8 variants on 2 seeds (26 cases, five solves each), with a 60\,s limit and 4
+simulator generates ERP confirmations with random delays. After every solve the independent rule check
+runs on the plan. We use 10 base seeds and 8 variants on 2 seeds (26 cases, five solves each), with a 60\,s limit and 4
 threads per solve, and run every case in three modes: KairOS as released, without the stability term, and
 with a naive warm start.
 
 \subsection{Results}
 We test four claims that follow from the design principles: every plan respects the rules or states
 which it relaxed (correctness); the optimiser improves on the rule a planner would otherwise apply
-(quality); relaxations are rare, follow the fixed order and are explained (graceful degradation); and
+(quality); relaxations follow the fixed order and are explained (graceful degradation); and
 re-planning keeps published decisions where it can (stability). A fifth experiment isolates the warm start.
 A case runs 5 solves, so each mode has \rnFirst{} first plans and 104 re-plans.
 All modes use common random numbers: the simulator's delays are keyed to the case, so variants of a case
@@ -533,7 +533,10 @@ and the shares of relaxed pins and exceeded holds depend on it. Each stress vari
 differences between variants are indicative. With a time limit and several threads, CP-SAT does not return
 the same plan on every run: rerunning a case gives different plans, and rare events such as the vessel
 conflict of Section~\ref{sec:eval} do not reappear on demand, which is why the evaluation keeps the data of
-every flagged case. The solver reached its time limit in every solve, with a median gap of
+every flagged case. Exact repetition is available: CP-SAT can run with a deterministic time limit and a single worker, at the
+cost of solution quality within the same wall-clock time; KairOS uses the wall-clock limit, and every plan,
+whichever run produced it, passes the same rule check. The solver reached its time limit in every solve,
+with a median gap of
 \rgapMed{}$\times$ to the lower bound, so the reported quality is a lower bound on what the model allows. The
 model omits personnel, QC laboratory capacity and shelf life, and covers one site.
 \textbf{Validation and regulation.} GAMP~5 asks for validation proportionate to risk and fitness for
@@ -555,16 +558,17 @@ therefore be higher, for a decision that a deterministic method can make with gu
 KairOS shows that a scheduling problem with regulated constraints can be automated end to end with a method
 that guarantees its constraints, verifies its output and explains its relaxations. Where a decision problem
 can be stated precisely, such a method should decide. KairOS is available as open source under the Apache
-License 2.0 at \url{https://github.com/gtancev/KairOS}, together with the generator, simulator and evaluation scripts needed
-to reproduce every number in this paper.
+License 2.0 at \url{https://github.com/gtancev/KairOS}, together with the generator, simulator, evaluation scripts and recorded results behind every number in
+this paper.
 
 \section*{Data and Code Availability}
 The source code of KairOS, the generator of plants and order books, the shop-floor simulator, the
 evaluation scripts, the raw results of all 78 runs and the scripts that produce every figure, table and
 number in Section~\ref{sec:eval} are available at \url{https://github.com/gtancev/KairOS} under the Apache
-License 2.0 (directory \texttt{docs/paper}). The evaluation is reproduced with \texttt{run\_all.sh} and
-\texttt{analyze.py}; plants and order books are generated from the seeds listed there, so no external data
-is required. The literature search of Section~\ref{sec:related}, with queries, retrieved records and
+License 2.0 (directory \texttt{docs/paper}). \texttt{analyze.py} regenerates every figure and number exactly from the
+recorded results; \texttt{run\_all.sh} reruns the experiments, from plants and order books generated from
+the listed seeds, so no external data is required. Because the solver runs under a wall-clock time limit
+on several threads, a rerun gives similar but not identical numbers. The literature search of Section~\ref{sec:related}, with queries, retrieved records and
 screening protocol, is in the same directory.
 
 \section*{Acknowledgment}

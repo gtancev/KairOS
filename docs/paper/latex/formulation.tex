@@ -147,7 +147,9 @@ starts at least $\gamma^{\mathrm{vi}}$ after it.
 
 \emph{History.} Steps that started before the planning time keep their start and unit:
 $S_{b,s} = \hat S_{b,s}$ and $x_{b,s,\hat u_{b,s}} = 1$. A fill that has started enters $\mathcal{W}_\ell$
-and sets $o_\ell$ and the line's last container.
+and sets $o_\ell$ and the line's last container. Only in fallback stage 3, when confirmations contradict
+each other (two batches confirmed in one vessel at once), the vessel occupancy of a confirmed step may be
+released at a prohibitive cost, and the conflict is reported.
 
 \emph{Pins, frozen zone and stability.}
 \begin{gather}

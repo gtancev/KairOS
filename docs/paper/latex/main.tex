@@ -321,28 +321,33 @@ Fig.~\ref{fig:arch} shows the components and the flow of data. KairOS consists o
 (FastAPI) and a React front end, shipped as one container.
 
 
-\textbf{Connector and data store.} Process orders, planned orders, master data and confirmations of executed
+\subsection{Connector and data store}
+Process orders, planned orders, master data and confirmations of executed
 operations come from the ERP system, either as files (standard SAP list exports or templates, with a preview
 before import) or through an S/4HANA OData connector. Every table has one owner: data owned by the ERP
 system is never edited in KairOS, and an import never overwrites data that KairOS owns, such as the
 equipment matrix or planner pins. Every change is recorded in an audit trail with user and time.
 
-\textbf{Decision core.} A re-plan reads the current state, places batches already in process around what
+\subsection{Decision core}
+A re-plan reads the current state, places batches already in process around what
 has run, and solves the model of Section~\ref{sec:core} with CP-SAT within a time limit. Each solve runs in
 its own operating-system process, so that a fault in the solver library cannot take down the application; a
 failed solve is restarted, at most twice, the last time without a warm start, and the restart is reported in
 the plan.
 
-\textbf{Rule check.} A separate module recomputes every hold time, unit assignment, cleaning and
+\subsection{Rule check}
+A separate module recomputes every hold time, unit assignment, cleaning and
 changeover from the plan alone and lists every violation. It shares no code with the model, so a modelling
 error appears as a violation rather than as a plausible schedule; Section~\ref{sec:eval} shows that this
 caught real defects.
 
-\textbf{Review and publish.} The planner reviews the plan, can pin fills to a line and time and re-optimise
+\subsection{Review and publish}
+The planner reviews the plan, can pin fills to a line and time and re-optimise
 around them, and publishes with an electronic signature. Publishing freezes the near term and writes only
 the orders whose dates or lines changed to an outbox for the ERP system.
 
-\textbf{Views.} Each role sees what it acts on: the schedule for planners (Fig.~\ref{fig:schedule}), a line
+\subsection{Views}
+Each role sees what it acts on: the schedule for planners (Fig.~\ref{fig:schedule}), a line
 board with hold-time clocks for supervisors, dispatch lists per area and shift for the shop floor, alerts
 with acknowledgement, KPIs and component stock. The shop floor confirms execution in the ERP system, which
 closes the loop to the next re-plan.
@@ -424,7 +429,8 @@ A case runs 5 solves, so each mode has \rnFirst{} first plans and 104 re-plans.
 All modes use common random numbers: the simulator's delays are keyed to the case, so variants of a case
 see the same disturbances as long as their plans agree.
 
-\textbf{Correctness.} Over \rnSolves{} solves in all modes, \rnFailed{} ended without a plan and
+\subsubsection{Correctness}
+Over \rnSolves{} solves in all modes, \rnFailed{} ended without a plan and
 \rnViol{} produced a rule-check violation that the plan did not itself report. This is the result after the
 defects in Table~\ref{tab:defects} were fixed; none of them showed on the demonstration dataset. The most
 instructive came from the evaluation's own simulator. In an earlier run, the rule check flagged two batches
@@ -456,7 +462,8 @@ Confirmation handling, simulator, fallback logic & no plan in 15 of 26 cases at 
 \end{tabular}
 \end{table}
 
-\textbf{Quality.} As a baseline we take the plan a planner would build by rule: orders by earliest due
+\subsubsection{Quality}
+As a baseline we take the plan a planner would build by rule: orders by earliest due
 date, each placed as early as equipment and hold times allow (the greedy plan that KairOS also uses as its
 starting point). Re-plans are excluded from this comparison, because the rule-based plan ignores pins and
 the frozen zone and would thus be favoured. On the \rnFirst{} first plans, KairOS reduced total tardiness
@@ -478,7 +485,8 @@ late orders. Points below the dashed diagonal are cases where the optimised plan
 \label{fig:baseline}
 \end{figure}
 
-\textbf{Graceful degradation.} Fig.~\ref{fig:outcomes} shows how often each fallback stage was needed in
+\subsubsection{Graceful degradation}
+Fig.~\ref{fig:outcomes} shows how often each fallback stage was needed in
 the daily re-plans (first plans have nothing published or in process to relax). \routNormal\,\% of
 re-plans met all rules; in \routPins\,\% the published fill starts could no longer all be
 met after the simulated delays, and they were treated as targets with each missed pin reported; in
@@ -508,7 +516,8 @@ capacity, or no plan.}
 \label{fig:outcomes}
 \end{figure}
 
-\textbf{Stability.} To isolate the stability term, we re-ran every case without it (no stability cost,
+\subsubsection{Stability}
+To isolate the stability term, we re-ran every case without it (no stability cost,
 no frozen zone) and compared the same re-plan days (\rnPairs{} pairs). With the stability term, a re-plan
 moved \rmovedK{} unstarted fills on average instead of \rmovedN{}, by \rshiftK\,h instead of \rshiftN\,h,
 and changed the line of \rlinesK{} instead of \rlinesN{} batches. Mean total tardiness was \rtardK\,h
@@ -529,7 +538,8 @@ it, per re-plan, logarithmic axis; the dashed line at 1 marks equal lateness.}
 \label{fig:stability}
 \end{figure}
 
-\textbf{Warm start.} Table~\ref{tab:warm} compares the hold-time-aware warm start with a naive one that
+\subsubsection{Warm start}
+Table~\ref{tab:warm} compares the hold-time-aware warm start with a naive one that
 places batches in process without shifting earlier steps within their hold times. On this benchmark the
 difference is not measurable: paired by case and day, the naive warm start gave a higher maximum lateness in
 about as many re-plans as it gave a lower one, and exceeded holds were equally frequent, as expected if
@@ -548,15 +558,20 @@ because its hint is consistent with the model by construction, but we do not cla
 % =====================================================================
 \section{Discussion}
 
-\textbf{Planner attention.} Read with the transition model of Section~\ref{sec:req}, Fig.~\ref{fig:outcomes}
+\subsection{Planner attention}
+Read with the transition model of Section~\ref{sec:req}, Fig.~\ref{fig:outcomes}
 says how often a planner would be invoked if routine re-plans were published without review: about three re-plans
 in four needed a relaxation on this benchmark. The share reflects the simulator, which delays a tenth of all
 operations by four to eight hours, a deliberately demanding assumption; it should not be read as a forecast
 for a real plant. What carries over is the structure: each invocation comes with a stated reason (a missed pin, an
 exceeded hold, a capacity gap), which is what information-proportional attention requires~\cite{tancev2026ipa}.
-\textbf{Where agents fit.} Agents may help around the decision core, preparing master data or explaining a
+
+\subsection{Where agents fit}
+Agents may help around the decision core, preparing master data or explaining a
 plan in natural language, as long as the decision and its verification stay with the model.
-\textbf{Limitations.} The evaluation uses generated plants and order books and a simulated shop floor; a
+
+\subsection{Limitations}
+The evaluation uses generated plants and order books and a simulated shop floor; a
 pilot at a site with planner feedback is the next step. The simulator's delay distribution is an assumption,
 and the shares of relaxed pins and exceeded holds depend on it. Each stress variant was run on two seeds, so
 differences between variants are indicative. With a time limit and several threads, CP-SAT does not return
@@ -568,7 +583,9 @@ whichever run produced it, passes the same rule check. The solver reached its ti
 with a median gap of
 \rgapMed{}$\times$ to the lower bound, so the reported quality is a lower bound on what the model allows. The
 model omits personnel, QC laboratory capacity and shelf life, and covers one site.
-\textbf{Validation and regulation.} GAMP~5 asks for validation proportionate to risk and fitness for
+
+\subsection{Validation and regulation}
+GAMP~5 asks for validation proportionate to risk and fitness for
 intended use. For deterministic software, intended behaviour is specified through code and configuration;
 for machine learning, behaviour also depends on training data, which adds the validated operating space,
 drift monitoring and revalidation after retraining to the validation package~\cite{tancev2026ipa}. KairOS

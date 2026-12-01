@@ -100,9 +100,13 @@ Our contributions are:
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{figures/process.pdf}
-\caption{Process chain of aseptic fill-finish as modelled in KairOS. \todo{redraw for print: larger font,
-hold times annotated on the arrows}}
+\resizebox{\textwidth}{!}{\input{figures/process.tex}}
+\caption{Process chain of aseptic fill-finish as modelled in KairOS, with the maximum hold times between
+steps (example values; each plant sets its validated limits, and plans keep a safety margin below them).
+Filtration is the last phase of compounding: the compounding vessel is free once filtration has ended and
+it is cleaned, the storage vessel holds the sterile bulk until the fill has ended. Filling lines are cleaned
+after every batch, with an extended cleaning after a campaign and a changeover when the container size
+changes.}
 \label{fig:process}
 \end{figure*}
 

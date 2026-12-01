@@ -48,8 +48,8 @@ def outcome(s):
     return "normal"
 
 
-def diag(ax, xs, ys, xlabel, ylabel, log=False):
-    """Paired values of one case or re-plan: x for the reference, y for KairOS; below the diagonal is better."""
+def diag(ax, xs, ys, xlabel, ylabel, log=False, better="Optimised\nbetter"):
+    """Paired values of one case or re-plan: x for the reference, y for the compared plan; below the diagonal is better."""
     if log:  # tardiness spans orders of magnitude (capacity-starved variants)
         lo = 10 ** int(math.floor(math.log10(max(1, min(v for v in xs + ys if v > 0)))))
         xs, ys = [max(lo, x) for x in xs], [max(lo, y) for y in ys]
@@ -62,7 +62,7 @@ def diag(ax, xs, ys, xlabel, ylabel, log=False):
     ax.scatter(xs, ys, s=9, color=C0, alpha=0.75, linewidths=0, zorder=3)
     ax.set_aspect("equal")
     ax.set_xlabel(xlabel); ax.set_ylabel(ylabel)
-    ax.text(0.97, 0.05, "KairOS better", transform=ax.transAxes, ha="right", va="bottom", fontsize=6, color="#666666")
+    ax.text(0.97, 0.05, better, transform=ax.transAxes, ha="right", va="bottom", fontsize=6, color="#666666")
 
 
 def main(path):
@@ -83,8 +83,8 @@ def main(path):
     rb_t = [s["rule_based"]["tard_h"] for s in first]; k_t = [s["tard_h"] for s in first]
     rb_l = [s["rule_based"]["late"] for s in first]; k_l = [s["late"] for s in first]
     fig, axs = plt.subplots(1, 2, figsize=(COL_W, 1.9))
-    diag(axs[0], rb_t, k_t, "Total tardiness,\nrule-based plan (h)", "Total tardiness, KairOS (h)", log=True)
-    diag(axs[1], rb_l, k_l, "Late orders,\nrule-based plan", "Late orders, KairOS")
+    diag(axs[0], rb_t, k_t, "Total tardiness,\nrule-based plan (h)", "Total tardiness,\noptimised plan (h)", log=True)
+    diag(axs[1], rb_l, k_l, "Late orders,\nrule-based plan", "Late orders,\noptimised plan")
     fig.tight_layout(pad=0.3, w_pad=1.5); fig.savefig(FIG / "baseline.png", dpi=600); plt.close(fig)
     red = [1 - k / r for k, r in zip(k_t, rb_t) if r > 0]
     M["nFirst"] = len(first)
@@ -120,7 +120,7 @@ def main(path):
         mn = st.median(st.mean(v[0]) for v in per_case.values()); mk = st.median(st.mean(v[1]) for v in per_case.values())
         ax.plot([0, 1], [mn, mk], color=INK, lw=1.6, marker="o", ms=3.5, zorder=5)
         ax.text(1.08, mk, "median", va="center", fontsize=6)
-        ax.set_xticks([0, 1], ["Without\nstability term", "KairOS"]); ax.set_xlim(-0.3, 1.45); ax.set_ylim(0, None)
+        ax.set_xticks([0, 1], ["Without", "With"]); ax.set_xlabel("Stability term"); ax.set_xlim(-0.3, 1.45); ax.set_ylim(0, None)
         ax.set_ylabel("Fills moved per re-plan\n(mean per case)")
         # right: tardiness ratio per re-plan, centred on 1 (no cost)
         ax = axs[1]
@@ -130,7 +130,7 @@ def main(path):
         ax.set_xscale("log", base=2); ax.set_xticks([0.25, 0.5, 1, 2], ["0.25", "0.5", "1", "2"])
         ax.minorticks_off()
         ax.axvline(1, color=INK, lw=0.8, ls="--")
-        ax.set_xlabel("Tardiness ratio per re-plan,\nKairOS / no stability term")
+        ax.set_xlabel("Tardiness ratio per re-plan,\nwith / without stability term")
         ax.set_ylabel("Re-plans")
         ax.text(0.03, 0.95, f"median {st.median(q):.2f}", transform=ax.transAxes, va="top", fontsize=6)
         fig.tight_layout(pad=0.3, w_pad=1.2); fig.savefig(FIG / "stability.png", dpi=600); plt.close(fig)

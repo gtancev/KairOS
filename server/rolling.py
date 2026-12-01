@@ -363,7 +363,7 @@ def simulate_sap(store, sid: str, days: float) -> dict:
                         busy[wc] = busy[wc] + (when(co["end"]) - when(co["start"]))
                 if busy.get(wc) and a0 < busy[wc]:
                     a0 = busy[wc]
-                if st["step"] == "compounding" and recv_wc and busy.get(recv_wc):
+                if st["step"] == "compounding" and recv_wc and busy.get(recv_wc) and a0 < datetime.max:
                     # compounding ends with the filtration into the storage vessel: that vessel must be free
                     # (emptied by the previous fill and cleaned) when the filtration starts
                     filt_lead = when(st["end"]) - when(st["start"]) - timedelta(hours=int(ds.params.get("filtration_h", 3)))

@@ -244,6 +244,16 @@ Delegation would rest on, for example publishing re-plans without relaxations au
 in Section~\ref{sec:eval} measures how often a planner would be invoked.
 
 % =====================================================================
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/architecture.pdf}
+\caption{Architecture of KairOS in one container, with the browser views, the API, the core library and
+storage, and the two paths to SAP (list files and S/4HANA OData). The ERP system remains the system of
+record: only changed orders go back, after review and an electronic signature. Dashed parts are needed for
+live operation and not yet built.}
+\label{fig:arch}
+\end{figure*}
+
 \section{Design Principles}
 \label{sec:principles}
 
@@ -289,15 +299,6 @@ Flexibility & high & limited to the model \\
 Fig.~\ref{fig:arch} shows the components and the flow of data. KairOS consists of a Python back end
 (FastAPI) and a React front end, shipped as one container.
 
-\begin{figure*}[p]
-\centering
-\includegraphics[width=0.8\textwidth]{figures/architecture.pdf}
-\caption{Architecture of KairOS in one container, with the browser views, the API, the core library and
-storage, and the two paths to SAP (list files and S/4HANA OData). The ERP system remains the system of
-record: only changed orders go back, after review and an electronic signature. Dashed parts are needed for
-live operation and not yet built.}
-\label{fig:arch}
-\end{figure*}
 
 \textbf{Connector and data store.} Process orders, planned orders, master data and confirmations of executed
 operations come from the ERP system, either as files (standard SAP list exports or templates, with a preview

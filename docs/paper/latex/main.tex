@@ -282,7 +282,9 @@ steps not yet run move later within their own hold times.
 \subsection{Fallback stages}
 If a stage is infeasible or finds no solution within its time, the next relaxes one rule class: (1) pins
 hard; (2) pins and the published line as weighted targets; (3) hold times of batches already in process as
-weighted targets, and a storage vessel that cannot be identified from the confirmations as unknown. Beyond
+weighted targets; a storage vessel that cannot be identified from the confirmations becomes unknown, and
+contradictory confirmations that put two batches into one compounding vessel at once are reported instead of
+enforced. Beyond
 the model, the job retries with released unit assignments and, if capacity is insufficient, with an extended
 window, and reports it.
 

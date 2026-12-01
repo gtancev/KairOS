@@ -666,7 +666,9 @@ planner constraints) keep their order-number sequence: $`S_{b,\mathrm{f\kern0.03
   3. hold times of batches already in process may be exceeded with weight $`w_\varepsilon`$, and the batch is
      reported so QA can decide (reject or deviation). A bulk whose filtration is confirmed may sit in an unknown
      storage vessel (at a prohibitive cost, with a warning) when the confirmations put more bulk into the allowed
-     storage vessels than they hold.
+     storage vessels than they hold. Likewise, when the confirmations put two batches into one compounding
+     vessel at the same time (a late posting or a correction in SAP), that occupancy is not enforced (at a
+     prohibitive cost) and the conflict is reported for a check in SAP; the rule check still shows the overlap.
 
   If confirmations contradict each other on the equipment (two operations at once on one unit), the stages are
   repeated with the scheduler choosing the equipment of confirmed operations, and finally with running

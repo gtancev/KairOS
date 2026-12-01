@@ -46,7 +46,8 @@ def main():
                 out["solves"].append({"stage": stage, "ok": False, "wall_s": round(wall, 1)}); return None
             r = m.store.read_result(sid, "operational")
             warned = {n[2:].split(":")[0] for n in r["notes"] if n.startswith("⚠")}
-            bad = [v for v in r.get("violations", []) if not ("hold" in v and v.split(":")[0] in warned)]
+            bad = [v for v in r.get("violations", []) if not ("hold" in v and v.split(":")[0] in warned)
+                   and not ("overlap" in v and any(o in v for o in warned))]  # reported vessel conflict
             if bad:
                 out["problems"].append(f"{stage}: rule check {bad[:3]}")
                 import shutil; shutil.copytree(f"{tmp}/scenarios/{sid}", f"{tmp}/violation_{stage}")

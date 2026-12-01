@@ -779,7 +779,7 @@ def solve_operational(
                 lits = {}
                 if virtual:  # last resort: a unit outside the plan (its occupancy is not modelled), reported
                     lits[None] = model.NewBoolVar(f"{bid}_{key}_unknown")
-                    b["unknown_unit"] = lits[None]
+                    b.setdefault("unknown_units", []).append(lits[None])
                 units = ds.units_for(pool, p["o"].order_no)  # a unit named in the SAP order, or the whole pool
                 done_u = p["fixed_units"].get(key) if STEP_OF_UNIT.get(key) in p["fixed"] else None
                 if done_u and done_u not in units and done_u in ds.units:  # what already ran wins
@@ -848,7 +848,10 @@ def solve_operational(
             v["vessel_e"] = model.NewIntVar(LO, H, f"{bid}_ve")
             model.Add(v["vessel_e"] == (v["filt_e"] if has_recv else v["fill_e"]) + P["vessel_clean_h"])
             v["vessel_d"] = model.NewIntVar(0, H, f"{bid}_vd")
-            choose("VESSEL", v["comp_s"], v["vessel_d"], v["vessel_e"], "vessel")
+            # confirmed compoundings whose vessel occupancies contradict each other (two batches confirmed on
+            # one vessel at once): in the last stage the occupancy is not enforced, the conflict is reported
+            choose("VESSEL", v["comp_s"], v["vessel_d"], v["vessel_e"], "vessel",
+                   virtual=soft_waits and "comp_s" in p["fixed"])
             if has_recv:
                 v["recv_e"] = model.NewIntVar(LO, H, f"{bid}_re")
                 model.Add(v["recv_e"] == v["fill_e"] + P["vessel_clean_h"])
@@ -893,7 +896,8 @@ def solve_operational(
                     model.Add(v[key] == int(val))
             for key, u in p["fixed_units"].items():
                 if STEP_OF_UNIT[key] in p["fixed"] and u in b["lits"].get(key, {}):
-                    model.Add(b["lits"][key][u] == 1)
+                    lk = b["lits"][key]  # the unit it ran on, or (last stage) its occupancy not enforced
+                    model.Add(lk[u] + lk[None] == 1 if None in lk else lk[u] == 1)
             # stability: moving a published order costs a little per hour
             if p["target_h"] is not None and p["pin_h"] is None and "fill_s" not in p["fixed"]:
                 b["drift"] = model.NewIntVar(0, H, f"{bid}_drift")
@@ -1029,7 +1033,7 @@ def solve_operational(
                     if batches[i]["p"]["lines_all"] and lid != batches[i]["p"]["o"].pin_line)
         devs += sum(int(P.get("stability_weight", 30)) * b["drift"] for b in batches if "drift" in b)
         devs += sum(10000 * ex for b in batches for ex in b.get("excess", []))
-        devs += sum(10 ** 6 * b["unknown_unit"] for b in batches if "unknown_unit" in b)
+        devs += sum(10 ** 6 * x for b in batches for x in b.get("unknown_units", []))
         devs += sum(int(P.get("hold_margin_weight", 2000)) * use for b in batches for _n, use in b.get("margin", []))
         # changeovers cost time only where they are on the critical path; a small weight
         # keeps the plan from switching container sizes for nothing
@@ -1254,7 +1258,12 @@ def solve_operational(
             r[k] = solver.Value(var)
         for key, lits in b["lits"].items():
             r[f"{key}_unit"] = next(u for u, lit in lits.items() if solver.Value(lit))
-            if r[f"{key}_unit"] is None:
+            if r[f"{key}_unit"] is None and key == "vessel":
+                u = p["fixed_units"].get("vessel") or next(u for u in lits if u is not None)
+                r["vessel_unit"] = u
+                notes.append(f"⚠ {o.order_no}: compounding vessel {u} is confirmed for this batch while another batch "
+                             f"occupies it (contradictory confirmations); check in SAP")
+            elif r[f"{key}_unit"] is None:
                 del r[f"{key}_unit"]
                 notes.append(f"⚠ {o.order_no}: the storage vessel holding its filtered bulk cannot be planned (the "
                              f"confirmations put more bulk in the allowed storage vessels than they hold); check in SAP")

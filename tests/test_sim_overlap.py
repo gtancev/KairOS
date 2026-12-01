@@ -43,3 +43,19 @@ def test_no_two_operations_on_one_work_centre(tmp_path):
     assert not _overlaps(store.data_dir(sid) / "confirmations.csv")  # the state before is consistent
     simulate_sap(store, sid, 1)
     assert _overlaps(store.data_dir(sid) / "confirmations.csv") == []
+
+
+def test_contradictory_vessel_confirmations_still_give_a_plan(tmp_path):
+    """Two batches confirmed on one compounding vessel at once (as the faulty simulator produced them, and
+    as late postings or corrections in SAP can): the last stage plans anyway and reports the conflict."""
+    with tarfile.open(Path(__file__).parent / "fixtures" / "vessel_conflict.tar.gz") as t:
+        t.extractall(tmp_path / "scenarios", filter="data")
+    (tmp_path / "scenarios" / "vessel_conflict").rename(tmp_path / "scenarios" / "vesselconflict")
+    from server.jobs import run_job
+    store = Store(tmp_path)
+    j = store.add_job("vesselconflict", "operational", {"time_limit": 20})
+    run_job(str(tmp_path), j["id"])
+    assert store.job(j["id"])["status"] == "done", store.job(j["id"]).get("error")
+    r = store.read_result("vesselconflict", "operational")
+    assert any("compounding vessel V1 is confirmed for this batch while another batch occupies it" in n
+               for n in r["notes"])

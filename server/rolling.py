@@ -402,10 +402,12 @@ def simulate_sap(store, sid: str, days: float) -> dict:
         if comp_wc and recv_wc and recv_wc != comp_wc:
             # the compounding vessel is free once filtration has ended and it is cleaned; the filtered bulk
             # waits in the storage vessel until the fill has ended, then that vessel is cleaned
-            busy[comp_wc] = filt_end + clean if filt_end else datetime.max
-            busy[recv_wc] = fill_end + clean if fill_end else datetime.max
+            # (batches are visited in planned order, not in the order they used the vessel: keep the later
+            # time, or a batch that compounded earlier would free a vessel another batch occupies)
+            busy[comp_wc] = max(busy.get(comp_wc, datetime.min), filt_end + clean if filt_end else datetime.max)
+            busy[recv_wc] = max(busy.get(recv_wc, datetime.min), fill_end + clean if fill_end else datetime.max)
         elif comp_wc:  # no storage vessel: the bulk stays in the compounding vessel until the fill has ended
-            busy[comp_wc] = (fill_end + clean) if fill_end else datetime.max
+            busy[comp_wc] = max(busy.get(comp_wc, datetime.min), (fill_end + clean) if fill_end else datetime.max)
     conf_rows = list(have.values())
     by_order = {}
     for r in conf_rows:

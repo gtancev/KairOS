@@ -27,11 +27,11 @@
 
 \begin{abstract}
 Automated decisions in regulated pharmaceutical manufacturing must respect validated limits by
-construction, be reproducible, explain themselves, and be open to validation. Agentic AI systems built on
-large language models offer flexibility, but none of these guarantees. We present KairOS, an open-source
+construction, be reproducible, explain themselves, and be open to validation. Agentic AI built on large
+language models offer flexibility, but none of these guarantees. We present KairOS, an open-source
 shop-floor scheduler for aseptic fill-finish that takes the opposite design point: a constraint-programming
 model decides, an independent rule check verifies every plan, and a planner approves and publishes it.
-KairOS schedules the full chain from thawing of drug substance to packaging, treats hold times between
+KairOS schedules the full chain from thawing to packaging, treats hold times between
 steps as hard constraints, re-plans as enterprise resource planning (ERP) confirmations arrive, keeps
 published decisions stable, and degrades in a fixed, reported order when not all rules can be met. We
 derive five design principles from Good Manufacturing Practice (GMP) requirements and the operating model,

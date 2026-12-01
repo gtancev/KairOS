@@ -29,10 +29,11 @@
 \newcommand{\roptimal}{0}
 \newcommand{\rwallMed}{61}
 \newcommand{\warmstarttable}{%
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
-Warm start & Re-plans & Holds relaxed & No plan & Max.\ lateness (h) & Gap \\
- & & & & median / worst & median \\
+Warm start & Re-plans & Hold & No & Max.\ lateness & Gap \\
+ & & exceeded & plan & med.\ / worst (h) & med. \\
 \midrule
 Hold-time-aware & 104 & 23 & 0 & 389 / 1911 & 1.1$\times$ \\
 Naive & 104 & 18 & 0 & 389 / 1121 & 1.2$\times$ \\

@@ -2,7 +2,7 @@
 
 Usage: python analyze.py results_ab.jsonl
 Writes ../latex/figures/{baseline,stability,outcomes}.pdf and ../latex/results.tex (macros and tables)."""
-import json, statistics as st, sys
+import json, math, statistics as st, sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -47,11 +47,20 @@ def outcome(s):
     return "normal"
 
 
-def diag(ax, xs, ys, color, xlabel, ylabel):
-    hi = max(xs + ys) * 1.08
-    ax.plot([0, hi], [0, hi], color=GRID, lw=1, zorder=1)
+def diag(ax, xs, ys, color, xlabel, ylabel, log=False):
+    if log:  # tardiness spans orders of magnitude (capacity-starved variants); zero shown at the floor
+        lo = 10 ** int(math.floor(math.log10(max(1, min(v for v in xs + ys if v > 0)))))
+        xs, ys = [max(lo, x) for x in xs], [max(lo, y) for y in ys]
+        hi = max(xs + ys) * 1.5
+        ax.set_xscale("log"); ax.set_yscale("log")
+        ax.plot([lo, hi], [lo, hi], color=GRID, lw=1, zorder=1)
+        ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
+    else:
+        hi = max(xs + ys) * 1.08
+        ax.plot([0, hi], [0, hi], color=GRID, lw=1, zorder=1)
+        ax.set_xlim(0, hi); ax.set_ylim(0, hi)
     ax.scatter(xs, ys, s=16, color=color, edgecolor="white", linewidth=0.6, zorder=3)
-    ax.set_xlim(0, hi); ax.set_ylim(0, hi); ax.set_aspect("equal")
+    ax.set_aspect("equal")
     ax.set_xlabel(xlabel); ax.set_ylabel(ylabel)
     ax.grid(color=GRID, lw=0.4, alpha=0.6); ax.set_axisbelow(True)
 
@@ -74,7 +83,7 @@ def main(path):
     rb_t = [s["rule_based"]["tard_h"] for s in first]; k_t = [s["tard_h"] for s in first]
     rb_l = [s["rule_based"]["late"] for s in first]; k_l = [s["late"] for s in first]
     fig, axs = plt.subplots(1, 2, figsize=(COL_W, 1.85))
-    diag(axs[0], rb_t, k_t, BLUE, "Rule-based plan (h)", "KairOS (h)")
+    diag(axs[0], rb_t, k_t, BLUE, "Rule-based plan (h)", "KairOS (h)", log=True)
     axs[0].set_title("Total tardiness", fontsize=8, color=INK)
     diag(axs[1], rb_l, k_l, BLUE, "Rule-based plan", "KairOS")
     axs[1].set_title("Late orders", fontsize=8, color=INK)
@@ -102,7 +111,7 @@ def main(path):
              "No stability cost", "KairOS")
         axs[0].set_title("Fills moved per re-plan", fontsize=8, color=INK)
         diag(axs[1], [b["tard_h"] for a, b in pairs], [a["tard_h"] for a, b in pairs], BLUE,
-             "No stability cost (h)", "KairOS (h)")
+             "No stability cost (h)", "KairOS (h)", log=True)
         axs[1].set_title("Total tardiness", fontsize=8, color=INK)
         fig.tight_layout(pad=0.3, w_pad=1.2); fig.savefig(FIG / "stability.pdf"); plt.close(fig)
         M["nPairs"] = len(pairs)
@@ -117,7 +126,7 @@ def main(path):
 
     # Fig. 5: outcome per stress variant (re-plans and first plans, KairOS)
     cats = ["normal", "pins", "holds", "capacity", "failed"]
-    clab = ["Normal", "Pins\nrelaxed", "Holds\nrelaxed", "Window\nextended", "No plan"]
+    clab = ["Normal", "Pins\nrelaxed", "Hold\nexceeded", "Window\nextended", "No plan"]
     counts = {v: defaultdict(int) for v in VARIANTS}
     for (seed, v), r in aware.items():
         for s in r["solves"]:
@@ -163,9 +172,9 @@ def main(path):
                      sum(1 for s in ok if s.get("status") == "OPTIMAL" or s.get("objective")) and
                      round(st.median(s["objective"] / s["bound"] for s in ok if s.get("bound")), 1)))
     if rows:
-        tex.append("\\newcommand{\\warmstarttable}{%\n\\begin{tabular}{@{}lrrrrr@{}}\n\\toprule\n"
-                   "Warm start & Re-plans & Holds relaxed & No plan & Max.\\ lateness (h) & Gap \\\\\n"
-                   " & & & & median / worst & median \\\\\n\\midrule")
+        tex.append("\\newcommand{\\warmstarttable}{%\n\\setlength{\\tabcolsep}{4pt}\n\\begin{tabular}{@{}lrrrrr@{}}\n\\toprule\n"
+                   "Warm start & Re-plans & Hold & No & Max.\\ lateness & Gap \\\\\n"
+                   " & & exceeded & plan & med.\\ / worst (h) & med. \\\\\n\\midrule")
         for n, a, b, c, d, e, f in rows:
             tex.append(f"{n} & {a} & {b} & {c} & {d} / {e} & {f}$\\times$ \\\\")
         tex.append("\\bottomrule\n\\end{tabular}}")

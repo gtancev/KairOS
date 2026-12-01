@@ -81,7 +81,8 @@ agent (a deliberate choice: the paper does not need an LLM baseline to make its 
 
 - Final sweep results (current status: no failures in all but one rare case under investigation; lateness
   jumps of more than 100 h reduced from 13 to 7–9 per 80 re-plans, large spikes from 6 to 1–2).
-- Ablation: cold start, naive warm start, hold-time-aware warm start, on the same cases and seeds.
+- Warm start: naive versus hold-time-aware on the same cases; no measurable difference after the simulator
+  fix (an earlier effect came from the faulty simulator), so not claimed as a contribution.
 - Stability metrics per re-plan: fills moved, mean shift, line changes.
 - Solve time and fallback frequency.
 - Reproducibility: the sweep, generator and simulator are part of the open-source release, so every

@@ -558,7 +558,31 @@ can be stated precisely, such a method should decide. KairOS is available as ope
 License 2.0 at \url{https://github.com/gtancev/KairOS}, together with the generator, simulator and evaluation scripts needed
 to reproduce every number in this paper.
 
+\section*{Data and Code Availability}
+The source code of KairOS, the generator of plants and order books, the shop-floor simulator, the
+evaluation scripts, the raw results of all 78 runs and the scripts that produce every figure, table and
+number in Section~\ref{sec:eval} are available at \url{https://github.com/gtancev/KairOS} under the Apache
+License 2.0 (directory \texttt{docs/paper}). The evaluation is reproduced with \texttt{run\_all.sh} and
+\texttt{analyze.py}; plants and order books are generated from the seeds listed there, so no external data
+is required. The literature search of Section~\ref{sec:related}, with queries, retrieved records and
+screening protocol, is in the same directory.
+
+\section*{Acknowledgment}
+\todo{Author to confirm or adapt this statement.} The software, the evaluation scripts and drafts of this
+manuscript were developed with the assistance of Claude (Anthropic), a large language model used as a
+programming and writing assistant. The author defined the problem, the requirements and the design,
+directed the work, reviewed the code, the results and the text, and takes full responsibility for the
+content. No language model takes part in the scheduling decisions of KairOS.
+
 \bibliographystyle{IEEEtran}
 \bibliography{references}
+
+\begin{IEEEbiographynophoto}{Georgi Tancev}
+received his Ph.D.\ in chemical engineering and has since worked across machine learning, reinforcement
+learning, lab automation, and digital transformation in life sciences, with a unifying interest in the
+conditions under which intelligent systems can operate reliably with reduced human oversight in regulated
+and high-stakes environments. His work spans pharmaceutical development, clinical research, and
+pharmaceutical manufacturing alongside the practical application of AI and machine learning.
+\end{IEEEbiographynophoto}
 
 \end{document}

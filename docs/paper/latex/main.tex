@@ -128,10 +128,17 @@ batch pharmaceutical facilities~\cite{cppharma2021} and to an industrial pharmac
 cleaning, calendars and maintenance~\cite{cpsatpharma2026}.
 
 Sterile drug product manufacturing has a small but specific literature. Eberle et al.\ formulated a
-mid-term scheduling model on a state-task network that accounts for the sterile holding time, shift
-operation and weekend breaks, and applied it to an industrial filling line~\cite{eberle2015,eberle2016};
-related work added plant-specific constraints~\cite{casola2016} and integrated the design of H$_2$O$_2$
-decontamination with the scheduling of filling~\cite{yabuta2021}. Simulation has been used to assess lead
+precedence-based MILP for the sequence and timing of batches in liquid drug product manufacturing, with
+sequence-dependent setups, campaign operation modes, weekends without workforce, release dates and
+deadlines, and the sterile holding time of the filling equipment, which decides when a decontamination is
+needed~\cite{eberle2015,eberle2016}. On four industrial planning horizons of up to 38 batches, the model
+shortened the makespan by up to 7.9\,\% against expert schedules; materials and storage were assumed
+unlimited, and the authors named models that span several consecutive stages, and uncertainty of material
+and equipment availability, as the next steps~\cite{eberle2016}. Related work used a state-task network
+for plant-specific constraints~\cite{casola2016} and integrated the design of H$_2$O$_2$ decontamination
+with the scheduling of filling~\cite{yabuta2021}. The hold times in these models concern the sterility of
+the equipment; the product hold times between process steps that Annex~1 requires~\cite{annex1} are a
+different constraint class, central to KairOS. Simulation has been used to assess lead
 time and risk of a sterile drug product line~\cite{spindler2021} and facility design and
 operation~\cite{fillfinishdesign}. To position KairOS against this work, we searched OpenAlex and arXiv
 systematically (four boolean queries over titles and abstracts and a forward citation search, 781
@@ -139,8 +146,8 @@ records screened; protocol and data in the repository). We found no model that c
 to packaging with several coupled hold times (thawed substance, dispensing to compounding, bioburden,
 sterile bulk to the end of filling, filling to the freeze dryer) together with the occupancy of storage
 vessels, and none that re-plans from ERP confirmations of executed operations while keeping published
-decisions stable. These two aspects, and the system around the model, are where KairOS goes beyond the
-existing formulations.
+decisions stable. These two aspects, which correspond to the next steps named in~\cite{eberle2016}, and
+the system around the model are where KairOS goes beyond the existing formulations.
 
 \subsection{Hold times, storage and time lags}
 EU GMP Annex~1 requires maximum permitted times for each stage of aseptic processing, from the start of

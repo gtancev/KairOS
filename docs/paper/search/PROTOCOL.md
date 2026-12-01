@@ -36,11 +36,16 @@ dosing) make up most of the hits.
 Sterile drug product scheduling and analysis:
 
 - Eberle, Capón-García, Sugiyama, Graser, Schmidt, Hungerbühler (2016), *Rigorous approach to scheduling of
-  sterile drug product manufacturing*, Comput. Chem. Eng. 94, 221–234: mid-term scheduling model
-  (state-task network, MILP) with sterile holding time, shift mode and weekend breaks; case study at a
-  Roche Diagnostics line, two batches. Precursor: Eberle et al. (2015), ESCAPE, *Optimal scheduling of liquid
-  drug product manufacturing*; Casola, Eberle, Siegmund, Mattern, Sugiyama (2016), ESCAPE, STN mid-term model
-  with plant-specific constraints.
+  sterile drug product manufacturing*, Comput. Chem. Eng. 94, 221–234 (verified against the full text in
+  Eberle's open-access ETH dissertation, 2016, doi:10.3929/ethz-a-010833109, chapter 4): precedence-based MILP
+  for the sequence and timing of batches in liquid drug product manufacturing; sequence-dependent setups,
+  operation modes (campaigns), weekends, release dates and deadlines, and the sterile holding time of the
+  filling equipment (when decontamination is needed); lexicographic objectives (makespan, workload, total
+  completion time); materials and storage assumed unlimited; four industrial horizons of up to 38 batches,
+  makespan up to 7.9 % shorter than expert schedules. Outlook: models spanning several consecutive stages,
+  and uncertainty of material or equipment availability. Precursor: Eberle et al. (2015), ESCAPE, slot-based
+  model with holding times and operation modes. Casola, Eberle, Siegmund, Mattern, Sugiyama (2016), ESCAPE:
+  state-task network with plant-specific constraints.
 - Yabuta, Futamura, Kawasaki, Sugiyama (2020/2021), J. Pharm. Innov. 16(2), 213–225, and ESCAPE (2020):
   integrated design of H2O2 decontamination processes and scheduling for sterile drug product (filling).
 - Spindler, Kec, Ley (2021), Comput. Chem. Eng. 152, 107401: lead-time and risk assessment of a sterile drug

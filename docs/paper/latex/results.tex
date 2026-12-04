@@ -80,4 +80,16 @@ All & 2.0 & 2483 & 23.3 & 1834 & 13.6 & 8.7 & 0.0 \\
 \newcommand{\rDisReported}{2}
 \newcommand{\rDisFewer}{50}
 \newcommand{\rDisBetter}{45}
-\providecommand{\sensitivitytable}{\todo{pending}}
+\newcommand{\sensitivitytable}{%
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Weights & Tard.\ (h) & Moved & Shift (h) & Pins rel. & Hold exc. \\
+\midrule
+Default & 1447 & 12.3 & 56 & 60\,\% & 8\,\% \\
+$w_\rho = 8$ & 1473 & 12.9 & 71 & 58\,\% & 10\,\% \\
+$w_\rho = 120$ & 1310 & 9.8 & 35 & 70\,\% & 5\,\% \\
+$w_\mu = 500$ & 1472 & 12.3 & 53 & 78\,\% & 18\,\% \\
+$w_\mu = 8000$ & 1394 & 12.0 & 62 & 72\,\% & 20\,\% \\
+\bottomrule
+\end{tabular}}

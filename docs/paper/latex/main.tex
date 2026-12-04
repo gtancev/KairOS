@@ -32,7 +32,7 @@ Automated decisions in regulated pharmaceutical manufacturing must respect valid
 construction, be reproducible, explain themselves, and be open to validation. Agentic AI built on large
 language models offers flexibility, but none of these properties. We present KairOS, an open-source
 shop-floor scheduler for aseptic fill-finish that takes the opposite design point: a constraint-programming
-model decides, an independent rule check verifies every plan, and a planner approves and publishes it.
+model decides, an independent rule check tests every plan, and a planner approves and publishes it.
 KairOS schedules the full chain from thawing to packaging, treats hold times between
 steps as hard constraints, re-plans as enterprise resource planning (ERP) confirmations arrive, keeps
 published decisions stable, and degrades in a fixed, reported order when not all rules can be met. We
@@ -52,7 +52,7 @@ daily disruptions, mostly with spreadsheets and the ERP system. KairOS automates
 while keeping the planner in control: it proposes a plan that respects every validated hold time and
 equipment rule, re-plans as SAP confirmations arrive, keeps published fills where they are unless a reason
 forces a move, and says exactly which rule or due date it could not meet and why. A separate rule check
-verifies every plan before it is published with an electronic signature. The tool connects to SAP S/4HANA,
+tests every plan before it is published with an electronic signature. The tool connects to SAP S/4HANA,
 offers views for planners, line supervisors and area teams, and is available as open source. We deliberately
 use constraint programming rather than an AI agent: where the rules can be written down, a method that
 enforces them as hard constraints, with every result checked, is safer and easier to validate. On generated plants with simulated
@@ -99,7 +99,7 @@ Our contributions are:
 \item \textbf{Design principles} for decision automation with independent checking in regulated manufacturing, derived
   from the operating model and contrasted with agentic AI (Section~\ref{sec:principles}).
 \item \textbf{A robustness evaluation method} for such tools, based on generated plants, stress variants and
-  simulated shop-floor days, and the defects it revealed (Section~\ref{sec:eval}).
+  simulated shop-floor days, with named disruptions and the defects it revealed (Section~\ref{sec:eval}).
 \end{itemize}
 
 \begin{figure*}[t]
@@ -279,7 +279,7 @@ live operation and not yet built.}
 \begin{enumerate}
 \item \textbf{A model decides.} Decisions come from an explicit model whose constraints are the
   specification, not from generated text.
-\item \textbf{Every output is verified independently.} A separate rule check, sharing no code with the
+\item \textbf{Every output is checked independently.} A separate rule check, sharing no code with the
   model, recomputes every hold time, unit assignment and cleaning on every plan.
 \item \textbf{Relax in a fixed, reported order.} If the hard rules cannot all be met, the model is solved
   again with first the pins and the published lines as targets, then the hold times of batches already in
@@ -353,8 +353,8 @@ closes the loop to the next re-plan.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{figures/schedule.png}
-\caption{Schedule view: filling lines, equipment, the frozen zone and the current time.}
+\includegraphics[width=\textwidth]{figures/schedule_crop.png}
+\caption{Schedule view (upper part): filling lines with their equipment, pinned fills, an incident, the frozen zone and the current time (vertical line).}
 \label{fig:schedule}
 \end{figure*}
 
@@ -395,7 +395,6 @@ planned; the key figures show late orders and the result of the independent rule
 \section{Evaluation}
 \label{sec:eval}
 \input{results}
-\providecommand{\SENSTEXT}{}
 \providecommand{\warmstarttable}{\todo{pending}}
 
 \subsection{Method}
@@ -409,22 +408,20 @@ with a naive warm start.
 
 \subsection{A day in operation}
 Fig.~\ref{fig:walk} shows what a planner sees after one simulated day in the demonstration mode of the
-released tool. The plan of 44 process orders had been published with a frozen zone of two weeks. The
-simulated shop floor then reported the day: one operation started, two components released. KairOS rebuilt
-the plan within its 60\,s limit. Two published fills could no longer start at their pinned times; instead of
-failing or moving them silently, the plan names both, with the time wanted and the time it could give
-(order 1000010: 15:00 wanted, 20:00 planned; order 1000017: one day later). The header states that five
-orders moved since publishing, twelve orders will be packed after their SAP due date, and the independent
-rule check found no violation. The planner can accept the plan, pin an order and re-optimise around it, or
-report an incident; publishing again requires a signature. This is the pattern measured in aggregate below:
-the relaxation is made, but in the open and with its reason.
+released tool. The plan of 44 process orders had been published with a frozen zone of two weeks. After the simulated day, KairOS rebuilt the plan within its 60\,s limit. Two published fills could no
+longer start at their pinned times; the plan names both, with the time wanted and the time it could give
+(order 1000010: 15:00 wanted, 20:00 planned). The header states that five orders moved since publishing,
+twelve will be packed after their SAP due date, and the rule check found no violation. The planner can
+accept, pin an order and re-optimise, or report an incident; publishing again requires a signature. The
+relaxation is made, but in the open and with its reason.
 
 
 \subsection{Results}
 We test four claims that follow from the design principles: every plan respects the rules or states
 which it relaxed (correctness); the optimiser improves on the rule a planner would otherwise apply
 (quality); relaxations follow the fixed order and are explained (graceful degradation); and
-re-planning keeps published decisions where it can (stability). A fifth experiment isolates the warm start.
+re-planning keeps published decisions where it can (stability). Further experiments isolate the warm start,
+test named disruptions and vary the objective weights.
 A case runs 5 solves, so each mode has \rnFirst{} first plans and 104 re-plans.
 All modes use common random numbers: the simulator's delays are keyed to the case, so variants of a case
 see the same disturbances as long as their plans agree.
@@ -433,14 +430,12 @@ see the same disturbances as long as their plans agree.
 Over \rnSolves{} solves in all modes, \rnFailed{} ended without a plan and
 \rnViol{} produced a rule-check violation that the plan did not itself report. This is the result after the
 defects in Table~\ref{tab:defects} were fixed; none of them showed on the demonstration dataset. The most
-instructive came from the evaluation's own simulator. In an earlier run, the rule check flagged two batches
-overlapping on a compounding vessel, and plants with a single compounding vessel occasionally received no
-plan at all. Both traced to the simulator: it visited batches in planned order rather than in the order
-they used a vessel, so a batch that had compounded earlier released a vessel that a later batch already
-occupied, and the simulator confirmed a second compounding on it. KairOS had been given two contradictory
-facts it may not move. Late postings and corrections can produce the same contradiction in real ERP data,
-so besides fixing the simulator we added a last-stage escape: such an occupancy is no longer enforced, and
-the plan reports the conflict for a check in SAP (Section~\ref{sec:core}). All results below come from the
+instructive came from the evaluation's own simulator, which confirmed two compoundings on one vessel at
+once; the rule check flagged the overlap. Late postings and corrections can produce the same contradiction in
+real ERP data, so besides fixing the simulator we added a last-stage escape: such an occupancy is no longer
+enforced, and the plan reports the conflict for a check in SAP (Section~\ref{sec:core}). Another defect was
+found in review: confirmed SAP times were rounded to the nearest hour, so a plan could exceed a hold by up to
+29 minutes; they are now rounded to the safe side (Section~\ref{sec:core}). All results below come from the
 corrected simulator and solver.
 
 \begin{table}[t]
@@ -458,6 +453,7 @@ Warm start ignored hold times of batches in process & solution hint contradictin
 Inspection changeover after a finished inspection not enforced & changeover too short on the inspection unit & rule check \\
 Abort inside the solver library & job lost & failed solves; isolated process and retry \\
 Confirmation handling, simulator, fallback logic & no plan in 15 of 26 cases at 15\,s & failed solves \\
+Confirmed times rounded to the nearest hour & hold exceeded by up to 29\,min & review; test with minute times \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -548,8 +544,7 @@ the hold-time-aware start because its hint is consistent with the model by const
 benefit for it.
 
 \subsubsection{Disruptions}
-The re-plans above respond to the simulator's random delays. To test the response to named disruptions, we
-generated, planned and published the base plant of each of \rDisSeeds{} seeds, and then applied, each on
+To test the response to named disruptions, we generated, planned and published the base plant of each of \rDisSeeds{} seeds, and then applied, each on
 its own to the same published state, five disruptions a planner meets: the busiest filling line down for
 48\,h, the busiest freeze dryer down for 72\,h, the busiest compounding vessel blocked 24\,h for an
 extended cleaning, a QA hold of 72\,h on the two orders due to fill next, and material arriving 72\,h late
@@ -559,9 +554,7 @@ published plan, rebuilding it by rule (the earliest-due-date plan of the baselin
 dates), and re-planning with KairOS (pins, frozen zone and stability term).
 
 Keeping the plan is not an option: in every case \rDisStaticMin{} to \rDisStaticMax{} published batches
-(\rDisStatic{} on average) could no longer run as published, and because hold times couple the steps of a
-batch, each of them needs a coordinated move of several steps, not a delay of one. Both re-planning
-responses produce plans that pass the rule check. KairOS re-planned all \rDisN{} cases (\rDisFail{} without
+(\rDisStatic{} on average) could no longer run as published, and hold times couple each to several steps. KairOS re-planned all \rDisN{} cases (\rDisFail{} without
 a plan, \rDisViol{} unreported violations, \rDisReported{} relaxations reported). Against the plan rebuilt by rule, it
 moved fewer published fills in \rDisFewer{} of \rDisN{} cases (\rDisMovedK{} against \rDisMovedR{} on
 average), changed the line of fewer batches (\rDisLinesK{} against \rDisLinesR{}), and gave less or equal
@@ -587,11 +580,19 @@ pins, exceeded holds).}
 The weights of the objective are design choices (Section~\ref{sec:core}). To see how much the results depend
 on them, we re-ran the ten base cases with the stability weight $w_\rho$ and the margin weight $w_\mu$ each
 set to a quarter and to four times its default (Table~\ref{tab:sens}).
-\SENSTEXT
+Fourfold changes moved mean total tardiness by at most 10\,\%, less than the run-to-run variation of the
+solver: the first plans of the same cases, which the stability weight does not affect, differed by up to
+19\,\% between the runs. The stability weight acts in the expected direction: at $w_\rho=120$, re-plans
+moved fewer fills and by less (35 instead of 56\,h); at $w_\rho=8$, they moved them further (71\,h). The
+shares of relaxed pins and exceeded holds rose in both directions of the margin weight, so they reflect the
+different trajectories of the simulated days rather than the weight; with 40 re-plans per row, these
+differences are indicative. No result of this section depends on the exact weights, which were set by
+reasoning, not tuned.
 
 \begin{table}[t]
-\caption{Sensitivity to the objective weights, re-plans of the ten base cases (40 per row), means. Pins
-rel.\ and hold exc.: share of re-plans that relaxed pins or flagged an exceeded hold.}
+\caption{Sensitivity to the objective weights, re-plans of the ten base cases (40 per row), means.
+Default: $w_\rho=30$, $w_\mu=2000$. Moved and shift: unstarted fills moved against the published plan and
+their mean shift. Pins rel.\ and hold exc.: share of re-plans that relaxed pins or flagged an exceeded hold.}
 \label{tab:sens}
 \centering
 \footnotesize
@@ -608,9 +609,8 @@ in three needed a relaxation on this benchmark. The share reflects the simulator
 operations by four to eight hours, a deliberately demanding assumption; it should not be read as a forecast
 for a real plant. What carries over is the structure: each invocation comes with a stated reason (a missed pin, an
 exceeded hold, a capacity gap), which is what information-proportional attention requires~\cite{tancev2026ipa}.
-KairOS changes the planner's work more than it shows how much it removes: less time on building and
-rebuilding schedules, possibly more on reviewing exceptions and coordinating with QA. The net effect is not
-measured here. A pilot should record the time to review and approve a plan, exceptions per planning cycle and
+KairOS shifts the planner's work from building schedules towards reviewing exceptions and coordinating with
+QA; the net effect is not measured here. A pilot should record the time to review and approve a plan, exceptions per planning cycle and
 the time spent on them, manual interventions, and how often planners accept or override a proposal.
 
 \subsection{Where agents fit}
@@ -618,20 +618,14 @@ The contrast drawn in Table~\ref{tab:contrast} is between two ways of making the
 technologies that exclude each other. A layered architecture uses both: an information layer, where language
 models help with data quality, classify incidents, retrieve manufacturing context and explain a proposed plan
 or its consequences in natural language; a decision layer, where the constraint model computes the plan;
-an independent check of every plan; and the human decision to approve and publish. Interpretation of
-operational information can then be flexible, while the decision itself stays with a model whose constraints
-are stated and whose output is checked. This separation, rather than a choice between agents and
-optimisation, is the more promising long-term direction, and KairOS is designed to be its decision layer.
+an independent check of every plan; and the human decision to approve and publish. Interpretation can then be flexible while the decision stays with a model whose constraints are stated and
+whose output is checked; KairOS is designed to be that decision layer.
 
 \subsection{Limitations}
 The evaluation uses generated plants and order books and a simulated shop floor; a
-pilot at a site with planner feedback is the next step. The simulator's delay distribution is an assumption,
-and the shares of relaxed pins and exceeded holds depend on it. Each stress variant was run on two seeds, so
-differences between variants are indicative. With a time limit and several threads, CP-SAT does not return
-the same plan on every run: rerunning a case gives different plans, and rare events such as the vessel
-conflict of Section~\ref{sec:eval} do not reappear on demand, which is why the evaluation keeps the data of
-every flagged case; a deterministic time limit with one worker would make runs repeatable at some cost in
-quality, and every plan passes the same rule check either way. The solver reached its time limit in every solve,
+pilot at a site with planner feedback is the next step. The shares of relaxed pins and exceeded holds depend on the simulator's assumed delays, and with two seeds
+per stress variant, differences between variants are indicative. With a wall-clock limit on several threads, CP-SAT does not return the same plan on every run, so rare
+events do not reappear on demand and the evaluation keeps the data of every flagged case. The solver reached its time limit in every solve,
 with a median gap of
 \rgapMed{}$\times$ to the lower bound, so the reported quality is a lower bound on what the model allows. The
 model omits personnel and shift qualification, QC laboratory capacity, material expiry and shelf life,
@@ -679,18 +673,16 @@ no patient data, a scheduler is not automatically high-risk under the EU AI Act~
 KairOS shows that a scheduling problem with regulated constraints can be automated end to end with a method
 that enforces its constraints as hard rules, has every plan checked independently and reports every
 relaxation. Validation for GMP use and evidence from a real plant are the next steps. Where a decision problem
-can be stated precisely, such a method should decide. KairOS is available as open source under the Apache
-License 2.0 at \url{https://github.com/gtancev/KairOS}, together with the generator, simulator, evaluation scripts and recorded results behind every number in
-this paper.
+can be stated precisely, such a method should decide.
 
 \section*{Data and Code Availability}
 The source code of KairOS, the generator of plants and order books, the shop-floor simulator, the
-evaluation scripts, the raw results of all 78 runs and the scripts that produce every figure, table and
-number in Section~\ref{sec:eval} are available at \url{https://github.com/gtancev/KairOS} under the Apache
-License 2.0 (directory \texttt{docs/paper}). \texttt{analyze.py} regenerates every figure and number exactly from the
-recorded results; \texttt{run\_all.sh} reruns the experiments, from plants and order books generated from
-the listed seeds, so no external data is required. Because the solver runs under a wall-clock time limit
-on several threads, a rerun gives similar but not identical numbers. The literature search of Section~\ref{sec:related}, with queries, retrieved records and
+evaluation scripts, the raw results of all runs (78 main, 10 disruption, 40 sensitivity) and the scripts
+that produce every figure, table and number in Section~\ref{sec:eval} are available at
+\url{https://github.com/gtancev/KairOS} under the Apache License 2.0 (directory \texttt{docs/paper}).
+\texttt{analyze.py} regenerates them exactly from the recorded results; the run scripts rerun the
+experiments from generated plants, with similar but not identical numbers, because the solver runs under a
+wall-clock limit on several threads. The literature search of Section~\ref{sec:related}, with queries, retrieved records and
 screening protocol, is in the same directory.
 
 \section*{Acknowledgment}

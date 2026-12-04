@@ -117,7 +117,7 @@ def disruption_tables(path):
     return t
 
 
-SLABEL = [("aware", "Default ($w_\\rho=30$, $w_\\mu=2000$)"), ("wstab8", "$w_\\rho = 8$"), ("wstab120", "$w_\\rho = 120$"),
+SLABEL = [("aware", "Default"), ("wstab8", "$w_\\rho = 8$"), ("wstab120", "$w_\\rho = 120$"),
           ("wmar500", "$w_\\mu = 500$"), ("wmar8000", "$w_\\mu = 8000$")]
 
 
@@ -129,13 +129,14 @@ def sensitivity_tables(path, aware, M):
     for r in rows:
         by.setdefault(r["mode"], {})[(r["seed"], r["variant"])] = r
     by["aware"] = {k: v for k, v in aware.items() if k[1] == "base"}
-    t = ["\\newcommand{\\sensitivitytable}{%", "\\begin{tabular}{@{}lrrrr@{}}", "\\toprule",
-         "Weights & Tardiness (h) & Fills moved & Pins rel. & Hold exc. \\\\", "\\midrule"]
+    t = ["\\newcommand{\\sensitivitytable}{%", "\\setlength{\\tabcolsep}{3pt}", "\\begin{tabular}{@{}lrrrrr@{}}", "\\toprule",
+         "Weights & Tard.\\ (h) & Moved & Shift (h) & Pins rel. & Hold exc. \\\\", "\\midrule"]
     for mode, label in SLABEL:
         ss = [s for r in by.get(mode, {}).values() for s in r["solves"][1:] if s["ok"]]
         if not ss:
             continue
         t.append(f"{label} & {st.mean(s['tard_h'] for s in ss):.0f} & {st.mean(s.get('moved', 0) for s in ss):.1f} & "
+                 f"{st.mean(s.get('mean_shift_h', 0) for s in ss):.0f} & "
                  f"{round(100 * sum(1 for s in ss if s.get('stage2')) / len(ss))}\\,\\% & "
                  f"{round(100 * sum(1 for s in ss if s.get('stage3')) / len(ss))}\\,\\% \\\\")
     t += ["\\bottomrule", "\\end{tabular}}"]

@@ -119,11 +119,9 @@ changes.}
 \label{sec:related}
 
 \subsection{Scheduling in pharmaceutical manufacturing}
-Short-term batch scheduling is well reviewed~\cite{mendez2006}: discrete- and continuous-time
-formulations, storage policies, rescheduling and software. The gap between academic models and industrial
-use is equally well documented; usability, interfacing with enterprise systems and integration into daily
-work, rather than solution quality, are the main obstacles~\cite{harjunkoski2014}. KairOS addresses
-exactly these obstacles, which is why a large part of this paper describes the system around the model.
+Short-term batch scheduling is well reviewed~\cite{mendez2006}. Usability, interfacing with enterprise
+systems and integration into daily work, rather than solution quality, are the main obstacles to industrial
+use~\cite{harjunkoski2014}, which is why a large part of this paper describes the system around the model.
 
 Pharmaceutical secondary manufacturing has been addressed with discrete- and continuous-time
 MILP~\cite{stefansson2011} and with general discrete-time models for real chemical-pharmaceutical plants
@@ -177,10 +175,9 @@ solvers with greedy solutions helps in industrial rescheduling~\cite{cp2021workl
 for partly executed batches under maximum time lags is rarely addressed.
 
 \subsection{Explaining infeasibility}
-When not all constraints can be met, explanations through minimal relaxations identify which constraints to
-give up~\cite{lauffer2019}. Fixed priority orders of relaxations are common in practice but rarely
-documented. KairOS takes the simple, auditable form: a fixed order of rule classes, each relaxed only when
-the previous stage is infeasible, with every relaxation reported in the plan.
+Minimal relaxations identify which constraints to give up when not all can be met~\cite{lauffer2019}.
+KairOS takes a simpler, auditable form: a fixed order of rule classes, each relaxed only when the previous
+stage is infeasible, with every relaxation reported.
 
 \subsection{Agentic AI for planning and scheduling}
 Large language models have been trained as end-to-end schedulers~\cite{starjob}, used as modelling
@@ -189,9 +186,8 @@ production scheduling~\cite{apex2026}. Position and benchmark papers point to th
 plan or verify plans on their own and need external verifiers~\cite{kambhampati2024}, and LLM scheduling
 agents do not consistently outperform dispatching rules on dynamic scheduling~\cite{dynaschedbench}.
 Regulators ask for a risk-based, human-centric use of AI in the medicinal product lifecycle~\cite{emaai}.
-Our work takes the opposite route: a symbolic model decides and an independent check verifies, which is
-the verifier role that~\cite{kambhampati2024} assigns to model-based components, here without an LLM in the
-loop.
+Our work takes the opposite route: a symbolic model decides and an independent check tests every plan,
+without an LLM in the loop.
 
 % =====================================================================
 \section{Requirements from the Operating Model}
@@ -210,13 +206,11 @@ independent QA review or a signed approval, exists on purpose and must be preser
 For drug product manufacturing, the target operating model has a scheduling optimisation engine that
 confirms batches to lines under capacity, campaign, maintenance and regulatory constraints, and a planner
 who is invoked by exception, when the engine flags a constraint it cannot resolve~\cite{tancev2026adoption}.
-In a portfolio assessment of 49 AI applications across the pharmaceutical value chain, constraint-based
-production scheduling was classified as \emph{Research}: the method class is mature in other industries,
-but a GxP-coupled capacity and constraint model in operation, and production evidence for it, were
-missing~\cite{tancev2026ipa}. Academic scheduling models for pharmaceutical and sterile drug product
-manufacturing exist (Section~\ref{sec:related}); what KairOS adds is such a model embedded in the
-operating model, with ERP integration, verification and GMP controls, and evidence on generated data.
-Production evidence requires a pilot. Table~\ref{tab:sequence} maps the sequence to KairOS.
+A portfolio assessment of 49 AI applications classified constraint-based production scheduling as
+\emph{Research}: the method is mature elsewhere, but a GxP-coupled model in operation was
+missing~\cite{tancev2026ipa}. KairOS embeds such a model in the operating model, with ERP integration, plan
+checking and GMP controls; production evidence requires a pilot. Table~\ref{tab:sequence} maps the sequence
+to KairOS.
 
 \begin{table}[t]
 \caption{The Transformation Sequence~\cite{tancev2026adoption} applied to fill-finish scheduling}
@@ -546,21 +540,12 @@ it, per re-plan, logarithmic axis; the dashed line at 1 marks equal lateness.}
 \end{figure}
 
 \subsubsection{Warm start}
-Table~\ref{tab:warm} compares the hold-time-aware warm start with a naive one that
-places batches in process without shifting earlier steps within their hold times. On this benchmark the
-difference is not measurable: paired by case and day, the naive warm start gave a higher maximum lateness in
-about as many re-plans as it gave a lower one, and exceeded holds were equally frequent, as expected if
-they are caused by the confirmed delays rather than by the plan. An earlier, larger effect came from states
-produced by the faulty simulator and did not survive its correction. We keep the hold-time-aware warm start
-because its hint is consistent with the model by construction, but we do not claim a benefit for it.
-
-\begin{table}[t]
-\caption{Warm start for batches in process, re-plans of all cases}
-\label{tab:warm}
-\centering
-\footnotesize
-\warmstarttable
-\end{table}
+Replacing the hold-time-aware warm start with a naive one, which places batches in process without shifting
+earlier steps within their hold times, made no measurable difference on this benchmark: paired by case and
+day, the naive start gave a higher maximum lateness about as often as a lower one, and exceeded holds were
+equally frequent, as expected if they are caused by the confirmed delays rather than by the plan. We keep
+the hold-time-aware start because its hint is consistent with the model by construction, but claim no
+benefit for it.
 
 \subsubsection{Disruptions}
 The re-plans above respond to the simulator's random delays. To test the response to named disruptions, we
@@ -645,9 +630,8 @@ and the shares of relaxed pins and exceeded holds depend on it. Each stress vari
 differences between variants are indicative. With a time limit and several threads, CP-SAT does not return
 the same plan on every run: rerunning a case gives different plans, and rare events such as the vessel
 conflict of Section~\ref{sec:eval} do not reappear on demand, which is why the evaluation keeps the data of
-every flagged case. Exact repetition is available: CP-SAT can run with a deterministic time limit and a single worker, at the
-cost of solution quality within the same wall-clock time; KairOS uses the wall-clock limit, and every plan,
-whichever run produced it, passes the same rule check. The solver reached its time limit in every solve,
+every flagged case; a deterministic time limit with one worker would make runs repeatable at some cost in
+quality, and every plan passes the same rule check either way. The solver reached its time limit in every solve,
 with a median gap of
 \rgapMed{}$\times$ to the lower bound, so the reported quality is a lower bound on what the model allows. The
 model omits personnel and shift qualification, QC laboratory capacity, material expiry and shelf life,
@@ -681,20 +665,13 @@ writes changed dates and lines; it has been tested only against a simulated S/4H
 automatic import of confirmations and order status from S/4HANA is not yet built (confirmations are imported
 from SAP list files).
 
-\subsection{Validation and regulation}
-GAMP~5 asks for validation proportionate to risk and fitness for
-intended use. For deterministic software, intended behaviour is specified through code and configuration;
-for machine learning, behaviour also depends on training data, which adds the validated operating space,
-drift monitoring and revalidation after retraining to the validation package~\cite{tancev2026ipa}. KairOS
-learns nothing from data: its behaviour is fully specified by the model in Section~\ref{sec:core}, which
-serves as the functional specification, and the generator and simulator provide reproducible test cases
-for every release. Under the EU AI Act, scheduling applications do not process patient data and are not
-automatically high-risk; classical rather than LLM governance applies~\cite{tancev2026ipa}. LLM-based
-systems, by contrast, carry residual failure modes such as hallucination and output boundary violations
-that validation cannot be assumed to eliminate, and agentic systems require governance one level above the
-equivalent single-inference tool~\cite{tancev2026llm}. The validation burden of an agentic scheduler would
-therefore be higher, for a decision that an explicit model with hard constraints and an independent check
-can make.
+GAMP~5 asks for validation proportionate to risk. KairOS learns nothing from data: its behaviour is fully
+specified by the model of Section~\ref{sec:core}, which serves as the functional specification, so the
+additions that machine learning brings to a validation package (validated operating space, drift
+monitoring, revalidation after retraining) do not apply~\cite{tancev2026ipa}. An agentic scheduler would
+carry residual failure modes such as hallucination that validation cannot be assumed to eliminate, and
+would need governance one level above an equivalent single-inference tool~\cite{tancev2026llm}. Processing
+no patient data, a scheduler is not automatically high-risk under the EU AI Act~\cite{tancev2026ipa}.
 
 % =====================================================================
 \section{Conclusion}

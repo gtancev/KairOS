@@ -75,6 +75,12 @@ def test_roles_audit_and_signature(app, tmp_path):
     r = paul.post(f"/api/scenarios/{sid}/publish", json={"password": "Paul-pass-456", "comment": "December released"})
     assert r.status_code == 200
     sig = m.store.read_result(sid, "published")["signature"]
+    # the signature is bound to exactly the signed plan
+    import hashlib, json as _json
+    pub = m.store.read_result(sid, "published")
+    body = {k: v for k, v in pub.items() if k != "signature"}
+    assert sig["plan_sha256"] == hashlib.sha256(_json.dumps(body, sort_keys=True, separators=(",", ":"),
+                                                           default=str).encode()).hexdigest()
     assert sig["by"] == "paul" and sig["comment"] == "December released" and "Approved" in sig["meaning"]
 
     # deactivated users are signed out

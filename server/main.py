@@ -495,8 +495,13 @@ def publish(sid: str, request: Request, body: Signature | None = None):
         out = store.publish(sid)
     except KeyError:
         raise HTTPException(404, "no schedule yet")
-    sig = {"by": u["username"], "name": u.get("name"), "at": time.time(), "meaning": SIGN_MEANING, "comment": body.comment}
     pub = store.read_result(sid, "published")
+    # bind the signature to exactly this plan: hash of the published plan as signed (without the signature)
+    import hashlib
+    digest = hashlib.sha256(json.dumps({k: v for k, v in pub.items() if k != "signature"}, sort_keys=True,
+                                       separators=(",", ":"), default=str).encode()).hexdigest()
+    sig = {"by": u["username"], "name": u.get("name"), "at": time.time(), "meaning": SIGN_MEANING, "comment": body.comment,
+           "plan_sha256": digest}
     pub["signature"] = sig
     store.write_result(sid, "published", pub)
     request.state.audit = {"signature": {k: v for k, v in sig.items() if k != "at"}}

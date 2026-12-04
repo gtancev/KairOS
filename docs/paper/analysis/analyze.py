@@ -1,6 +1,6 @@
 """Figures and tables for the evaluation section, generated from the sweep results.
 
-Usage: python analyze.py results_ab.jsonl
+Usage: python analyze.py [results_ab.jsonl [results_disrupt.jsonl [results_sens.jsonl]]]
 Writes ../latex/figures/{baseline,stability,outcomes}.png (600 dpi) and ../latex/results.tex (macros and tables)."""
 import json, math, statistics as st, sys
 from collections import defaultdict
@@ -64,6 +64,76 @@ def diag(ax, xs, ys, xlabel, ylabel, log=False):
     ax.set_xlabel(xlabel); ax.set_ylabel(ylabel)
 
 
+DLABEL = {"line_breakdown": "Filling line down 48\\,h", "dryer_down": "Freeze dryer down 72\\,h",
+          "vessel_cleaning": "Vessel cleaning +24\\,h", "qa_hold": "QA hold on 2 orders",
+          "material_delay": "Material late for 3 orders"}
+
+
+def disruption_tables(path):
+    if not path or not Path(path).exists():
+        return ["\\providecommand{\\disrupttable}{\\todo{pending}}"]
+    rows = [json.loads(l) for l in open(path)]
+    cases = [c for r in rows for c in r["cases"] if c.get("ok")]
+    t = ["\\newcommand{\\disrupttable}{%", "\\setlength{\\tabcolsep}{3pt}",
+         "\\begin{tabular}{@{}lrrrrrrr@{}}", "\\toprule",
+         " & Static & \\multicolumn{2}{c}{Rule-based} & \\multicolumn{4}{c}{KairOS} \\\\",
+         "\\cmidrule(lr){2-2}\\cmidrule(lr){3-4}\\cmidrule(l){5-8}",
+         "Disruption & hit & tard. & moved & tard. & moved & lines & rep. \\\\", "\\midrule"]
+    def mean(xs):
+        xs = [x for x in xs if x is not None]
+        return st.mean(xs) if xs else float("nan")
+    for d in list(DLABEL) + ["all"]:
+        cs = [c for c in cases if d == "all" or c["disruption"] == d]
+        if not cs:
+            continue
+        rb = [c["rule_based"] for c in cs if c.get("rule_based")]
+        k = [c["kairos"] for c in cs]
+        if d == "all":
+            t.append("\\midrule")
+        t.append(f"{'All' if d == 'all' else DLABEL[d]} & {mean([c['static_conflicts'] for c in cs]):.1f} & "
+                 f"{mean([x['tard_h'] for x in rb]):.0f} & {mean([x['moved'] for x in rb]):.1f} & "
+                 f"{mean([x['tard_h'] for x in k]):.0f} & {mean([x['moved'] for x in k]):.1f} & "
+                 f"{mean([x['line_changes'] for x in k]):.1f} & {mean([x['warnings'] + x['pins_missed'] for x in k]):.1f} \\\\")
+    t += ["\\bottomrule", "\\end{tabular}}"]
+    allk = [c["kairos"] for c in cases]; allr = [c["rule_based"] for c in cases if c.get("rule_based")]
+    t.append(f"\\newcommand{{\\rDisN}}{{{len(cases)}}}")
+    t.append(f"\\newcommand{{\\rDisSeeds}}{{{len(rows)}}}")
+    t.append(f"\\newcommand{{\\rDisViol}}{{{sum(x['violations'] for x in allk)}}}")
+    t.append(f"\\newcommand{{\\rDisFail}}{{{sum(1 for r in rows for c in r['cases'] if not c.get('ok')) + sum(len(r['problems']) for r in rows)}}}")
+    t.append(f"\\newcommand{{\\rDisTardK}}{{{st.mean(x['tard_h'] for x in allk):.0f}}}")
+    t.append(f"\\newcommand{{\\rDisTardR}}{{{st.mean(x['tard_h'] for x in allr):.0f}}}")
+    t.append(f"\\newcommand{{\\rDisMovedK}}{{{st.mean(x['moved'] for x in allk):.1f}}}")
+    t.append(f"\\newcommand{{\\rDisMovedR}}{{{st.mean(x['moved'] for x in allr):.1f}}}")
+    better = sum(1 for c in cases if c.get("rule_based") and c["kairos"]["tard_h"] <= c["rule_based"]["tard_h"])
+    t.append(f"\\newcommand{{\\rDisBetter}}{{{better}}}")
+    return t
+
+
+SLABEL = [("aware", "Default ($w_\\rho=30$, $w_\\mu=2000$)"), ("wstab8", "$w_\\rho = 8$"), ("wstab120", "$w_\\rho = 120$"),
+          ("wmar500", "$w_\\mu = 500$"), ("wmar8000", "$w_\\mu = 8000$")]
+
+
+def sensitivity_tables(path, aware, M):
+    if not path or not Path(path).exists():
+        return ["\\providecommand{\\sensitivitytable}{\\todo{pending}}"]
+    rows = [json.loads(l) for l in open(path)]
+    by = {}
+    for r in rows:
+        by.setdefault(r["mode"], {})[(r["seed"], r["variant"])] = r
+    by["aware"] = {k: v for k, v in aware.items() if k[1] == "base"}
+    t = ["\\newcommand{\\sensitivitytable}{%", "\\begin{tabular}{@{}lrrrr@{}}", "\\toprule",
+         "Weights & Tardiness (h) & Fills moved & Pins rel. & Hold exc. \\\\", "\\midrule"]
+    for mode, label in SLABEL:
+        ss = [s for r in by.get(mode, {}).values() for s in r["solves"][1:] if s["ok"]]
+        if not ss:
+            continue
+        t.append(f"{label} & {st.mean(s['tard_h'] for s in ss):.0f} & {st.mean(s.get('moved', 0) for s in ss):.1f} & "
+                 f"{round(100 * sum(1 for s in ss if s.get('stage2')) / len(ss))}\\,\\% & "
+                 f"{round(100 * sum(1 for s in ss if s.get('stage3')) / len(ss))}\\,\\% \\\\")
+    t += ["\\bottomrule", "\\end{tabular}}"]
+    return t
+
+
 def main(path):
     by = load(path)
     aware = by.get("aware", {})
@@ -89,6 +159,11 @@ def main(path):
     M["nFirst"] = len(first)
     M["tardRed"] = round(100 * st.median(red))
     M["tardRedMin"] = round(100 * min(red)); M["tardRedMax"] = round(100 * max(red))
+    import random
+    rng = random.Random(1)  # bootstrap over cases: 95 % interval of the median reduction
+    meds = sorted(st.median(rng.choices(red, k=len(red))) for _ in range(10000))
+    M["tardRedLo"], M["tardRedHi"] = round(100 * meds[250]), round(100 * meds[9749])
+    q = sorted(red); M["tardRedQone"], M["tardRedQthree"] = round(100 * q[len(q) // 4]), round(100 * q[(3 * len(q)) // 4])
     M["lateRB"] = sum(rb_l); M["lateK"] = sum(k_l)
     M["firstBetter"] = sum(1 for k, r in zip(k_t, rb_t) if k < r)
 
@@ -204,6 +279,7 @@ def main(path):
 
     for k in ("nPairs", "movedK", "movedN", "shiftK", "shiftN", "linesK", "linesN", "tardK", "tardN", "gapMed"):
         M.setdefault(k, "??")
+    tex += disruption_tables(DISRUPT) + sensitivity_tables(SENS, aware, M)
     out = ["% Generated by docs/paper/analysis/analyze.py; do not edit."]
     out += [f"\\newcommand{{\\r{k}}}{{{v}}}" for k, v in M.items()]
     (HERE.parent / "latex" / "results.tex").write_text("\n".join(out + tex) + "\n")
@@ -212,4 +288,6 @@ def main(path):
 
 
 if __name__ == "__main__":
+    DISRUPT = sys.argv[2] if len(sys.argv) > 2 else HERE / "results_disrupt.jsonl"
+    SENS = sys.argv[3] if len(sys.argv) > 3 else HERE / "results_sens.jsonl"
     main(sys.argv[1] if len(sys.argv) > 1 else HERE / "results_ab.jsonl")

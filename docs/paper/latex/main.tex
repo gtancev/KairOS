@@ -18,19 +18,19 @@
 
 \begin{document}
 
-\title{KairOS: Verifiable Decision Automation\\for Aseptic Fill-Finish Scheduling}
+\title{KairOS: Constraint-Based Decision Automation\\with Independent Plan Checking\\for Aseptic Fill-Finish Scheduling}
 
 \author{Georgi~Tancev%
 \thanks{G.~Tancev is an independent researcher, Basel, Switzerland (e-mail: g.tancev@gmail.com). This work received no external funding.}}
 
-\markboth{IEEE Transactions on Automation Science and Engineering}{Tancev: KairOS: Verifiable Decision Automation for Aseptic Fill-Finish Scheduling}
+\markboth{IEEE Transactions on Automation Science and Engineering}{Tancev: KairOS: Constraint-Based Decision Automation for Aseptic Fill-Finish Scheduling}
 
 \maketitle
 
 \begin{abstract}
 Automated decisions in regulated pharmaceutical manufacturing must respect validated limits by
 construction, be reproducible, explain themselves, and be open to validation. Agentic AI built on large
-language models offers flexibility, but none of these guarantees. We present KairOS, an open-source
+language models offers flexibility, but none of these properties. We present KairOS, an open-source
 shop-floor scheduler for aseptic fill-finish that takes the opposite design point: a constraint-programming
 model decides, an independent rule check verifies every plan, and a planner approves and publishes it.
 KairOS schedules the full chain from thawing to packaging, treats hold times between
@@ -40,8 +40,9 @@ derive five design principles from Good Manufacturing Practice (GMP) requirement
 and evaluate KairOS on generated plants, stress variants and simulated shop-floor days. In
 390 solves, every plan either met the rules or reported its relaxations; optimised plans cut total tardiness
 by a median of 43\,\% against rule-based plans, and the stability term more than halved the published fills
-moved, at no cost in lateness. We argue that where a decision problem can be stated precisely, a method with
-guarantees should decide.
+moved, at no cost in lateness. The ERP connection is tested against a simulated S/4HANA service, and the
+system is not yet validated for GMP use. We argue that where a decision problem can be stated precisely, an
+explicit model whose output can be checked should decide.
 \end{abstract}
 
 {\renewcommand{\abstractname}{Note to Practitioners}
@@ -54,9 +55,11 @@ forces a move, and says exactly which rule or due date it could not meet and why
 verifies every plan before it is published with an electronic signature. The tool connects to SAP S/4HANA,
 offers views for planners, line supervisors and area teams, and is available as open source. We deliberately
 use constraint programming rather than an AI agent: where the rules can be written down, a method that
-guarantees them is safer and easier to validate. On generated plants with simulated
+enforces them as hard constraints, with every result checked, is safer and easier to validate. On generated plants with simulated
 shop-floor days, it produced a plan every day and cut lateness by a median of 43\,\% against planning by
-rule, while moving less than half as many published fills; a pilot with real data is the next step.
+rule, while moving less than half as many published fills. It is a research prototype: the S/4HANA
+connection is tested against a simulated service, the system is not validated for GMP use, and a pilot with
+real data is the next step.
 \end{abstract}}
 
 \begin{IEEEkeywords}
@@ -92,7 +95,7 @@ Our contributions are:
 \item \textbf{The tool:} an end-to-end decision system for aseptic fill-finish, from master data and ERP
   confirmations through a constraint-programming decision core to role-specific views and GMP controls
   (Sections~\ref{sec:arch}--\ref{sec:core}).
-\item \textbf{Design principles} for verifiable decision automation in regulated manufacturing, derived
+\item \textbf{Design principles} for decision automation with independent checking in regulated manufacturing, derived
   from the operating model and contrasted with agentic AI (Section~\ref{sec:principles}).
 \item \textbf{A robustness evaluation method} for such tools, based on generated plants, stress variants and
   simulated shop-floor days, and the defects it revealed (Section~\ref{sec:eval}).
@@ -306,7 +309,7 @@ Property & Agentic AI (LLM agents) & KairOS \\
 Rules respected & probabilistic; needs external checks & hard constraints; independent check \\
 Reproducibility & sampling, prompt and model drift & versioned model; repeatable with a deterministic time limit \\
 Explanation & generated rationale, not guaranteed faithful & explicit constraints and reported relaxations \\
-Validation & hard to specify and test & model is the specification; generated test cases \\
+Validation & hard to specify and test & model as functional specification; generated test cases \\
 Infeasible input & may improvise & fixed relaxation order, warnings \\
 Flexibility & high & limited to the model \\
 \bottomrule
@@ -324,7 +327,8 @@ Fig.~\ref{fig:arch} shows the components and the flow of data. KairOS consists o
 \subsection{Connector and data store}
 Process orders, planned orders, master data and confirmations of executed
 operations come from the ERP system, either as files (standard SAP list exports or templates, with a preview
-before import) or through an S/4HANA OData connector. Every table has one owner: data owned by the ERP
+before import) or through an S/4HANA OData connector, which has so far been tested against a simulated
+S/4HANA service only. Every table has one owner: data owned by the ERP
 system is never edited in KairOS, and an import never overwrites data that KairOS owns, such as the
 equipment matrix or planner pins. Every change is recorded in an audit trail with user and time.
 
@@ -565,10 +569,20 @@ in four needed a relaxation on this benchmark. The share reflects the simulator,
 operations by four to eight hours, a deliberately demanding assumption; it should not be read as a forecast
 for a real plant. What carries over is the structure: each invocation comes with a stated reason (a missed pin, an
 exceeded hold, a capacity gap), which is what information-proportional attention requires~\cite{tancev2026ipa}.
+KairOS changes the planner's work more than it shows how much it removes: less time on building and
+rebuilding schedules, possibly more on reviewing exceptions and coordinating with QA. The net effect is not
+measured here. A pilot should record the time to review and approve a plan, exceptions per planning cycle and
+the time spent on them, manual interventions, and how often planners accept or override a proposal.
 
 \subsection{Where agents fit}
-Agents may help around the decision core, preparing master data or explaining a
-plan in natural language, as long as the decision and its verification stay with the model.
+The contrast drawn in Table~\ref{tab:contrast} is between two ways of making the decision, not between two
+technologies that exclude each other. A layered architecture uses both: an information layer, where language
+models help with data quality, classify incidents, retrieve manufacturing context and explain a proposed plan
+or its consequences in natural language; a decision layer, where the constraint model computes the plan;
+an independent check of every plan; and the human decision to approve and publish. Interpretation of
+operational information can then be flexible, while the decision itself stays with a model whose constraints
+are stated and whose output is checked. This separation, rather than a choice between agents and
+optimisation, is the more promising long-term direction, and KairOS is designed to be its decision layer.
 
 \subsection{Limitations}
 The evaluation uses generated plants and order books and a simulated shop floor; a
@@ -582,7 +596,36 @@ cost of solution quality within the same wall-clock time; KairOS uses the wall-c
 whichever run produced it, passes the same rule check. The solver reached its time limit in every solve,
 with a median gap of
 \rgapMed{}$\times$ to the lower bound, so the reported quality is a lower bound on what the model allows. The
-model omits personnel, QC laboratory capacity and shelf life, and covers one site.
+model omits personnel and shift qualification, QC laboratory capacity, material expiry and shelf life,
+campaign dependencies beyond changeovers and cleanings, and maintenance uncertainty, and it covers one site.
+It optimises the date a batch is packed; QA release follows, so end-to-end product availability, often the
+commercially relevant outcome, also depends on laboratory capacity and release lead times not modelled here.
+The rule-based baseline is a dispatching rule, not an experienced planner, who would also weigh campaigns,
+priorities and commitments already communicated; a comparison with planners' schedules requires a site.
+
+\subsection{Checked plans are not a validated system}
+Three levels of evidence should be kept apart: that the model enforces its constraints and every plan passes
+the rule check (shown here), that the model represents the plant (shown only on generated plants), and that
+the complete system is fit for GMP use (not yet shown). The independent rule check guards against errors in
+the model's implementation, not against a wrong reading of a requirement: model and check were written from
+the same interpretation of the rules, so a misunderstood cleaning or hold rule would pass both. Closing this
+gap requires traceability from validated process requirements to model constraints and rule checks, test
+cases derived independently of the implementation, boundary tests around every hold, cleaning and changeover
+limit, and explicit tests for missing, stale and contradictory master data, of which the evaluation covers
+only the last group.
+
+For computerised systems, EU GMP Annex~11 and, where applicable, 21~CFR Part~11 set the requirements. KairOS
+implements several of the controls they ask for: role-based access; passwords stored as salted PBKDF2 hashes
+and sessions as hashed tokens; an electronic signature on publishing that requires password re-entry, a
+comment and a stated meaning, and is bound to the exact plan by a SHA-256 hash stored with it; an audit trail
+of every change with user and time, made append-only by database triggers; and an outbox for the ERP system
+in which failed transfers stay open with their error. It does not yet provide tamper evidence beyond the
+database (for example a hash-chained or write-once audit trail), a validation package (user requirements,
+risk assessment, qualification and test evidence), controlled release and change management, backup and
+restore procedures, or periodic review. The S/4HANA connector reads process orders and master data and
+writes changed dates and lines; it has been tested only against a simulated S/4HANA service, and the
+automatic import of confirmations and order status from S/4HANA is not yet built (confirmations are imported
+from SAP list files).
 
 \subsection{Validation and regulation}
 GAMP~5 asks for validation proportionate to risk and fitness for
@@ -596,13 +639,15 @@ automatically high-risk; classical rather than LLM governance applies~\cite{tanc
 systems, by contrast, carry residual failure modes such as hallucination and output boundary violations
 that validation cannot be assumed to eliminate, and agentic systems require governance one level above the
 equivalent single-inference tool~\cite{tancev2026llm}. The validation burden of an agentic scheduler would
-therefore be higher, for a decision that a deterministic method can make with guarantees.
+therefore be higher, for a decision that an explicit model with hard constraints and an independent check
+can make.
 
 % =====================================================================
 \section{Conclusion}
 
 KairOS shows that a scheduling problem with regulated constraints can be automated end to end with a method
-that guarantees its constraints, verifies its output and explains its relaxations. Where a decision problem
+that enforces its constraints as hard rules, has every plan checked independently and reports every
+relaxation. Validation for GMP use and evidence from a real plant are the next steps. Where a decision problem
 can be stated precisely, such a method should decide. KairOS is available as open source under the Apache
 License 2.0 at \url{https://github.com/gtancev/KairOS}, together with the generator, simulator, evaluation scripts and recorded results behind every number in
 this paper.

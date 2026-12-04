@@ -1111,7 +1111,7 @@ def solve_operational(
 
     def rule_based_lateness(batches, pl):
         """Lateness of the greedy placement, if it covers every batch (end = last step placed)."""
-        tard, late, worst = 0, 0, 0
+        tard, late, worst, fills = 0, 0, 0, {}
         for i, b in enumerate(batches):
             r, mat, due = pl.get(i), b["p"]["mat"], b["p"]["due_h"]
             if r is None or "insp_s" not in r:
@@ -1123,7 +1123,8 @@ def solve_operational(
                 end = r["pack_s"] + mat.packaging_h
             t = max(0, end - due) if due is not None else 0
             tard, late, worst = tard + t, late + (t > 0), max(worst, t)
-        return {"tard_h": tard, "late": late, "max_late_h": worst}
+            fills[b["p"]["o"].order_no] = [r.get("fill_s"), r.get("line_id")]
+        return {"tard_h": tard, "late": late, "max_late_h": worst, "fills": fills}
 
     def run(soft_pins: bool, soft_waits: bool = False):
         model, batches, assign, slots, makespan = build(soft_pins, soft_waits)

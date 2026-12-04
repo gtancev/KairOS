@@ -33,12 +33,19 @@ def main():
         sid = m.store.create("ab")["id"]
         import pathlib; d = pathlib.Path(m.store.data_dir(sid))
         generate(d, "2026-12", 24, seed=seed); mutate(d, variant)
+        # weight sensitivity: wstab<w> (stability_weight), wmar<w> (hold_margin_weight), wtard<w> (tardiness_weight)
+        WEIGHT = {"wstab": "stability_weight", "wmar": "hold_margin_weight", "wtard": "tardiness_weight"}
+        wkey = next((k for k in WEIGHT if mode.startswith(k) and mode[len(k):].isdigit()), None)
+        if wkey:
+            P = json.loads((d / "params.json").read_text()) if (d / "params.json").exists() else {}
+            P[WEIGHT[wkey]] = int(mode[len(wkey):])
+            (d / "params.json").write_text(json.dumps(P, indent=2))
         if mode == "nostab":  # re-plan as if nothing had been published: no stability cost, no frozen zone
             P = json.loads((d / "params.json").read_text()); P.update(stability_weight=0, frozen_h=0)
             (d / "params.json").write_text(json.dumps(P, indent=2))
         def solve(stage):
             prev = m.store.read_result(sid, "published")
-            j = m.store.add_job(sid, "operational", {"time_limit": TL, "warm_start": "aware" if mode == "nostab" else mode})
+            j = m.store.add_job(sid, "operational", {"time_limit": TL, "warm_start": mode if mode in ("aware", "naive", "none") else "aware"})
             t0 = time.time(); run_job_isolated(tmp, j["id"]); wall = time.time() - t0
             j = m.store.job(j["id"])
             if j["status"] != "done":

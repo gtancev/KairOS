@@ -90,11 +90,11 @@ def process():
         s.o.append(f'<path d="M{xa},{y-4} L{xa},{yb} L{xb},{yb} L{xb},{y-4}" fill="none" stroke="#b8423a" '
                    f'stroke-width="1.4" stroke-dasharray="4 3"/>')
         s.text((xa + xb) / 2, yb - 6, text, 10.5, "middle", "bold", "#b8423a")
-    bracket(xs[0] + w - 10, xs[1] + 12, 160, "≤ 24 h (plan 21)")
-    bracket(xs[1] + w - 10, xs[2] + 12, 136, "≤ 12 h (plan 11)")
-    bracket(xc - 30, xc + 30, 160, "bioburden ≤ 12 h (plan 11)")
-    bracket(xs[2] + ws[2] - 10, xs[3] + w - 12, 112, "sterile bulk ≤ 24 h to end of fill (plan 21)")
-    bracket(xs[3] + w - 10, xs[4] + 12, 160, "≤ 2 h")
+    bracket(xs[0] + w - 10, xs[1] + 12, 160, "≤ 24 h (plan 20)")
+    bracket(xs[1] + w - 10, xs[2] + 12, 136, "≤ 12 h (plan 10)")
+    bracket(xc - 30, xc + 30, 160, "bioburden ≤ 12 h (plan 10)")
+    bracket(xs[2] + ws[2] - 10, xs[3] + w - 12, 112, "sterile bulk ≤ 24 h to end of fill (plan 20)")
+    bracket(xs[3] + w - 10, xs[4] + 12, 160, "≤ 2 h (plan 1)")
     yb = y + 64
     s.o.append(f'<line x1="{xs[7] + w / 2}" y1="{yb}" x2="{xs[7] + w / 2}" y2="{yb + 34}" stroke="#3a4250" stroke-width="1.4"/>')
     s.box(xs[4] + 20, yb + 34, xs[7] + w - xs[4] - 20, 46, "Due date = packed by the end of the SAP basic finish date",
@@ -103,7 +103,7 @@ def process():
              "5th batch, and a 6 h changeover when the container size changes (also on the inspection machine).",
              "Filtration is the last phase of compounding (one SAP operation). Compounding vessel: free once it is cleaned;",
              "storage vessel: from filtration until the fill has ended and it is cleaned. Vessels: SAP order, else matrix.",
-             "Plans keep a safety margin of 15 % below each limit (whole hours). Limits are examples: set your",
+             "Plans keep a safety margin of 15 % below each limit (whole hours, rounded up). Limits are examples: set your",
              "validated values under Master data → Rules."]
     for i, t in enumerate(notes):
         s.text(40, 316 + i * 16, t, 10.5, fill="#3a4250")

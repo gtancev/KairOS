@@ -56,7 +56,7 @@ DEFAULT_PARAMS: dict = {
     "max_compound_to_filter_h": 12,  # bioburden hold: compounding end -> filtration start
     "max_filter_to_fill_end_h": 24,  # sterile bulk hold: filtration end -> fill end
     "max_fill_to_lyo_h": 2,
-    "hold_margin_pct": 15,  # plan this share of each hold time as a safety margin (whole hours, rounded down)
+    "hold_margin_pct": 15,  # plan this share of each hold time as a safety margin (whole hours, rounded up)
     "hold_margin_weight": 2000,  # cost per hour a plan runs into a safety margin (lateness costs 500)
     # changeover when the container (vial / syringe size) changes between consecutive batches
     "fill_changeover_h": 6,

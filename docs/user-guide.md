@@ -156,15 +156,19 @@ If a batch in process has already exceeded one (for example after an incident), 
 marks the batch and raises a critical alert, so QA can decide. The limits are set under *Master data → Rules*.
 
 **Safety margin.** To keep a delay on the shop floor from turning into a deviation, the scheduler keeps clear of
-the last 15 % of every hold time (whole hours, rounded down):
+the last 15 % of every hold time (whole hours, rounded up, so short holds keep a margin too):
 
 | Hold time | Limit | Margin | Planned at most |
 |---|---|---|---|
-| Thawed drug substance → dispensing | 24 h | 3 h | 21 h |
-| Dispensing → compounding | 12 h | 1 h | 11 h |
-| Compounding → filtration (bioburden hold) | 12 h | 1 h | 11 h |
-| Filtration → end of filling (sterile bulk hold) | 24 h | 3 h | 21 h |
-| Filling → freeze dryer | 2 h | none (below one hour) | 2 h |
+| Thawed drug substance → dispensing | 24 h | 4 h | 20 h |
+| Dispensing → compounding | 12 h | 2 h | 10 h |
+| Compounding → filtration (bioburden hold) | 12 h | 2 h | 10 h |
+| Filtration → end of filling (sterile bulk hold) | 24 h | 4 h | 20 h |
+| Filling → freeze dryer | 2 h | 1 h | 1 h |
+
+Times reported by SAP have minutes, plans whole hours. The scheduler rounds both ways to the safe side: a
+confirmed operation occupies its equipment until the hour after its actual end, and a hold that started with
+a confirmed operation ends at the exact time plus the limit, rounded down to the hour before.
 
 The margin is a strong preference, not a rule: the scheduler would rather make an order late than plan into it.
 If it cannot avoid it (for example after an incident), it plans into the margin, never beyond the limit, and says

@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
+import math
 import random
 
 from kairos.data import OPERATIONS, Dataset, Downtime, parse_day
@@ -118,12 +119,16 @@ def apply_actuals(ds: Dataset, hint: dict | None, orders: list, origin: datetime
     * a running operation is fixed at its actual start,
     * an operation planned before now without a confirmation has not started: it is released
       to start at now or later.
+    Rounding to the hour grid is conservative: a confirmed operation occupies its unit until its actual end
+    rounded up, and the exact end of every confirmed operation (in hours, with minutes) is kept in
+    hint[order]["exact_end"], so that hold deadlines are computed from it and rounded down.
     Returns (hint, actual) with actual = {order: {step: {start, end}}} for reporting."""
     hint = dict(hint or {})
     if not feedback_active(ds):
         return hint or None, {}
     now_h = round((now - origin).total_seconds() / 3600)
-    to_h = lambda d: round((d - origin).total_seconds() / 3600)
+    exact = lambda d: (d - origin).total_seconds() / 3600
+    to_h = lambda d: math.ceil(exact(d) - 1e-9)  # outward: a unit is busy until the hour after the actual end
     wc_res = {l.work_center: lid for lid, l in ds.lines.items() if l.work_center}
     wc_res.update({wc: u for u, wc in ds.unit_work_center.items() if wc})
     conf = {}
@@ -168,9 +173,11 @@ def apply_actuals(ds: Dataset, hint: dict | None, orders: list, origin: datetime
                     c0 = to_h(c.start) if c.start else filt - dur
                     c0 = min(max(c0, filt - dur - P["max_compound_to_filter_h"]), filt - dur)
                     h[key], h["filt_s"] = c0, filt
+                    h.setdefault("exact_end", {})["filt_s"] = exact(c.end)  # sterile hold runs from here
                     after = filt + P["filtration_h"]
                 else:
-                    h[key] = min(to_h(c.start), now_h - 1)
+                    h[key] = min(to_h(c.start), now_h)  # rounded up, at most to now (it is running)
+                    h.setdefault("exact_end", {})["comp_s"] = exact(c.start) + dur  # end of mixing: bioburden hold
                     h.pop("filt_s", None)  # still mixing or filtering: the scheduler places the filtration
                     after = h[key] + dur + P["filtration_h"]
                 # SAP records neither vessel: the scheduler picks a free compounding vessel; the filtered bulk
@@ -180,7 +187,8 @@ def apply_actuals(ds: Dataset, hint: dict | None, orders: list, origin: datetime
                                                            "end": c.end.isoformat(timespec="minutes") if c.end else None}
                 continue
             start = to_h(c.end) - dur if c.end else to_h(c.start)
-            h[key] = min(start, now_h - 1)
+            h[key] = min(start, now_h - 1) if c.end else min(start, now_h)
+            h.setdefault("exact_end", {})[key] = exact(c.end) if c.end else exact(c.start) + dur
             after = h[key] + dur
             if res:
                 h[ukey] = res

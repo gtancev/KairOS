@@ -59,3 +59,38 @@ def test_contradictory_vessel_confirmations_still_give_a_plan(tmp_path):
     r = store.read_result("vesselconflict", "operational")
     assert any("compounding vessel V1 is confirmed for this batch while another batch occupies it" in n
                for n in r["notes"])
+
+
+def test_minute_confirmations_are_rounded_to_the_safe_side(tmp_path):
+    """SAP times have minutes, plans whole hours. A compounding confirmed as started at hh:29 is placed from the
+    next full hour on (rounding to the nearest hour would place it 29 minutes before it began, and free its
+    vessel too early), and the bioburden hold that its mixing starts ends at the exact time plus the limit,
+    rounded down."""
+    from datetime import datetime, timedelta
+    from server.jobs import run_job
+    store, sid = _store(tmp_path)
+    simulate_sap(store, sid, 1)
+    data = store.data_dir(sid)
+    conf = data / "confirmations.csv"
+    rows = list(csv.DictReader(open(conf)))
+    target = next(r for r in rows if r["operation"] == "0030" and r["actual_start"] and not r["actual_end"])
+    start = datetime.fromisoformat(target["actual_start"]).replace(minute=29)
+    target["actual_start"] = start.isoformat(timespec="minutes")
+    with open(conf, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys())); w.writeheader(); w.writerows(rows)
+    j = store.add_job(sid, "operational", {"time_limit": 15})
+    run_job(str(tmp_path), j["id"])
+    assert store.job(j["id"])["status"] == "done", store.job(j["id"]).get("error")
+    r = store.read_result(sid, "operational")
+    b = next(x for x in r["batches"] if x["order_no"] == target["order_no"])
+    steps = {s["step"]: s for s in b["steps"]}
+    assert datetime.fromisoformat(steps["compounding"]["start"]) >= start
+    mat = next(m for m in csv.DictReader(open(data / "materials.csv")) if m["material"] == b["material"])
+    prod = next(p for p in csv.DictReader(open(data / "products.csv")) if p["product_id"] == mat["product_id"])
+    P = store.get(sid)  # params live in the dataset; the defaults apply here
+    from kairos.data import load_dataset
+    ds = load_dataset(data)
+    mix_end = start + timedelta(hours=int(prod["compounding_h"]))
+    deadline = (mix_end + timedelta(hours=int(ds.params["max_compound_to_filter_h"]))).replace(minute=0)
+    filt_end = datetime.fromisoformat(steps["compounding"]["end"])  # compounding = mixing + filtration
+    assert filt_end - timedelta(hours=int(ds.params["filtration_h"])) <= deadline

@@ -484,6 +484,9 @@ def _hold_already_broken(fixed: dict, prod, mat, P: dict, now_h, lines_ok: list)
 HOLD_PARAM = {"thawhold": "max_thaw_to_dispense_h", "disphold": "max_dispense_to_compound_h",
               "biohold": "max_compound_to_filter_h", "sterilehold": "max_filter_to_fill_end_h",
               "lyohold": "max_fill_to_lyo_h"}
+# the step whose end starts each hold (its start key)
+HOLD_OPENER = {"thawhold": "thaw_s", "disphold": "disp_s", "biohold": "comp_s", "sterilehold": "filt_s",
+               "lyohold": "fill_s"}
 HOLD_LABEL = {"thawhold": "thawed drug substance → dispensing", "disphold": "dispensing → compounding",
               "biohold": "bioburden hold (compounding → filtration)",
               "sterilehold": "sterile bulk hold (filtration → end of fill)", "lyohold": "filling → freeze dryer"}
@@ -520,8 +523,10 @@ def solve_operational(
     has_recv = bool(ds.units_in("RECV"))  # data without storage vessels: the bulk stays in the compounding vessel
 
     def margin_h(param):
-        """Safety margin of a hold time in whole hours: hold_margin_pct of the limit, rounded down."""
-        return int(int(P[param]) * float(P.get("hold_margin_pct", 0)) / 100)
+        """Safety margin of a hold time in whole hours: hold_margin_pct of the limit, rounded up, so that
+        at least that share is kept (a 2 h hold gets 1 h; rounding down would give none)."""
+        x = int(P[param]) * float(P.get("hold_margin_pct", 0)) / 100
+        return math.ceil(x - 1e-9) if x > 0 else 0
 
     days = int(horizon_days or P.get("horizon_days", 42))
     start = start.replace(minute=0, second=0, microsecond=0)
@@ -579,7 +584,9 @@ def solve_operational(
         lb["insp"] = 0
         # executed steps (started before now) stay where they are; everything else waits for now and holds
         prev = (hint or {}).get(o.order_no) if now_h is not None else None
-        fixed = {k: prev[k] for k in STEP_KEYS if prev and k in prev and prev[k] < now_h}
+        # confirmed steps (exact_end) are executed even when their start rounds up to now
+        conf_keys = (prev or {}).get("exact_end", {})
+        fixed = {k: prev[k] for k in STEP_KEYS if prev and k in prev and (prev[k] < now_h or k in conf_keys)}
         fixed_units = {key: prev[uk] for key, uk in UNIT_KEYS.items() if prev and uk in prev} if fixed else {}
         hold_h = to_h(o.hold_until)
         for key, lbk in LB_OF_STEP.items():
@@ -622,7 +629,7 @@ def solve_operational(
             pin_h, lines_all = None, None
         prepared.append({"o": o, "mat": mat, "prod": ds.products[mat.product_id], "lb": lb,
                          "lines_ok": lines_ok, "lines_all": lines_all, "pin_h": pin_h, "ready": ready, "fixed": fixed,
-                         "fixed_units": fixed_units, "target_h": to_h(o.target_fill_start, ceil=False),
+                         "fixed_units": fixed_units, "exact_end": (prev or {}).get("exact_end", {}) if fixed else {}, "target_h": to_h(o.target_fill_start, ceil=False),
                          "must_soft": _hold_already_broken(fixed, ds.products[mat.product_id], mat, P, now_h, lines_ok),
                          "fill_done": _fill_done(ds, fixed, prev, mat, now_h),
                          "insp_done": "insp_s" in fixed and fixed["insp_s"] + mat.inspection_h <= (now_h or 0),
@@ -804,7 +811,11 @@ def solve_operational(
             def max_wait(expr, limit, name, b=b, p=p):
                 """limit = start of the hold + validated maximum. The validated limit is hard; the safety
                 margin below it is a strong preference, so a batch that runs into it is planned and
-                reported instead of making the plan infeasible."""
+                reported instead of making the plan infeasible. When the hold started with a confirmed
+                operation, the deadline is its exact end (minutes) plus the limit, rounded down."""
+                opener = HOLD_OPENER[name]
+                if opener in p["fixed"] and opener in p["exact_end"]:
+                    limit = math.floor(p["exact_end"][opener] + int(P[HOLD_PARAM[name]]) + 1e-9)
                 ex = 0
                 if (soft_waits and p["fixed"]) or name in p["must_soft"]:
                     ex = model.NewIntVar(0, H, f"{bid}_{name}_excess")

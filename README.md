@@ -313,7 +313,7 @@ Constraints in the operational model:
 - **Hold times:** thawed drug substance to dispensing ≤ 24 h, dispensing to compounding ≤ 12 h,
   **bioburden hold** from compounding end to filtration start ≤ 12 h (`max_compound_to_filter_h`), **sterile bulk
   hold** from filtration end to fill end ≤ 24 h (`max_filter_to_fill_end_h`), filled vials into the freeze dryer ≤ 2 h.
-  **Safety margin** (`hold_margin_pct`, default 15 %, whole hours rounded down: 3 h, 1 h, 1 h, 3 h, 0 h): the limit
+  **Safety margin** (`hold_margin_pct`, default 15 %, whole hours rounded up: 4 h, 2 h, 2 h, 4 h, 1 h): the limit
   stays hard, and plans keep clear of the last part of it, so a delay on the shop floor does not become a deviation.
   Running into the margin costs `hold_margin_weight` (2000) per hour, more than a missed pin (1000) or an hour
   late (500); where a plan still uses it, it says so (note, warning within 72 h), and the dispatch list shows the
@@ -439,7 +439,7 @@ The steps and hold times are those of the figure in [Process model](#process-mod
 | $`r_{b,s}`$ | earliest start: planning time, release of the components the step consumes (QC), end of a hold, "fill not before" | data, planner |
 | $`\delta_b`$ | due time: end of the SAP basic finish date | SAP |
 | $`\bar h_j`$ | validated hold-time limit | 24, 12, 12, 24, 2 h |
-| $`\mu_j = \lfloor \bar h_j \cdot \eta / 100 \rfloor`$ | safety margin, $`\eta`$ = `hold_margin_pct` | 15 % → 3, 1, 1, 3, 0 h |
+| $`\mu_j = \lceil \bar h_j \cdot \eta / 100 \rceil`$ | safety margin, $`\eta`$ = `hold_margin_pct` | 15 % → 4, 2, 2, 4, 1 h |
 | $`c_\ell,\; e_\ell`$ | cleaning after every fill; extended cleaning after every $`n`$-th fill | per line |
 | $`n`$ | campaign size `campaign_size` | 5 |
 | $`o_\ell`$ | fills since the last extended cleaning (from history) | data |

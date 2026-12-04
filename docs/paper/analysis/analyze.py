@@ -104,6 +104,14 @@ def disruption_tables(path):
     t.append(f"\\newcommand{{\\rDisTardR}}{{{st.mean(x['tard_h'] for x in allr):.0f}}}")
     t.append(f"\\newcommand{{\\rDisMovedK}}{{{st.mean(x['moved'] for x in allk):.1f}}}")
     t.append(f"\\newcommand{{\\rDisMovedR}}{{{st.mean(x['moved'] for x in allr):.1f}}}")
+    for f, n, fmt in (("late", "Late", ".1f"), ("line_changes", "Lines", ".1f"), ("mean_shift_h", "Shift", ".0f")):
+        t.append(f"\\newcommand{{\\rDis{n}K}}{{{st.mean(x[f] for x in allk):{fmt}}}}")
+        t.append(f"\\newcommand{{\\rDis{n}R}}{{{st.mean(x[f] for x in allr):{fmt}}}}")
+    t.append(f"\\newcommand{{\\rDisStaticMin}}{{{min(c['static_conflicts'] for c in cases)}}}")
+    t.append(f"\\newcommand{{\\rDisStaticMax}}{{{max(c['static_conflicts'] for c in cases)}}}")
+    t.append(f"\\newcommand{{\\rDisStatic}}{{{st.mean(c['static_conflicts'] for c in cases):.1f}}}")
+    t.append(f"\\newcommand{{\\rDisReported}}{{{sum(x['warnings'] + x['pins_missed'] for x in allk)}}}")
+    t.append(f"\\newcommand{{\\rDisFewer}}{{{sum(1 for c in cases if c.get('rule_based') and c['kairos']['moved'] < c['rule_based']['moved'])}}}")
     better = sum(1 for c in cases if c.get("rule_based") and c["kairos"]["tard_h"] <= c["rule_based"]["tard_h"])
     t.append(f"\\newcommand{{\\rDisBetter}}{{{better}}}")
     return t

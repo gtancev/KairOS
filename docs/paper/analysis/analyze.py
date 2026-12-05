@@ -164,16 +164,27 @@ def main(path):
     diag(axs[0], rb_t, k_t, "Total tardiness,\nrule-based plan (h)", "Total tardiness,\noptimised plan (h)", log=True)
     diag(axs[1], rb_l, k_l, "Late orders,\nrule-based plan", "Late orders,\noptimised plan")
     fig.tight_layout(pad=0.3, w_pad=1.5); fig.savefig(FIG / "baseline.png", dpi=600); plt.close(fig)
-    red = [1 - k / r for k, r in zip(k_t, rb_t) if r > 0]
     M["nFirst"] = len(first)
+    # Headline over the independent base seeds; the stress variants reuse two seeds and are reported apart
+    cases = [(k, r["solves"][0]) for k, r in aware.items() if r["solves"] and r["solves"][0]["ok"] and r["solves"][0].get("rule_based")]
+    gain = lambda s: 1 - s["tard_h"] / s["rule_based"]["tard_h"]
+    red = [gain(s) for k, s in cases if k[1] == "base"]
+    M["nBase"] = len(red)
     M["tardRed"] = round(100 * st.median(red))
     M["tardRedMin"] = round(100 * min(red)); M["tardRedMax"] = round(100 * max(red))
     import random
-    rng = random.Random(1)  # bootstrap over cases: 95 % interval of the median reduction
+    rng = random.Random(1)  # bootstrap over the base seeds: 95 % interval of the median reduction
     meds = sorted(st.median(rng.choices(red, k=len(red))) for _ in range(10000))
     M["tardRedLo"], M["tardRedHi"] = round(100 * meds[250]), round(100 * meds[9749])
-    q = sorted(red); M["tardRedQone"], M["tardRedQthree"] = round(100 * q[len(q) // 4]), round(100 * q[(3 * len(q)) // 4])
-    M["lateRB"] = sum(rb_l); M["lateK"] = sum(k_l)
+    qs = st.quantiles(red, n=4); M["tardRedQone"], M["tardRedQthree"] = round(100 * qs[0]), round(100 * qs[2])
+    base_first = [s for k, s in cases if k[1] == "base"]
+    M["lateRB"] = sum(s["rule_based"]["late"] for s in base_first); M["lateK"] = sum(s["late"] for s in base_first)
+    for seed, name in ((3, "Three"), (8, "Eight")):
+        g = [gain(s) for k, s in cases if k[0] == seed and k[1] not in ("base", "one_thaw")]
+        M[f"var{name}Lo"], M[f"var{name}Hi"] = round(100 * min(g)), round(100 * max(g))
+    g = [gain(s) for k, s in cases if k[1] == "one_thaw"]
+    M["thawLo"], M["thawHi"] = round(100 * min(g)), round(100 * max(g))
+    M["nOptimal"] = sum(1 for s in solves if s.get("status") == "OPTIMAL")
     M["firstBetter"] = sum(1 for k, r in zip(k_t, rb_t) if k < r)
 
     # Fig. 4: stability, KairOS vs re-planning without stability cost (same case and day)

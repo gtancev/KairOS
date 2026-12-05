@@ -89,7 +89,11 @@ line change), $w_T = 500$, $w_\chi = 50$ and $w_\rho = 30$. One hour of lateness
 a published order by about 17 hours. The weights are design choices, not measured costs: they encode the
 priority order (holds before margins before pins before due dates before stability), with gaps of at least
 a factor of two between neighbouring classes, so that a violation of a higher class is not traded for small
-gains in a lower one within the ranges that occur. A plant would set them with its planners;
+gains in a lower one within the ranges that occur. The line change of a frozen order is weighted per change, as 48
+hours off its pin; in fallback stage 3, where hold excess is allowed for batches already in process, it
+outweighs up to about five hours of excess: the plan then keeps the published line and reports the exceeded
+hold for a QA decision rather than moving a frozen order on its own. A plant that prefers the opposite lowers
+$w_\lambda$. A plant would set them with its planners;
 Section~\ref{sec:eval} reports how the results change when the stability and margin weights are varied by
 a factor of four in each direction.
 

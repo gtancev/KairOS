@@ -10,11 +10,7 @@
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 \usepackage{xcolor}
-\usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta}
 
-% Draft markers: remove before submission
-\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 
 \begin{document}
 
@@ -29,8 +25,8 @@
 
 \begin{abstract}
 Automated decisions in regulated pharmaceutical manufacturing must respect validated limits by
-construction, be reproducible, explain themselves, and be open to validation. Agentic AI built on large
-language models offers flexibility, but none of these properties. We present KairOS, an open-source
+construction, be auditable, explain themselves, and be open to validation. Agentic AI built on large
+language models offers flexibility, but not these properties by construction. We present KairOS, an open-source
 shop-floor scheduler for aseptic fill-finish that takes the opposite design point: a constraint-programming
 model decides, an independent rule check tests every plan, and a planner approves and publishes it.
 KairOS schedules the full chain from thawing to packaging, treats hold times between
@@ -39,7 +35,7 @@ published decisions stable, and degrades in a fixed, reported order when not all
 derive five design principles from Good Manufacturing Practice (GMP) requirements and the operating model,
 and evaluate KairOS on generated plants, stress variants and simulated shop-floor days. In
 390 solves, every plan either met the rules or reported its relaxations; optimised plans cut total tardiness
-by a median of 30\,\% against rule-based plans, and the stability term more than halved the published fills
+by a median of 47\,\% against a dispatching rule on ten independent plants, and the stability term more than halved the published fills
 moved, at no cost in lateness. After injected disruptions, re-optimised plans were less late than plans rebuilt by rule in 45 of 50 cases and moved fewer published fills in all of them. The ERP connection is tested against a simulated S/4HANA service, and the
 system is not yet validated for GMP use. We argue that where a decision problem can be stated precisely, an
 explicit model whose output can be checked should decide.
@@ -56,9 +52,9 @@ tests every plan before it is published with an electronic signature. The tool c
 offers views for planners, line supervisors and area teams, and is available as open source. We deliberately
 use constraint programming rather than an AI agent: where the rules can be written down, a method that
 enforces them as hard constraints, with every result checked, is safer and easier to validate. On generated plants with simulated
-shop-floor days, it produced a plan every day and cut lateness by a median of 30\,\% against planning by
+shop-floor days, it produced a plan every day and cut lateness by a median of 47\,\% against planning by
 rule, while moving less than half as many published fills. After a line breakdown, a QA hold or late material,
-it repaired the plan with fewer changes and less lateness than rebuilding it by rule. It is a research prototype: the S/4HANA
+it repaired the plan with fewer changes than rebuilding it by rule, and with less lateness in 45 of 50 cases. It is a research prototype: the S/4HANA
 connection is tested against a simulated service, the system is not validated for GMP use, and a pilot with
 real data is the next step.
 \end{abstract}}
@@ -228,7 +224,7 @@ Standardise & Hold times, equipment eligibility, cleaning and changeover rules e
   Typed master data, equipment matrix, one owner per table \\
 Digitise & Orders and confirmations flow without manual re-entry & File and S/4HANA connectors, outbox for
   process orders \\
-Automate & Deterministic, rule-based planning, not machine learning & CP-SAT decision core with warm start
+Automate & Rule-based planning, not learned from data & CP-SAT decision core with warm start
   and independent rule check \\
 Augment & Forecasts and predicted downtime feed the plan & Not in scope; incidents and maintenance windows
   enter as constraints \\
@@ -279,11 +275,12 @@ live operation and not yet built.}
 \begin{enumerate}
 \item \textbf{A model decides.} Decisions come from an explicit model whose constraints are the
   specification, not from generated text.
-\item \textbf{Every output is checked independently.} A separate rule check, sharing no code with the
-  model, recomputes every hold time, unit assignment and cleaning on every plan.
+\item \textbf{Every output is checked independently.} A separate rule check, sharing only the data loader and
+  result format with the model, recomputes every hold time, unit assignment and cleaning on every plan.
 \item \textbf{Relax in a fixed, reported order.} If the hard rules cannot all be met, the model is solved
   again with first the pins and the published lines as targets, then the hold times of batches already in
-  process, and finally with an extended window; each relaxation is reported.
+  process, then with released unit assignments, and finally with an extended window; each relaxation is
+  reported.
 \item \textbf{Published decisions are stable.} A frozen zone, change costs and the published line as a
   target keep the shop floor's plan steady.
 \item \textbf{Humans publish.} The tool proposes; a planner reviews and signs.
@@ -302,7 +299,7 @@ strength where a problem cannot be stated precisely. Fill-finish scheduling can 
 Property & Agentic AI (LLM agents) & KairOS \\
 \midrule
 Rules respected & probabilistic; needs external checks & hard constraints; independent check \\
-Reproducibility & sampling, prompt and model drift & versioned model; repeatable with a deterministic time limit \\
+Reproducibility & sampling, prompt and model drift & versioned model; repeatable only with a deterministic time limit \\
 Explanation & generated rationale, not guaranteed faithful & explicit constraints and reported relaxations \\
 Validation & hard to specify and test & model as functional specification; generated test cases \\
 Infeasible input & may improvise & fixed relaxation order, warnings \\
@@ -336,8 +333,8 @@ the plan.
 
 \subsection{Rule check}
 A separate module recomputes every hold time, unit assignment, cleaning and
-changeover from the plan alone and lists every violation. It shares no code with the model, so a modelling
-error appears as a violation rather than as a plausible schedule.
+changeover from the plan alone and lists every violation. It shares only the data loader and the result format with the model, so a modelling error appears as a
+violation rather than as a plausible schedule.
 
 \subsection{Review and publish}
 The planner reviews the plan, can pin fills to a line and time and re-optimise
@@ -394,10 +391,12 @@ planned; the key figures show late orders and the result of the independent rule
 \section{Evaluation}
 \label{sec:eval}
 \input{results}
-\providecommand{\warmstarttable}{\todo{pending}}
 
 \subsection{Method}
-Each case generates a plant and a 24-month order book from a seed, optionally applies a stress variant
+Each case generates a plant and a 24-month order book from a seed. The base plant has four filling lines
+(two for vials, two for syringes), three thaw units, three compounding and four storage vessels, two freeze
+dryers, two inspection machines, and about 32 batches a month, so a 42-day window holds 40 to 50 batches with
+up to nine steps each. A case optionally applies a stress variant
 (one compounding vessel, no or one storage vessel, stale equipment matrix, no matrix, tight hold times, long
 cleanings, a single thaw unit), schedules and publishes it, and then rolls forward four simulated days. The
 simulator generates ERP confirmations with random delays. After every solve the independent rule check
@@ -430,18 +429,18 @@ Over \rnSolves{} solves in all modes, \rnFailed{} ended without a plan and \rnVi
 violation that the plan did not itself report: every plan either met the rules or stated which it relaxed.
 
 \subsubsection{Quality}
-As a baseline we take the plan a planner would build by rule: orders by earliest due
-date, each placed as early as equipment and hold times allow (the greedy plan that KairOS also uses as its
-starting point). Re-plans are excluded from this comparison, because the rule-based plan ignores pins and
-the frozen zone and would thus be favoured. On the \rnFirst{} first plans, KairOS reduced total tardiness
-in \rfirstBetter{} cases, by a median of \rtardRed\,\% (range \rtardRedMin--\rtardRedMax\,\%, interquartile range
-\rtardRedQone--\rtardRedQthree\,\%, bootstrap 95\,\% confidence interval of the median \rtardRedLo--\rtardRedHi\,\%), and late
-orders from \rlateRB{} to \rlateK{}. Fig.~\ref{fig:baseline} shows every case as one point: all lie below
-the diagonal, in both measures. The two points close to the diagonal at the top right are the single-thaw-unit
-cases, where capacity, not sequencing, limits lateness, and the optimiser can recover only an eighth of it. The
-gain depends more on the order book than on the stress variant: apart from the single thaw unit, all variants
-of one seed gained 28--82\,\%, all variants of the other 16--27\,\%. The solver reached the time limit in all
-solves (median wall time \rwallMed\,s); the median ratio of objective to proven lower bound was
+As a baseline we take a dispatching rule: orders by earliest due date, each placed as early as equipment
+and hold times allow. This is also the plan from which the solver starts, so the optimised plan can hardly be
+worse; the comparison measures how much optimisation adds to the rule. Re-plans are excluded from this comparison, because the rule-based plan ignores pins and
+the frozen zone and would thus be favoured. KairOS reduced total tardiness on all \rnFirst{} first plans. On the \rnBase{} base seeds, which are
+independent samples, the median reduction was \rtardRed\,\% (range \rtardRedMin--\rtardRedMax\,\%, interquartile
+range \rtardRedQone--\rtardRedQthree\,\%, bootstrap 95\,\% confidence interval of the median
+\rtardRedLo--\rtardRedHi\,\%), and late orders fell from \rlateRB{} to \rlateK{}. The stress variants reuse two
+seeds and are therefore reported apart: apart from the single thaw unit, the gain depends more on the order book than on the variant, with
+\rvarEightLo--\rvarEightHi\,\% for all variants of one seed and \rvarThreeLo--\rvarThreeHi\,\% for the other.
+Fig.~\ref{fig:baseline} shows every case as one point. The two points close to the diagonal at the top right
+are the single-thaw-unit cases (\rthawLo--\rthawHi\,\%), where capacity, not sequencing, limits lateness. The
+solver reached the time limit in all but \rnOptimal{} of \rnSolves{} solves (median wall time \rwallMed\,s); the median ratio of objective to proven lower bound was
 \rgapMed{}, so better plans may exist, and the gap is a measure the planner can see.
 
 \begin{figure}[t]
@@ -470,8 +469,8 @@ The variants differ in which relaxation they need (Fig.~\ref{fig:outcomes}). On 
 pins dominate: published fills that the delays have overtaken. A single storage vessel shifts the weight to
 exceeded holds, because a sterile bulk that cannot be transferred waits against its hold time. With a stale
 equipment matrix, one re-plan in eight met all rules. A single thaw unit
-always required the extended window. With ten re-plans per variant, a single re-plan changes a share by 10 to
-13 points, so these differences are indicative only; the robust result is the empty last column.
+always required the extended window. With eight re-plans per stress variant, a single re-plan changes a share by 12.5 points, so these
+differences are indicative only; the robust result is the empty last column.
 
 \begin{figure}[t]
 \centering
@@ -522,13 +521,15 @@ extended cleaning, a QA hold of 72\,h on the two orders due to fill next, and ma
 for the three orders due next. Each window starts just before the resource's next published use, so the
 disruption always hits the plan. We compare three responses (Table~\ref{tab:disrupt}): keeping the
 published plan, rebuilding it by rule (the earliest-due-date plan of the baseline, which ignores published
-dates), and re-planning with KairOS (pins, frozen zone and stability term).
+dates and thus has more freedom), and re-planning with KairOS (pins, frozen zone and stability term).
+Orders hit by an incident or a hold leave the frozen zone by design, so KairOS moves them without
+reporting a missed pin.
 
 Keeping the plan is not an option: in every case \rDisStaticMin{} to \rDisStaticMax{} published batches
 (\rDisStatic{} on average) could no longer run as published, and hold times couple each to several steps. KairOS re-planned all \rDisN{} cases (\rDisFail{} without
 a plan, \rDisViol{} unreported violations, \rDisReported{} relaxations reported). Against the plan rebuilt by rule, it
 moved fewer published fills in \rDisFewer{} of \rDisN{} cases (\rDisMovedK{} against \rDisMovedR{} on
-average), changed the line of fewer batches (\rDisLinesK{} against \rDisLinesR{}), and gave less or equal
+average), changed the line of fewer batches (\rDisLinesK{} against \rDisLinesR{}), and gave less
 total tardiness in \rDisBetter{} cases (\rDisTardK\,h against \rDisTardR\,h on average; \rDisLateK{} against
 \rDisLateR{} late orders). In the other five cases, the pins kept published fills that a rebuild was free to
 move, at a cost in lateness; this is the trade-off the stability weight sets, and the planner can release a
@@ -596,7 +597,7 @@ whose output is checked; KairOS is designed to be that decision layer.
 The evaluation uses generated plants and order books and a simulated shop floor; a
 pilot at a site with planner feedback is the next step. The shares of relaxed pins and exceeded holds depend on the simulator's assumed delays, and with two seeds
 per stress variant, differences between variants are indicative. With a wall-clock limit on several threads, CP-SAT does not return the same plan on every run, so rare
-events do not reappear on demand and the evaluation keeps the data of every flagged case. The solver reached its time limit in every solve,
+events do not reappear on demand and the evaluation keeps the data of every flagged case. The solver reached its time limit in almost every solve,
 with a median gap of
 \rgapMed{}$\times$ to the lower bound, so the reported quality is a lower bound on what the model allows. The
 model omits personnel and shift qualification, QC laboratory capacity, material expiry and shelf life,
@@ -611,7 +612,8 @@ Three levels of evidence should be kept apart: that the model enforces its const
 the rule check (shown here), that the model represents the plant (shown only on generated plants), and that
 the complete system is fit for GMP use (not yet shown). The independent rule check guards against errors in
 the model's implementation, not against a wrong reading of a requirement: model and check were written from
-the same interpretation of the rules, so a misunderstood cleaning or hold rule would pass both. Closing this
+the same interpretation of the rules, so a misunderstood cleaning or hold rule would pass both. They also
+share the data loader, so a master-data field read wrongly would reach both. Closing this
 gap requires traceability from validated process requirements to model constraints and rule checks, test
 cases derived independently of the implementation, boundary tests around every hold, cleaning and changeover
 limit, and explicit tests for missing, stale and contradictory master data, of which the evaluation covers

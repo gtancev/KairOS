@@ -94,7 +94,7 @@ Our contributions are:
   (Sections~\ref{sec:arch}--\ref{sec:core}).
 \item \textbf{Design principles} for decision automation with independent checking in regulated manufacturing, derived
   from the operating model and contrasted with agentic AI (Section~\ref{sec:principles}).
-\item \textbf{A robustness evaluation method} for such tools, based on generated plants, stress variants and
+\item \textbf{A robustness evaluation method} for such tools, based on generated plants, stress variants,
   simulated shop-floor days and named disruptions (Section~\ref{sec:eval}).
 \end{itemize}
 
@@ -105,7 +105,7 @@ Our contributions are:
 steps (example values; each plant sets its validated limits, and plans keep a safety margin below them).
 Filtration is the last phase of compounding: the compounding vessel is free once filtration has ended and
 it is cleaned, the storage vessel holds the sterile bulk until the fill has ended. Filling lines are cleaned
-after every batch, with an extended cleaning after a campaign and a changeover when the container size
+after every batch, with an extended cleaning after every fifth batch and a changeover when the container size
 changes.}
 \label{fig:process}
 \end{figure*}
@@ -416,7 +416,7 @@ relaxation is made, but in the open and with its reason.
 
 \subsection{Results}
 We test four claims that follow from the design principles: every plan respects the rules or states
-which it relaxed (correctness); the optimiser improves on the rule a planner would otherwise apply
+which it relaxed (correctness); the optimiser improves on a dispatching rule
 (quality); relaxations follow the fixed order and are explained (graceful degradation); and
 re-planning keeps published decisions where it can (stability). Further experiments isolate the warm start,
 test named disruptions and vary the objective weights.
@@ -425,8 +425,8 @@ All modes use common random numbers: the simulator's delays are keyed to the cas
 see the same disturbances as long as their plans agree.
 
 \subsubsection{Correctness}
-Over \rnSolves{} solves in all modes, \rnFailed{} ended without a plan and \rnViol{} produced a rule-check
-violation that the plan did not itself report: every plan either met the rules or stated which it relaxed.
+None of the \rnSolves{} solves in all modes ended without a plan or produced a rule-check violation that the
+plan did not itself report: every plan either met the rules or stated which it relaxed.
 
 \subsubsection{Quality}
 As a baseline we take a dispatching rule: orders by earliest due date, each placed as early as equipment
@@ -448,7 +448,8 @@ solver reached the time limit in all but \rnOptimal{} of \rnSolves{} solves (med
 \includegraphics[width=\columnwidth]{figures/baseline.png}
 \caption{Optimised against rule-based first plans (earliest due date, each order placed as early as
 possible), one point per case (\rnFirst{} cases). Left: total tardiness, logarithmic axes. Right: number of
-late orders. Points below the dashed diagonal are cases where the optimised plan is better.}
+late orders. Filled: the \rnBase{} independent base seeds; open: stress variants of two seeds. Points below the
+dashed diagonal are cases where the optimised plan is better.}
 \label{fig:baseline}
 \end{figure}
 
@@ -459,7 +460,7 @@ re-plans met all rules; in \routPins\,\% the published fill starts could no long
 met after the simulated delays, and they were treated as targets with each missed pin reported; in
 \routHolds\,\% a batch in process had already exceeded a hold time and was flagged for a QA decision; and in
 \routCapacity\,\% the window was extended for lack of capacity, all in the single-thaw-unit variant built
-for that purpose. \routFailed\,\% of re-plans produced no plan. Every relaxation appeared as a warning in the
+for that purpose. No re-plan ended without a plan. Every relaxation appeared as a warning in the
 plan. The exceeded holds are facts, not choices of the planner: in a typical case, a batch finished filling
 at 04:00 and its freeze-drying was confirmed from 07:00, three hours against a limit of two, because the
 simulator delays a tenth of all operations by four to eight hours. KairOS cannot undo such a delay; it plans
@@ -522,17 +523,17 @@ for the three orders due next. Each window starts just before the resource's nex
 disruption always hits the plan. We compare three responses (Table~\ref{tab:disrupt}): keeping the
 published plan, rebuilding it by rule (the earliest-due-date plan of the baseline, which ignores published
 dates and thus has more freedom), and re-planning with KairOS (pins, frozen zone and stability term).
-Orders hit by an incident or a hold leave the frozen zone by design, so KairOS moves them without
+Orders hit by an incident, a hold or a later material date leave the frozen zone by design, so KairOS moves them without
 reporting a missed pin.
 
 Keeping the plan is not an option: in every case \rDisStaticMin{} to \rDisStaticMax{} published batches
-(\rDisStatic{} on average) could no longer run as published, and hold times couple each to several steps. KairOS re-planned all \rDisN{} cases (\rDisFail{} without
-a plan, \rDisViol{} unreported violations, \rDisReported{} relaxations reported). Against the plan rebuilt by rule, it
+(\rDisStatic{} on average) could no longer run as published, and hold times couple each to several steps. KairOS re-planned all \rDisN{} cases, none with an unreported
+violation, and reported \rDisReported{} relaxations. Against the plan rebuilt by rule, it
 moved fewer published fills in \rDisFewer{} of \rDisN{} cases (\rDisMovedK{} against \rDisMovedR{} on
 average), changed the line of fewer batches (\rDisLinesK{} against \rDisLinesR{}), and gave less
 total tardiness in \rDisBetter{} cases (\rDisTardK\,h against \rDisTardR\,h on average; \rDisLateK{} against
-\rDisLateR{} late orders). In the other five cases, the pins kept published fills that a rebuild was free to
-move, at a cost in lateness; this is the trade-off the stability weight sets, and the planner can release a
+\rDisLateR{} late orders). In the other five cases, keeping published fills in place cost lateness that the rebuild avoided; this is
+the trade-off the stability weight sets, and the planner can release a
 pin where the lateness matters more. The fills that KairOS did move moved about as far as in the rebuild
 (\rDisShiftK\,h against \rDisShiftR\,h on average): stability here means moving fewer batches, not moving
 them less.

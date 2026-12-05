@@ -93,7 +93,7 @@ gains in a lower one within the ranges that occur. The line change of a frozen o
 hours off its pin; in fallback stage 3, where hold excess is allowed for batches already in process, it
 outweighs up to about five hours of excess: the plan then keeps the published line and reports the exceeded
 hold for a QA decision rather than moving a frozen order on its own. A plant that prefers the opposite lowers
-$w_\lambda$. A plant would set them with its planners;
+$w_\lambda$. A plant would set the weights with its planners;
 Section~\ref{sec:eval} reports how the results change when the stability and margin weights are varied by
 a factor of four in each direction.
 
@@ -169,7 +169,9 @@ released at a prohibitive cost, and the conflict is reported.
 S_{b,\fl} = \pi_b \;\;\text{(stage 1)}, \qquad \psi_b \ge |S_{b,\fl} - \pi_b| \;\;\text{(stage 2)}, \nonumber\\
 \rho_b \ge |S_{b,\fl} - \theta_b|. \label{eq:pins}
 \end{gather}
-The published line of a frozen order restricts $\mathcal{L}_b$ in stage 1 and becomes a target with weight
+The frozen zone covers published orders that fill within two weeks of the planning time; orders hit by an
+incident, put on hold, given a later material date or released by the planner leave it and are planned freely, with only the stability
+term. The published line of a frozen order restricts $\mathcal{L}_b$ in stage 1 and becomes a target with weight
 $w_\lambda$ from stage 2 on, so a frozen order can move to another line instead of waiting out a shutdown.
 
 \emph{Lateness and makespan:} $T_b \ge E_b - \delta_b$, $M \ge E_b$. Interchangeable batches (same

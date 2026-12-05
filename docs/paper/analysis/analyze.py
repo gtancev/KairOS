@@ -48,7 +48,7 @@ def outcome(s):
     return "normal"
 
 
-def diag(ax, xs, ys, xlabel, ylabel, log=False):
+def diag(ax, xs, ys, xlabel, ylabel, log=False, open_pts=None):
     """Paired values of one case or re-plan: x for the reference, y for the compared plan; below the diagonal is better."""
     if log:  # tardiness spans orders of magnitude (capacity-starved variants)
         lo = 10 ** int(math.floor(math.log10(max(1, min(v for v in xs + ys if v > 0)))))
@@ -59,7 +59,13 @@ def diag(ax, xs, ys, xlabel, ylabel, log=False):
         lo, hi = 0, max(xs + ys) * 1.08
     ax.plot([lo, hi], [lo, hi], color=GRID, lw=0.8, ls="--", zorder=1)
     ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
-    ax.scatter(xs, ys, s=9, color=C0, alpha=0.75, linewidths=0, zorder=3)
+    if open_pts is None:
+        ax.scatter(xs, ys, s=9, color=C0, alpha=0.75, linewidths=0, zorder=3)
+    else:  # filled: independent base seeds; open: stress variants of two seeds
+        fx = [x for x, o in zip(xs, open_pts) if not o]; fy = [y for y, o in zip(ys, open_pts) if not o]
+        ox = [x for x, o in zip(xs, open_pts) if o]; oy = [y for y, o in zip(ys, open_pts) if o]
+        ax.scatter(ox, oy, s=11, facecolors="none", edgecolors=C0, linewidths=0.6, zorder=3)
+        ax.scatter(fx, fy, s=9, color=C0, linewidths=0, zorder=4)
     ax.set_aspect("equal")
     ax.set_xlabel(xlabel); ax.set_ylabel(ylabel)
 
@@ -157,12 +163,14 @@ def main(path):
     M["nCases"] = len(aware)
 
     # Fig. 3: rule-based plan vs KairOS on first plans
-    first = [r["solves"][0] for r in aware.values() if r["solves"] and r["solves"][0]["ok"] and r["solves"][0].get("rule_based")]
+    fkeys = [k for k, r in aware.items() if r["solves"] and r["solves"][0]["ok"] and r["solves"][0].get("rule_based")]
+    first = [aware[k]["solves"][0] for k in fkeys]
+    isvar = [k[1] != "base" for k in fkeys]
     rb_t = [s["rule_based"]["tard_h"] for s in first]; k_t = [s["tard_h"] for s in first]
     rb_l = [s["rule_based"]["late"] for s in first]; k_l = [s["late"] for s in first]
     fig, axs = plt.subplots(1, 2, figsize=(COL_W, 1.9))
-    diag(axs[0], rb_t, k_t, "Total tardiness,\nrule-based plan (h)", "Total tardiness,\noptimised plan (h)", log=True)
-    diag(axs[1], rb_l, k_l, "Late orders,\nrule-based plan", "Late orders,\noptimised plan")
+    diag(axs[0], rb_t, k_t, "Total tardiness,\nrule-based plan (h)", "Total tardiness,\noptimised plan (h)", log=True, open_pts=isvar)
+    diag(axs[1], rb_l, k_l, "Late orders,\nrule-based plan", "Late orders,\noptimised plan", open_pts=isvar)
     fig.tight_layout(pad=0.3, w_pad=1.5); fig.savefig(FIG / "baseline.png", dpi=600); plt.close(fig)
     M["nFirst"] = len(first)
     # Headline over the independent base seeds; the stress variants reuse two seeds and are reported apart

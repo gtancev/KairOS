@@ -99,7 +99,7 @@ Our contributions are:
 \item \textbf{Design principles} for decision automation with independent checking in regulated manufacturing, derived
   from the operating model and contrasted with agentic AI (Section~\ref{sec:principles}).
 \item \textbf{A robustness evaluation method} for such tools, based on generated plants, stress variants and
-  simulated shop-floor days, with named disruptions and the defects it revealed (Section~\ref{sec:eval}).
+  simulated shop-floor days and named disruptions (Section~\ref{sec:eval}).
 \end{itemize}
 
 \begin{figure*}[t]
@@ -337,8 +337,7 @@ the plan.
 \subsection{Rule check}
 A separate module recomputes every hold time, unit assignment, cleaning and
 changeover from the plan alone and lists every violation. It shares no code with the model, so a modelling
-error appears as a violation rather than as a plausible schedule; Section~\ref{sec:eval} shows that this
-caught real defects.
+error appears as a violation rather than as a plausible schedule.
 
 \subsection{Review and publish}
 The planner reviews the plan, can pin fills to a line and time and re-optimise
@@ -427,33 +426,8 @@ All modes use common random numbers: the simulator's delays are keyed to the cas
 see the same disturbances as long as their plans agree.
 
 \subsubsection{Correctness}
-Over \rnSolves{} solves in all modes, \rnFailed{} ended without a plan and
-\rnViol{} produced a rule-check violation that the plan did not itself report. This is the result after the
-defects in Table~\ref{tab:defects} were fixed; none of them showed on the demonstration dataset. The most
-instructive came from the evaluation's own simulator, which confirmed two compoundings on one vessel at
-once; the rule check flagged the overlap. Late postings and corrections can produce the same contradiction in
-real ERP data, so besides fixing the simulator we added a last-stage escape: such an occupancy is no longer
-enforced, and the plan reports the conflict for a check in SAP (Section~\ref{sec:core}). Another defect was
-found in review: confirmed SAP times were rounded to the nearest hour, so a plan could exceed a hold by up to
-29 minutes; they are now rounded to the safe side (Section~\ref{sec:core}). All results below come from the
-corrected simulator and solver.
-
-\begin{table}[t]
-\caption{Defects found by the robustness evaluation}
-\label{tab:defects}
-\centering
-\footnotesize
-\begin{tabular}{@{}L{0.27\columnwidth}L{0.36\columnwidth}L{0.27\columnwidth}@{}}
-\toprule
-Defect & Symptom & Found by \\
-\midrule
-Simulator confirmed two compoundings on one vessel at once & overlap on a vessel; no plan with one compounding vessel & rule check; failed solves \\
-No fallback for contradictory vessel confirmations & no plan instead of a warning & failed solves \\
-Warm start ignored hold times of batches in process & solution hint contradicting the model & lateness jumps between days \\
-Inspection changeover after a finished inspection not enforced & changeover too short on the inspection unit & rule check \\
-\bottomrule
-\end{tabular}
-\end{table}
+Over \rnSolves{} solves in all modes, \rnFailed{} ended without a plan and \rnViol{} produced a rule-check
+violation that the plan did not itself report: every plan either met the rules or stated which it relaxed.
 
 \subsubsection{Quality}
 As a baseline we take the plan a planner would build by rule: orders by earliest due

@@ -463,8 +463,7 @@ met after the simulated delays, and they were treated as targets with each misse
 for that purpose. No re-plan ended without a plan. Every relaxation appeared as a warning in the
 plan. The exceeded holds are facts, not choices of the planner: in a typical case, a batch finished filling
 at 04:00 and its freeze-drying was confirmed from 07:00, three hours against a limit of two, because the
-simulator delays a tenth of all operations by four to eight hours. KairOS cannot undo such a delay; it plans
-around the batch and reports it, which is what a QA decision on rejection or deviation requires.
+simulator delays a tenth of all operations by four to eight hours. KairOS plans around the batch and reports it for a QA decision.
 
 The variants differ in which relaxation they need (Fig.~\ref{fig:outcomes}). On the base plants, relaxed
 pins dominate: published fills that the delays have overtaken. A single storage vessel shifts the weight to
@@ -489,9 +488,8 @@ To isolate the stability term, we re-ran every case without it (no stability cos
 no frozen zone) and compared the same re-plan days (\rnPairs{} pairs). With the stability term, a re-plan
 moved \rmovedK{} unstarted fills on average instead of \rmovedN{}, by \rshiftK\,h instead of \rshiftN\,h,
 and changed the line of \rlinesK{} instead of \rlinesN{} batches. Mean total tardiness was \rtardK\,h
-against \rtardN\,h, so stability came at no measurable cost in lateness (Fig.~\ref{fig:stability}). Without
-the stability term the solver is free to rebuild the plan each day, but with a 60\,s limit it does not find
-better plans by doing so. Fig.~\ref{fig:stability} shows that this holds case by case: every case moves
+against \rtardN\,h, so stability came at no measurable cost in lateness. Fig.~\ref{fig:stability} shows that this holds case by
+case: every case moves
 fewer fills with the stability term (left), from a narrow band of 31 to 38 without it to between 6 and 30
 with it. The tardiness ratio (right) scatters around 1 in both directions, from 0.17 to 2.5 on single days;
 the stability term changes the plan, but not its lateness in a systematic way.
@@ -558,8 +556,7 @@ solver: the first plans of the same cases, which the stability weight does not a
 19\,\% between the runs. The stability weight acts in the expected direction: at $w_\rho=120$, re-plans
 moved fewer fills and by less (35 instead of 56\,h); at $w_\rho=8$, they moved them further (71\,h). The
 shares of relaxed pins and exceeded holds rose in both directions of the margin weight, so they reflect the
-different trajectories of the simulated days rather than the weight; with 40 re-plans per row, these
-differences are indicative. No result of this section depends on the exact weights, which were set by
+diverging simulated days rather than the weight. No result of this section depends on the exact weights, which were set by
 reasoning, not tuned.
 
 \begin{table}[t]
@@ -578,35 +575,31 @@ their mean shift. Pins rel.\ and hold exc.: share of re-plans that relaxed pins 
 \subsection{Planner attention}
 Read with the transition model of Section~\ref{sec:req}, Fig.~\ref{fig:outcomes}
 says how often a planner would be invoked if routine re-plans were published without review: about two re-plans
-in three needed a relaxation on this benchmark. The share reflects the simulator, which delays a tenth of all
-operations by four to eight hours, a deliberately demanding assumption; it should not be read as a forecast
-for a real plant. What carries over is the structure: each invocation comes with a stated reason (a missed pin, an
+in three needed a relaxation on this benchmark. The share reflects the simulator's deliberately demanding delays and is not a forecast for a real plant. What carries over is the structure: each invocation comes with a stated reason (a missed pin, an
 exceeded hold, a capacity gap), which is what information-proportional attention requires~\cite{tancev2026ipa}.
 KairOS shifts the planner's work from building schedules towards reviewing exceptions and coordinating with
-QA; the net effect is not measured here. A pilot should record the time to review and approve a plan, exceptions per planning cycle and
-the time spent on them, manual interventions, and how often planners accept or override a proposal.
+QA; a pilot should measure the net effect: time to review and approve a plan, exceptions per cycle, manual
+interventions, and how often planners override a proposal.
 
 \subsection{Where agents fit}
-The contrast drawn in Table~\ref{tab:contrast} is between two ways of making the decision, not between two
-technologies that exclude each other. A layered architecture uses both: an information layer, where language
+Table~\ref{tab:contrast} contrasts two ways of making the decision, not two technologies that exclude each
+other. A layered architecture uses both: an information layer, where language
 models help with data quality, classify incidents, retrieve manufacturing context and explain a proposed plan
 or its consequences in natural language; a decision layer, where the constraint model computes the plan;
 an independent check of every plan; and the human decision to approve and publish. Interpretation can then be flexible while the decision stays with a model whose constraints are stated and
 whose output is checked; KairOS is designed to be that decision layer.
 
 \subsection{Limitations}
-The evaluation uses generated plants and order books and a simulated shop floor; a
-pilot at a site with planner feedback is the next step. The shares of relaxed pins and exceeded holds depend on the simulator's assumed delays, and with two seeds
+The evaluation uses generated plants and order books and a simulated shop floor. The shares of relaxed pins and exceeded holds depend on the simulator's assumed delays, and with two seeds
 per stress variant, differences between variants are indicative. With a wall-clock limit on several threads, CP-SAT does not return the same plan on every run, so rare
 events do not reappear on demand and the evaluation keeps the data of every flagged case. The solver reached its time limit in almost every solve,
 with a median gap of
 \rgapMed{}$\times$ to the lower bound, so the reported quality is a lower bound on what the model allows. The
 model omits personnel and shift qualification, QC laboratory capacity, material expiry and shelf life,
 campaign dependencies beyond changeovers and cleanings, and maintenance uncertainty, and it covers one site.
-It optimises the date a batch is packed; QA release follows, so end-to-end product availability, often the
-commercially relevant outcome, also depends on laboratory capacity and release lead times not modelled here.
-The rule-based baseline is a dispatching rule, not an experienced planner, who would also weigh campaigns,
-priorities and commitments already communicated; a comparison with planners' schedules requires a site.
+It optimises the date a batch is packed, while product availability also depends on QC and QA release.
+An experienced planner would also weigh campaigns, priorities and commitments already communicated, which
+the dispatching-rule baseline does not.
 
 \subsection{Checked plans are not a validated system}
 Three levels of evidence should be kept apart: that the model enforces its constraints and every plan passes
@@ -644,19 +637,39 @@ no patient data, a scheduler is not automatically high-risk under the EU AI Act~
 % =====================================================================
 \section{Conclusion}
 
-KairOS shows that a scheduling problem with regulated constraints can be automated end to end with a method
-that enforces its constraints as hard rules, has every plan checked independently and reports every
-relaxation. Validation for GMP use and evidence from a real plant are the next steps. Where a decision problem
-can be stated precisely, such a method should decide.
+Aseptic fill-finish plants must schedule a chain of steps from thawing to packaging in which validated
+hold times couple every decision on a filling line to vessels, freeze dryers and steps a day or two
+earlier, while confirmations, holds and breakdowns change the situation daily. Today this decision is
+largely made by hand. KairOS automates it with a constraint model that treats the hold times as hard
+constraints, an independent rule check that tests every plan, a fixed and reported order of relaxations,
+and a planner who approves and signs. On generated plants and simulated shop-floor days, every plan met the
+rules or stated which it relaxed; optimised plans cut total tardiness by a median of \rtardRed\,\% against a
+dispatching rule; the stability term more than halved the published fills that moved, at no cost in
+lateness; and after named disruptions, re-planning moved fewer published fills than a rebuild in every case
+and was less late in most.
+
+In the longer term, the result supports a division of labour for automated decisions in regulated
+manufacturing: where a decision problem can be stated precisely, an explicit model whose output can be
+checked should decide, and language models belong in the layer that prepares information and explains
+decisions. Such a system can move from recommendation to delegation step by step, because every plan carries
+the evidence on which a move to publishing routine re-plans automatically would rest.
+
+The evidence has clear limits. The plants, order books and shop floor are generated; the baseline is a
+dispatching rule, not an experienced planner; the S/4HANA connection is tested against a simulated service;
+and the system is not validated for GMP use. Future research should therefore pilot KairOS at a site, with
+real master data and confirmations, compare its plans with planners' schedules, and measure the planner's
+workload and the share of re-plans that need attention. It should close the common-mode gap between model
+and rule check with requirements traceability and independently derived test cases, and extend the model to
+personnel and shift qualification, QC laboratory capacity and QA release, material expiry, and maintenance
+under uncertainty, and from one site to a network.
 
 \section*{Data and Code Availability}
 The source code of KairOS, the generator of plants and order books, the shop-floor simulator, the
 evaluation scripts, the raw results of all runs (78 main, 10 disruption, 40 sensitivity) and the scripts
 that produce every figure, table and number in Section~\ref{sec:eval} are available at
 \url{https://github.com/gtancev/KairOS} under the Apache License 2.0 (directory \texttt{docs/paper}).
-\texttt{analyze.py} regenerates them exactly from the recorded results; the run scripts rerun the
-experiments from generated plants, with similar but not identical numbers, because the solver runs under a
-wall-clock limit on several threads. The literature search of Section~\ref{sec:related}, with queries, retrieved records and
+\texttt{analyze.py} regenerates them exactly from the recorded results; rerunning the experiments gives
+similar but not identical numbers (wall-clock limit, several threads). The literature search of Section~\ref{sec:related}, with queries, retrieved records and
 screening protocol, is in the same directory.
 
 \section*{Acknowledgment}

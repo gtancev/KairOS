@@ -49,7 +49,7 @@ while keeping the planner in control: it proposes a plan that respects every val
 equipment rule, re-plans as SAP confirmations arrive, keeps published fills where they are unless a reason
 forces a move, and says exactly which rule or due date it could not meet and why. A separate rule check
 tests every plan before it is published with an electronic signature. The tool connects to SAP S/4HANA,
-offers views for planners, line supervisors and area teams, and is available as open source. We deliberately
+offers views for planners, line supervisors, the shop floor and QA, and is available as open source. We deliberately
 use constraint programming rather than an AI agent: where the rules can be written down, a method that
 enforces them as hard constraints, with every result checked, is safer and easier to validate. On generated plants with simulated
 shop-floor days, it produced a plan every day and cut lateness by a median of 47\,\% against planning by
@@ -235,7 +235,7 @@ Standardise & Hold times, equipment eligibility, cleaning and changeover rules e
   Typed master data, equipment matrix, one owner per table \\
 Digitise & Orders and confirmations flow without manual re-entry & File and S/4HANA connectors, outbox for
   process orders \\
-Automate & Rule-based planning, not learned from data & CP-SAT decision core with warm start
+Automate & Rule-based planning, not learned from data & CP-SAT decision core, fallback stages
   and independent rule check \\
 Augment & Forecasts and predicted downtime feed the plan & Not in scope; incidents and maintenance windows
   enter as constraints \\
@@ -413,7 +413,7 @@ Fig.~\ref{fig:walk} shows what a planner sees after one simulated day in the dem
 released tool. The plan of 44 process orders had been published with a frozen zone of two weeks. After the simulated day, KairOS rebuilt the plan within its 60\,s limit. Two published fills could no
 longer start at their pinned times; the plan names both, with the time wanted and the time it could give
 (order 1000010: 15:00 wanted, 20:00 planned). The header states that five orders moved since publishing,
-twelve will be packed after their SAP due date, and the rule check found no violation. The planner can
+twelve will be packed after their due date, and the rule check found no violation. The planner can
 accept, pin an order and re-optimise, or report an incident; publishing again requires a signature. The
 relaxation is made, but in the open and with its reason.
 
@@ -647,7 +647,7 @@ and was less late in most.
 In the longer term, the result supports a division of labour for automated decisions in regulated
 manufacturing: where a decision problem can be stated precisely, an explicit model whose output can be
 checked should decide, and language models belong in the layer that prepares information and explains
-decisions. Such a system can move from recommendation to delegation step by step, because every plan carries
+decisions. Such a system can move from Validation to Delegation step by step, because every plan carries
 the evidence on which a move to publishing routine re-plans automatically would rest.
 
 The evidence has clear limits. The plants, order books and shop floor are generated; the baseline is a
@@ -661,7 +661,7 @@ under uncertainty, and from one site to a network.
 
 \section*{Data and Code Availability}
 The source code of KairOS, the generator of plants and order books, the shop-floor simulator, the
-evaluation scripts, the raw results of all runs (78 main, 10 disruption, 40 sensitivity) and the scripts
+evaluation scripts, the raw results of all runs (78 main, 10 disruption with 50 cases, 40 sensitivity) and the scripts
 that produce every figure, table and number in Section~\ref{sec:eval} are available at
 \url{https://github.com/gtancev/KairOS} under the Apache License 2.0 (directory \texttt{docs/paper}).
 \texttt{analyze.py} regenerates them exactly from the recorded results; rerunning the experiments gives

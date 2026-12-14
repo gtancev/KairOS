@@ -102,7 +102,8 @@ Our contributions are:
 \centering
 \includegraphics[width=\textwidth]{figures/process.pdf}
 \caption{Process chain of aseptic fill-finish as modelled in KairOS, with the maximum hold times between
-steps (example values; each plant sets its validated limits, and plans keep a safety margin below them).
+steps (red; example values, each plant sets its validated limits, and plans keep a safety margin below them).
+Filling (green) is the step that pins and the frozen zone fix; dashed steps apply only to some formats.
 Filtration is the last phase of compounding: the compounding vessel is free once filtration has ended and
 it is cleaned, the storage vessel holds the sterile bulk until the fill has ended. Filling lines are cleaned
 after every batch, with an extended cleaning after every fifth batch and a changeover when the container size
@@ -167,8 +168,7 @@ re-optimisation frequency, horizon and feedback~\cite{gupta2016}. Stability of r
 measured, for example, by the number of changes and the deviation of start times~\cite{pfeiffer2007};
 frozen horizons and change penalties are the common remedies. KairOS uses these known devices (a frozen
 zone, change costs, pins as targets) and measures their effect with the same kind of metrics. Warm-starting
-solvers with greedy solutions helps in industrial rescheduling~\cite{cp2021workload}; how to build hints
-for partly executed batches under maximum time lags is rarely addressed.
+solvers with greedy solutions helps in industrial rescheduling~\cite{cp2021workload}.
 
 \subsection{Explaining infeasibility}
 Minimal relaxations identify which constraints to give up when not all can be met~\cite{lauffer2019}.
@@ -189,11 +189,18 @@ without an LLM in the loop.
 \section{Requirements from the Operating Model}
 \label{sec:req}
 
-KairOS is designed from an operating-model view of AI in pharmaceutical manufacturing, developed in
-earlier work~\cite{tancev2026adoption,tancev2026ipa}. Its central claim is that AI creates value at scale
-only when the operating model is redesigned around it, not when it is inserted into existing workflows.
-The redesign follows the \emph{Transformation Sequence}: reduce, standardise, digitise, automate,
-augment, govern~\cite{tancev2026adoption}. Two distinctions from that work shape the requirements. First,
+Digital transformation research holds that digital technologies create value through changes in
+processes, structures and decision rights, not through the technology alone~\cite{vial2019}, and that
+organisations pass through stages: digitisation of information, digitalisation of processes, and
+transformation of the operating model~\cite{verhoef2021}. Maturity models for manufacturing make the order
+explicit: computerisation and connectivity precede visibility and transparency, which in turn precede
+predictive capacity and adaptability, the stage at which systems decide and act on their
+own~\cite{zeller2018}. Automated decisions therefore rest on the earlier stages; automating on top of
+inconsistent master data or manually re-entered confirmations automates their errors. KairOS applies this
+view through the operating model of AI in pharmaceutical manufacturing developed in earlier
+work~\cite{tancev2026adoption,tancev2026ipa}, which turns the stages into an ordered
+\emph{Transformation Sequence}: reduce, standardise, digitise, automate, augment,
+govern~\cite{tancev2026adoption}. Two distinctions from that work shape the requirements. First,
 \emph{routing functions}, in which a person moves information or applies a documented rule, should be
 automated, while \emph{judgment functions} stay with people. Second, \emph{waste friction}, such as
 re-entering data or rebuilding a schedule by hand, should be removed, while \emph{control friction}, such as
@@ -206,7 +213,11 @@ A portfolio assessment of 49 AI applications classified constraint-based product
 \emph{Research}: the method is mature elsewhere, but a GxP-coupled model in operation was
 missing~\cite{tancev2026ipa}. KairOS embeds such a model in the operating model, with ERP integration, plan
 checking and GMP controls; production evidence requires a pilot. Table~\ref{tab:sequence} maps the sequence
-to KairOS.
+to KairOS. The table makes two points. Standardise and digitise are preconditions, not side work: the
+equipment matrix, typed master data with one owner per table, and confirmations imported without re-entry
+are what make the automated decision trustworthy. Augment is deliberately left out: scheduling under stated
+rules needs no prediction, so KairOS moves from automate to govern, where the stage that maturity models call
+adaptability is reached under explicit accountability, with every plan checked and signed.
 
 \begin{table}[t]
 \caption{The Transformation Sequence~\cite{tancev2026adoption} applied to fill-finish scheduling}
@@ -259,13 +270,13 @@ Delegation would rest on, for example publishing re-plans without relaxations au
 in Section~\ref{sec:eval} measures how often a planner would be invoked.
 
 % =====================================================================
-\begin{figure*}[p]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth,height=0.9\textheight,keepaspectratio]{figures/architecture.pdf}
-\caption{Architecture of KairOS in one container, with the browser views, the API, the core library and
-storage, and the two paths to SAP (list files and S/4HANA OData). The ERP system remains the system of
-record: only changed orders go back, after review and an electronic signature. Dashed parts are needed for
-live operation and not yet built.}
+\includegraphics[width=0.92\textwidth]{figures/architecture.pdf}
+\caption{Architecture of KairOS. Data from the ERP system enter the data store through list files or the
+S/4HANA connector; a re-plan reads the plan state, the decision core solves the model, the rule check tests
+the plan, and the planner reviews, signs and publishes. Only changed orders go back to the ERP system, which
+remains the system of record. The dashed part is not yet built.}
 \label{fig:arch}
 \end{figure*}
 
@@ -342,17 +353,11 @@ around them, and publishes with an electronic signature. Publishing freezes the 
 the orders whose dates or lines changed to an outbox for the ERP system.
 
 \subsection{Views}
-Each role sees what it acts on: the schedule for planners (Fig.~\ref{fig:schedule}), a line
+Each role sees what it acts on: the schedule for planners (Fig.~\ref{fig:walk}), a line
 board with hold-time clocks for supervisors, dispatch lists per area and shift for the shop floor, alerts
 with acknowledgement, KPIs and component stock. The shop floor confirms execution in the ERP system, which
 closes the loop to the next re-plan.
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{figures/schedule_crop.png}
-\caption{Schedule view (upper part): filling lines with their equipment, pinned fills, an incident, the frozen zone and the current time (vertical line).}
-\label{fig:schedule}
-\end{figure*}
 
 % =====================================================================
 \section{Decision Core}
@@ -360,14 +365,11 @@ closes the loop to the next re-plan.
 
 \input{formulation}
 
-\subsection{Warm start for batches in process}
-Each re-plan starts from a greedy placement that is completed into a full solution hint. Batches already in
-process are placed first, around what has already run. A naive placement starts every remaining step as
-early as possible, which can break hold times: the bulk is compounded early and then waits for its line
-beyond the sterile hold, or filled vials wait for a busy freeze dryer. Such a hint contradicts the model and
-cannot be completed. KairOS therefore plans backwards from the filling line and the freeze dryer: when
-either is free only later, the steps not yet run move later within their own hold times. Section~\ref{sec:eval}
-measures the effect.
+\subsection{Warm start}
+Each re-plan starts the solver from a greedy plan (earliest due date, each step as early as equipment and
+hold times allow) that places batches already in process first, around what has run. Where a filling line
+or freeze dryer is free only later, the steps of such a batch that have not yet run move later within their
+hold times, so that the hint stays consistent with the model.
 
 \subsection{Fallback stages}
 If a stage is infeasible or finds no solution within its time, the next relaxes one rule class: (1) pins
@@ -402,7 +404,9 @@ cleanings, a single thaw unit), schedules and publishes it, and then rolls forwa
 simulator generates ERP confirmations with random delays. After every solve the independent rule check
 runs on the plan. We use 10 base seeds and 8 variants on 2 seeds (26 cases, five solves each), with a 60\,s limit and 4
 threads per solve, and run every case in three modes: KairOS as released, without the stability term, and
-with a naive warm start.
+with a naive warm start that ignores hold times when placing batches in process. The warm start made no
+measurable difference (higher maximum lateness about as often as lower, exceeded holds equally frequent),
+so the results below compare the first two modes.
 
 \subsection{A day in operation}
 Fig.~\ref{fig:walk} shows what a planner sees after one simulated day in the demonstration mode of the
@@ -418,8 +422,8 @@ relaxation is made, but in the open and with its reason.
 We test four claims that follow from the design principles: every plan respects the rules or states
 which it relaxed (correctness); the optimiser improves on a dispatching rule
 (quality); relaxations follow the fixed order and are explained (graceful degradation); and
-re-planning keeps published decisions where it can (stability). Further experiments isolate the warm start,
-test named disruptions and vary the objective weights.
+re-planning keeps published decisions where it can (stability). Further experiments test named disruptions and vary the
+objective weights.
 A case runs 5 solves, so each mode has \rnFirst{} first plans and 104 re-plans.
 All modes use common random numbers: the simulator's delays are keyed to the case, so variants of a case
 see the same disturbances as long as their plans agree.
@@ -503,14 +507,6 @@ median of cases in black. Right: total tardiness with the stability term divided
 it, per re-plan, logarithmic axis; the dashed line at 1 marks equal lateness.}
 \label{fig:stability}
 \end{figure}
-
-\subsubsection{Warm start}
-Replacing the hold-time-aware warm start with a naive one, which places batches in process without shifting
-earlier steps within their hold times, made no measurable difference on this benchmark: paired by case and
-day, the naive start gave a higher maximum lateness about as often as a lower one, and exceeded holds were
-equally frequent, as expected if they are caused by the confirmed delays rather than by the plan. We keep
-the hold-time-aware start because its hint is consistent with the model by construction, but claim no
-benefit for it.
 
 \subsubsection{Disruptions}
 To test the response to named disruptions, we generated, planned and published the base plant of each of \rDisSeeds{} seeds, and then applied, each on

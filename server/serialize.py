@@ -190,6 +190,7 @@ def operational_json(ds: Dataset, res: OperationalResult, violations: list, data
         "objective": res.objective,
         "bound": res.bound,
         "rule_based": res.rule_based,
+        "stages": res.stages,
         "origin": res.origin.isoformat(timespec="minutes"),
         "window_start": iso(0),
         "month_start": iso(res.month_start_h),  # window start (kept name for the UI)

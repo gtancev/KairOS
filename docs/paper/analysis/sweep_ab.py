@@ -43,8 +43,21 @@ def main():
         if mode == "nostab":  # re-plan as if nothing had been published: no stability cost, no frozen zone
             P = json.loads((d / "params.json").read_text()); P.update(stability_weight=0, frozen_h=0)
             (d / "params.json").write_text(json.dumps(P, indent=2))
+        RECHECK = int(os.environ.get("SWEEP_RECHECK", "0"))  # R2: re-solve relaxed re-plans with this limit
+        def clone():
+            import shutil
+            nsid = uuid.uuid4().hex[:10]
+            shutil.copytree(d.parent if (d.parent / "scenario.json").exists() else d, pathlib.Path(tmp) / "scenarios" / nsid)
+            meta_p = pathlib.Path(tmp) / "scenarios" / nsid / "scenario.json"
+            meta = json.loads(meta_p.read_text()); meta["id"] = nsid; meta_p.write_text(json.dumps(meta))
+            return nsid
+        def relaxed(r):
+            return {"stage2": any("pins treated as targets" in n for n in r["notes"]),
+                    "stage3": any("maximum hold time" in n for n in r["notes"]),
+                    "capacity": any(n.startswith("⚠ capacity") for n in r["notes"])}
         def solve(stage):
             prev = m.store.read_result(sid, "published")
+            snap = clone() if RECHECK and stage != "initial" else None
             j = m.store.add_job(sid, "operational", {"time_limit": TL, "warm_start": mode if mode in ("aware", "naive", "none") else "aware"})
             t0 = time.time(); run_job_isolated(tmp, j["id"]); wall = time.time() - t0
             j = m.store.job(j["id"])
@@ -66,7 +79,24 @@ def main():
                    "stage2": any("pins treated as targets" in n for n in r["notes"]),
                    "stage3": any("maximum hold time" in n for n in r["notes"]),
                    "capacity": any(n.startswith("⚠ capacity") for n in r["notes"]),
-                   "restarted": any("stopped unexpectedly" in n for n in r["notes"])}
+                   "restarted": any("stopped unexpectedly" in n for n in r["notes"]),
+                   "stages": r.get("stages")}
+            rx = relaxed(r)
+            # a relaxation is proven necessary when every stage it skipped was proven infeasible
+            skipped = (r.get("stages") or [])[:-1]
+            proven = not rx["capacity"] and all(st == "INFEASIBLE" for _, st in skipped)
+            if snap and any(rx.values()):
+                rec["proven"] = proven
+                if not proven:
+                    j2 = m.store.add_job(snap, "operational", {"time_limit": RECHECK, "warm_start": "aware"})
+                    t1 = time.time(); run_job_isolated(tmp, j2["id"]); w2 = time.time() - t1
+                    j2 = m.store.job(j2["id"])
+                    if j2["status"] == "done":
+                        r2 = m.store.read_result(snap, "operational")
+                        rec["recheck"] = {"tl": RECHECK, "wall_s": round(w2, 1), "stages": r2.get("stages"), **relaxed(r2),
+                                          "tard_h": sum(b.get("tardiness_h") or 0 for b in r2["batches"])}
+                    else:
+                        rec["recheck"] = {"tl": RECHECK, "ok": False}
             if prev:  # stability against the published plan: fills not yet started that moved
                 now = r.get("now") or ""
                 old = {b["order_no"]: b for b in prev["batches"]}

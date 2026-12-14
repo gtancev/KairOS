@@ -95,6 +95,7 @@ class OperationalResult:
     now_h: int | None = None
     bound: float | None = None  # solver's best lower bound on the objective (for the optimality gap)
     rule_based: dict | None = None  # lateness of the greedy (earliest-due-date) plan, for comparison
+    stages: list = field(default_factory=list)  # [(stage, solver status)] of every fallback stage tried
 
     def to_datetime(self, h: float) -> datetime:
         return self.origin + timedelta(hours=h)
@@ -1226,13 +1227,16 @@ def solve_operational(
     found = (cp_model.OPTIMAL, cp_model.FEASIBLE)
     # each stage relaxes the previous one; move on when a stage is infeasible or finds no plan in its time
     solver, st, batches, assign, slots, makespan = run(soft_pins=False)
+    stages = [("pins", solver.StatusName(st))]
     if st not in found and any(p["pin_h"] is not None for p in prepared):
         notes.append("pinned fill starts cannot all be met; pins treated as targets")
         solver, st, batches, assign, slots, makespan = run(soft_pins=True)
+        stages.append(("targets", solver.StatusName(st)))
     if st not in found and any(p["fixed"] for p in prepared):
         # a batch already in process cannot respect its hold times any more (hold, incident):
         # schedule everything else and report it, instead of failing the whole plan
         solver, st, batches, assign, slots, makespan = run(soft_pins=True, soft_waits=True)
+        stages.append(("holds", solver.StatusName(st)))
         if st in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             for b in batches:
                 over = sum(solver.Value(ex) for ex in b.get("excess", []))
@@ -1340,7 +1344,7 @@ def solve_operational(
         status, month, origin, out_batches, line_events, downtime, solver.Value(makespan),
         m_start_h, m_end_h, solver.WallTime(), solver.ObjectiveValue(), notes, unscheduled, pins_missed,
         {k: v for k, v in reservations.items()}, line_start, now_h, solver.BestObjectiveBound(),
-        baseline.get("value"),
+        baseline.get("value"), stages,
     )
 
 

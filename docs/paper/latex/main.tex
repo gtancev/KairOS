@@ -709,14 +709,16 @@ hold times couple every decision on a filling line to vessels, freeze dryers and
 earlier, while confirmations, holds and breakdowns change the situation daily. Today this decision is
 largely made by hand. KairOS automates it with a constraint model that treats the hold times as hard
 constraints, an independent rule check that tests every plan, a fixed and reported order of relaxations,
-and a planner who approves and signs. On generated plants and simulated shop-floor days, every plan met the
-rules or stated which it relaxed, and in a repeated run every relaxation was shown to be needed; optimised plans cut total tardiness by a median of \rtardRed\,\% against a
-dispatching rule; the stability term more than halved the published fills that moved, at no cost in
-lateness; and after named disruptions, re-planning moved fewer published fills than a rebuild in every case
-and was less late in most. Measured against the ten requirements derived from GMP and the operating model,
-nine are met and one, reproducibility (R10), in part. A window three times the usual
-length is still planned within a minute, though such long windows profit from more solving time, and the
-weight of the stability term turned out to be a plant's choice rather than a cost.
+and a planner who approves and signs.
+
+Measured against ten requirements derived from GMP and the operating model, KairOS meets nine and
+reproducibility in part. On generated plants and simulated shop-floor days, every plan met the rules or
+stated which it relaxed, and in a repeated run every relaxation proved necessary. Optimised plans cut total tardiness by a
+median of \rtardRed\,\% against a dispatching rule. The stability term more than halved the published fills
+that moved, at no measurable cost in lateness, so how stable a plan should be is a plant's choice rather
+than a price. After named disruptions, re-planning moved fewer published fills than a rebuild in every
+case and was less late in most. A window three times the usual length was planned within a minute, though
+such windows gain from a longer run.
 
 In the longer term, the result supports a division of labour for automated decisions in regulated
 manufacturing: where a decision problem can be stated precisely, an explicit model whose output can be
@@ -724,13 +726,13 @@ checked should decide, and language models belong in the layer that prepares inf
 decisions. Such a system can move from Validation to Delegation step by step, because every plan carries
 the evidence on which a move to publishing routine re-plans automatically would rest.
 
-The evidence has clear limits. The plants, order books and shop floor are generated; the baseline is a
-dispatching rule, not an experienced planner; and the S/4HANA connection is tested against a simulated
-service. Like any GMP system, KairOS would be qualified at the site before use. Future research should therefore pilot KairOS at a site, with
-real master data and confirmations, compare its plans with planners' schedules, and measure the planner's
-workload and the share of re-plans that need attention. It should provide the traceability and independently derived tests that such a qualification draws on, and extend the model to
-personnel and shift qualification, QC laboratory capacity and QA release, material expiry, and maintenance
-under uncertainty, and from one site to a network.
+The evidence has limits: the plants, order books and shop floor are generated, the baseline is a
+dispatching rule rather than an experienced planner, and the S/4HANA connection is tested against a
+simulated service. The next step is a pilot at a site, with real master data and confirmations, that
+compares KairOS with planners' schedules, measures the planner's workload and the share of re-plans that
+need attention, and, as for any GMP system, qualifies it (IQ, OQ, PQ), supported by traceability and
+independently derived tests. The model should then extend to staff and shifts, QC laboratory capacity and QA
+release, material expiry, and maintenance under uncertainty, and from one site to a network.
 
 \section*{Data and Code Availability}
 The source code of KairOS, the generator of plants and order books, the shop-floor simulator, the

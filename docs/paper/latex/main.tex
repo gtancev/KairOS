@@ -195,7 +195,7 @@ plan or verify plans on their own and need external verifiers~\cite{kambhampati2
 agents do not consistently outperform dispatching rules on dynamic scheduling~\cite{dynaschedbench}.
 Regulators ask for a risk-based, human-centric use of AI in the medicinal product lifecycle~\cite{emaai}.
 Our work takes the opposite route: a symbolic model decides and an independent check tests every plan,
-without an LLM in the loop.
+without an LLM.
 
 % =====================================================================
 \section{Requirements}
@@ -224,12 +224,11 @@ who is invoked by exception, when the engine flags a constraint it cannot resolv
 A portfolio assessment of 49 AI applications classified constraint-based production scheduling as
 \emph{Research}: the method is mature elsewhere, but a model coupled to GxP (good practice) processes in operation was
 missing~\cite{tancev2026ipa}. KairOS embeds such a model in the operating model, with ERP integration, plan
-checking and GMP controls; production evidence requires a pilot. Table~\ref{tab:sequence} states what each step
+checking and GMP controls. Table~\ref{tab:sequence} states what each step
 means for fill-finish scheduling and makes two points. Standardise and digitise are preconditions, not side work: the
 equipment matrix, typed master data with one owner per table, and confirmations imported without re-entry
-are what make the automated decision trustworthy. Augment is deliberately left out: scheduling under stated
-rules needs no prediction, so KairOS moves from automate to govern, where the stage that maturity models call
-adaptability is reached under explicit accountability, with every plan checked and signed.
+are what make the automated decision trustworthy. Augment is left out: scheduling under stated rules needs
+no prediction, so KairOS moves from automate to govern, with every plan checked and signed.
 
 \begin{table}[t]
 \caption{The Transformation Sequence~\cite{tancev2026adoption} applied to fill-finish scheduling}
@@ -257,13 +256,12 @@ times and equipment eligibility, required by EU GMP Annex~1~\cite{annex1}, are c
 traded against lateness, also when master data are imperfect. Govern gives R2, R8 and R10: by
 information-proportional attention~\cite{tancev2026ipa}, a plan states what it relaxed and why, so that the
 planner's attention goes where it changes the outcome, and validating a computerised system under EU GMP
-Annex~11 and Good Automated Manufacturing Practice (GAMP~5) relies on outputs that can be reproduced. Reduce
+Annex~11~\cite{annex11} and Good Automated Manufacturing Practice (GAMP~5)~\cite{gamp5} relies on outputs that can be reproduced. Reduce
 gives R9 through the accountability architecture of~\cite{tancev2026adoption}: KairOS proposes the plan, the
 planner publishes it with an electronic signature, the shop floor executes and confirms, QA holds or rejects
 batches, and the ERP system (SAP S/4HANA) remains the system of record. Digitise and the cadence of the shop
 floor give R4 and R5: plans are rebuilt as confirmations arrive, executed steps stay fixed, and published
-decisions move only for a reason. Automate gives R3 and R6, the delivery and scale that make the tool worth
-deploying.
+decisions move only for a reason. Automate gives R3 and R6, the delivery and scale that make the tool worthwhile.
 
 \begin{table}[t]
 \caption{Requirements, acceptance criteria, origin and verification (T: test, I: inspection)}
@@ -291,10 +289,8 @@ R10 & be reproducible & the same input gives the same plan & Govern; Annex~11, G
 
 The transition model of~\cite{tancev2026adoption} distinguishes a \emph{Validation} phase, in which the
 system recommends and the human decides, from a \emph{Delegation} phase, in which the system operates within
-validated boundaries and the human is invoked by exception. KairOS operates in Validation: every plan is
-reviewed and signed. Its rule check, audit trail and reported relaxations are the evidence that a move to
-Delegation would rest on, for example publishing re-plans without relaxations automatically. The evaluation
-in Section~\ref{sec:eval} measures how often a planner would be invoked.
+validated boundaries and the human is invoked by exception. KairOS operates in Validation, with every plan
+signed; its rule check, audit trail and reported relaxations are the evidence a move to Delegation would need.
 
 % =====================================================================
 \begin{figure*}[t]
@@ -369,8 +365,7 @@ A re-plan reads the current state, places batches already in process around what
 has run, and solves the model of Section~\ref{sec:core} with the CP-SAT solver of Google OR-Tools within
 a time limit. Each solve runs in
 its own operating-system process, so that a fault in the solver library cannot take down the application; a
-failed solve is restarted, at most twice, the last time without a warm start, and the restart is reported in
-the plan.
+failed solve is restarted, at most twice, the last time without a warm start, and the restart is reported.
 
 \subsection{Rule check}
 A separate module recomputes every hold time, unit assignment, cleaning and
@@ -380,7 +375,7 @@ violation rather than as a plausible schedule.
 \subsection{Review and publish}
 The planner reviews the plan, can pin fills to a line and time and re-optimise
 around them, and publishes with an electronic signature. Publishing freezes the near term and writes only
-the orders whose dates or lines changed to an outbox for the ERP system.
+the orders whose dates or lines changed to an ERP outbox.
 
 \subsection{Views}
 Each role sees what it acts on: the schedule for planners (Fig.~\ref{fig:walk}), a line
@@ -572,8 +567,7 @@ total tardiness in \rDisBetter{} cases (\rDisTardK\,h against \rDisTardR\,h on a
 \rDisLateR{} late orders). In the other five cases, keeping published fills in place cost lateness that the rebuild avoided; this is
 the trade-off the stability weight sets, and the planner can release a
 pin where the lateness matters more. The fills that KairOS did move moved about as far as in the rebuild
-(\rDisShiftK\,h against \rDisShiftR\,h on average): stability here means moving fewer batches, not moving
-them less.
+(\rDisShiftK\,h against \rDisShiftR\,h on average): stability means moving fewer batches, not moving them less.
 
 \begin{table}[t]
 \caption{Response to disruptions, \rDisSeeds{} seeds, base plant, means per case. Hit: published batches
@@ -658,7 +652,7 @@ Table~\ref{tab:contrast} contrasts two ways of making the decision, not two tech
 other. A layered architecture uses both: an information layer, where language
 models help with data quality, classify incidents and explain a plan in natural language; a decision layer,
 where the constraint model computes the plan; an independent check; and the human decision to publish.
-KairOS is designed to be that decision layer.
+KairOS is that decision layer.
 
 \subsection{Limitations}
 The shares of relaxed pins and exceeded holds depend on the simulator's assumed delays, and with two seeds
@@ -682,7 +676,7 @@ package should add evidence against a common-mode error, since model and rule ch
 the rules and the data loader: traceability to the site's requirements and independent boundary tests,
 which fit directly into an OQ.
 
-For computerised systems, Annex~11 and, where applicable, US Code of Federal Regulations (CFR) Title~21 Part~11 set the requirements. KairOS
+For computerised systems, Annex~11~\cite{annex11} and, where applicable, US Code of Federal Regulations (CFR) Title~21 Part~11 set the requirements. KairOS
 implements several of the controls they ask for: role-based access; passwords stored as salted PBKDF2 hashes
 and sessions as hashed tokens; an electronic signature on publishing that requires password re-entry, a
 comment and a stated meaning, and is bound to the exact plan by a SHA-256 hash stored with it; an audit trail
@@ -691,7 +685,7 @@ in which failed transfers stay open with their error. Change management, backup 
 review belong to the operating site's quality system; tamper evidence beyond the database would be a
 useful addition.
 
-GAMP~5 asks for validation proportionate to risk. KairOS learns nothing from data: its behaviour is fully
+GAMP~5 asks for validation proportionate to risk~\cite{gamp5}. KairOS learns nothing from data: its behaviour is fully
 specified by the model of Section~\ref{sec:core}, which serves as the functional specification, so the
 additions that machine learning brings to a validation package (validated operating space, drift
 monitoring, revalidation after retraining) do not apply~\cite{tancev2026ipa}. An agentic scheduler would carry residual
@@ -707,7 +701,7 @@ hold times couple every decision on a filling line to vessels, freeze dryers and
 earlier, while confirmations, holds and breakdowns change the situation daily. Today this decision is
 largely made by hand. KairOS automates it with a constraint model that treats the hold times as hard
 constraints, an independent rule check that tests every plan, a fixed and reported order of relaxations,
-and a planner who approves and signs.
+and a planner who signs.
 
 Measured against ten requirements derived from GMP and the operating model, KairOS meets all ten,
 two of them at the cost of more solving time. On generated plants and simulated shop-floor days, every plan met the rules or

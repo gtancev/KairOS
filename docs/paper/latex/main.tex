@@ -25,21 +25,21 @@
 
 \begin{abstract}
 Automated decisions in regulated pharmaceutical manufacturing must respect validated limits by
-construction, be auditable, explain themselves, and be open to validation. Agentic AI built on large
-language models offers flexibility, not these properties. We present KairOS, an
+construction, be auditable, explain themselves, and be open to validation. Agentic AI built on language
+models offers flexibility, not these properties. We present KairOS, an
 open-source shop-floor scheduler for aseptic fill-finish that takes the opposite design point: a
 constraint-programming model decides, an independent rule check tests every plan, and a planner approves
 and publishes it. KairOS schedules from thawing to packaging with hold times as hard constraints, re-plans as enterprise resource planning (ERP) confirmations arrive, keeps published
 decisions stable, and relaxes rules only in a fixed, reported order. We derive ten requirements from Good
 Manufacturing Practice (GMP) and the operating model and verify each on generated plants, stress variants
-and simulated shop-floor days. In 390 solves, every plan met the rules or reported its relaxations, none
-of which more solving time could have avoided. Optimised plans cut total tardiness by a median of 47\,\%
+and simulated days. In 390 solves, every plan met the rules or reported its relaxations; in a
+repeated run, ten times the solving time avoided none of them. Optimised plans cut total tardiness by a median of 47\,\%
 against a dispatching rule on ten plants, and the stability term more than halved the published fills
 moved at no cost in lateness. After injected disruptions, re-optimised plans were less late than plans
 rebuilt by rule in 45 of 50 cases. Windows of 126 days were planned
-within 60\,s. The ERP connection is tested against a simulated S/4HANA service, and the system is not yet
-validated for GMP use. We argue that where a decision problem can be stated precisely, an explicit model
-whose output can be checked should decide.
+within 60\,s, with smaller gains. The ERP connection is tested against a simulated S/4HANA service; the system is not yet
+validated for GMP use. We argue that where a decision problem can be stated precisely, a checkable model
+should decide.
 \end{abstract}
 
 {\renewcommand{\abstractname}{Note to Practitioners}
@@ -54,7 +54,7 @@ offers views for planners, line supervisors, the shop floor and QA, and is avail
 use constraint programming rather than an AI agent: where the rules can be written down, a method that
 enforces them as hard constraints, with every result checked, is safer and easier to validate. On generated plants with simulated
 shop-floor days, it produced a plan every day and cut lateness by a median of 47\,\% against planning by
-rule, while moving less than half as many published fills; four months were planned within a minute. After a line breakdown, a QA hold or late material,
+rule, while moving less than half as many published fills; four months were planned within a minute, though better with more time. After a line breakdown, a QA hold or late material,
 it repaired the plan with fewer changes than rebuilding it by rule, and with less lateness in 45 of 50 cases. It is a research prototype: the S/4HANA
 connection is tested against a simulated service, the system is not validated for GMP use, and a pilot with
 real data is the next step.
@@ -707,7 +707,7 @@ earlier, while confirmations, holds and breakdowns change the situation daily. T
 largely made by hand. KairOS automates it with a constraint model that treats the hold times as hard
 constraints, an independent rule check that tests every plan, a fixed and reported order of relaxations,
 and a planner who approves and signs. On generated plants and simulated shop-floor days, every plan met the
-rules or stated which it relaxed, and every relaxation was shown to be needed; optimised plans cut total tardiness by a median of \rtardRed\,\% against a
+rules or stated which it relaxed, and in a repeated run every relaxation was shown to be needed; optimised plans cut total tardiness by a median of \rtardRed\,\% against a
 dispatching rule; the stability term more than halved the published fills that moved, at no cost in
 lateness; and after named disruptions, re-planning moved fewer published fills than a rebuild in every case
 and was less late in most. Measured against the ten requirements derived from GMP and the operating model,

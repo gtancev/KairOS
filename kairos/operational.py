@@ -492,6 +492,18 @@ HOLD_LABEL = {"thawhold": "thawed drug substance → dispensing", "disphold": "d
               "biohold": "bioburden hold (compounding → filtration)",
               "sterilehold": "sterile bulk hold (filtration → end of fill)", "lyohold": "filling → freeze dryer"}
 
+def limit_det(solver, det: float | None) -> None:
+    """Stop at a deterministic time instead of the wall clock, with a fixed seed and interleaved search, so
+    that the run does not depend on machine load. With one worker CP-SAT then returns the same solution on
+    every run; with several (interleaved) almost always, but not guaranteed (OR-Tools 9.15)."""
+    if det is None:
+        return
+    solver.parameters.max_time_in_seconds = 1e7
+    solver.parameters.max_deterministic_time = det
+    solver.parameters.random_seed = 0
+    solver.parameters.interleave_search = True
+
+
 def solve_operational(
     ds: Dataset,
     start: datetime,
@@ -508,6 +520,7 @@ def solve_operational(
     warm_start: str = "aware",
     label: str = "window",
     slack_days: int = 28,
+    det_time: float | None = None,
 ) -> OperationalResult:
     """orders: [Order] or [(material, planned_line)].
     reservations: {order_no: items} from materials.reserve (computed here if None).
@@ -517,6 +530,8 @@ def solve_operational(
     line_start: {line: {"container": c, "count": n}} state the lines start with.
     start: beginning of the window (normally "now"); the window covers horizon_days, orders may
     finish up to slack_days later.
+    det_time: if set, every solve stops at CP-SAT's deterministic time (budget split like time_limit_s)
+    instead of the wall clock, so the plan does not depend on machine load (see limit_det).
     warm_start: "aware" (default), "naive" (batches in process placed as early as possible, ignoring hold
     times) or "none" (no solution hint); the last two exist only to evaluate the warm start."""
     P = ds.params
@@ -1163,7 +1178,7 @@ def solve_operational(
                 pl[i]["slot"] = k
         if not baseline and greedy is not None:  # the greedy's own plan, also where it misses a pin
             baseline["value"] = rule_based_lateness(batches, {**greedy, **pre_pl, **pl})
-        spent = 0.0
+        spent = det_spent = 0.0
         if warm_start == "none":  # evaluation only: CP-SAT without any solution hint
             pl = {}
         if pl:
@@ -1178,8 +1193,10 @@ def solve_operational(
                 s1.parameters.fix_variables_to_their_hinted_value = True
                 s1.parameters.max_time_in_seconds = max(2.0, min(10.0, time_limit_s / 8))
                 s1.parameters.num_workers = workers
+                limit_det(s1, max(2.0, min(10.0, det_time / 8)) if det_time else None)
                 st1 = s1.Solve(model)
                 spent += s1.WallTime()
+                det_spent += s1.ResponseProto().deterministic_time
                 hint_status.append(s1.StatusName(st1))
                 model.ClearHints()
                 if st1 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -1206,8 +1223,10 @@ def solve_operational(
                 s2 = cp_model.CpSolver()
                 s2.parameters.max_time_in_seconds = max(3.0, min(15.0, time_limit_s / 4))
                 s2.parameters.num_workers = workers
+                limit_det(s2, max(3.0, min(15.0, det_time / 4)) if det_time else None)
                 st2 = s2.Solve(m2)
                 spent += s2.WallTime()
+                det_spent += s2.ResponseProto().deterministic_time
                 hint_status.append("near " + s2.StatusName(st2))
                 n_main = len(model.Proto().variables)
                 if st2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -1221,6 +1240,8 @@ def solve_operational(
             solver.parameters.repair_hint = True
         solver.parameters.max_time_in_seconds = max(1.0, time_limit_s - spent)
         solver.parameters.num_workers = workers
+        # rounded: the pre-solves' deterministic time varies in the last digits between processes
+        limit_det(solver, max(1.0, round(det_time - det_spent, 2)) if det_time else None)
         st = solver.Solve(model)
         return solver, st, batches, assign, slots, makespan
 

@@ -158,3 +158,13 @@ def test_inspection_changeover_after_finished_inspection(tmp_path):
     done, nxt = b[first["order_no"]], b[second["order_no"]]
     if nxt["insp_unit"] == done["insp_unit"]:
         assert nxt["insp_s"] >= done["insp_e"] + ds.params["inspection_changeover_h"]
+
+
+def test_deterministic_limit_repeats_the_plan(tmp_path):
+    """R10: under the deterministic time limit with one worker, the same input gives the same plan."""
+    generate(tmp_path, "2027-02", 3)
+    ds = load_dataset(tmp_path)
+    mats = sorted(ds.materials)[:6]
+    runs = [solve_operational(ds, datetime(2027, 2, 1), [(m, None) for m in mats], workers=1, det_time=3)
+            for _ in range(2)]
+    assert runs[0].batches == runs[1].batches and runs[0].objective == runs[1].objective

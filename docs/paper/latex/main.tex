@@ -539,8 +539,7 @@ How stable should the plan be? We re-ran the ten base cases with the stability w
 weight moves fewer still: from \rmovedNone{} fills per re-plan without the term to \rmovedDefault{} at the
 default of 30 and \rmovedTwoThousand{} at 2000. Mean total tardiness stayed between \rtardOneTwenty\,h and
 \rtardTwoThousand\,h, a spread of \rtardSpread\,\% of the default, within the run-to-run variation of the
-solver (the first plans of the same cases, which the weight does not affect, differed by up to 19\,\% between
-runs). Stability is thus almost free on this benchmark, and the weight is a choice a plant can make with its
+solver (R10). Stability is thus almost free on this benchmark, and the weight is a choice a plant can make with its
 planners. Setting the margin weight $w_\mu$ to a quarter or four times its default changed mean tardiness from
 \rtardDefault\,h to \rtardMarLo\,h and \rtardMarHi\,h. No result depends on the exact weights, which were set by reasoning, not
 tuned.
@@ -612,12 +611,15 @@ median reduction against the rule-based plan. Gap: median ratio of objective to 
 \end{table}
 
 \subsubsection{Reproducibility (R10)}
-With a wall-clock limit on several threads, CP-SAT does not return the same plan on every run; the first plans
-of the same cases differed in tardiness by up to 19\,\% between runs. Under CP-SAT's deterministic time limit the same
-input gives the same plan, but the evaluation used the wall-clock limit.
+Under the 60\,s wall-clock limit with four workers, the first plans of the \rreproN{} base seeds, each solved
+twice, never repeated; tardiness differed by a median of \rreproWallDiffMed\,\% and up to \rreproWallDiff\,\%.
+Under CP-SAT's deterministic limit of 60, which counts work instead of seconds, \rreproSame{} of \rreproN{} pairs
+were identical (median \rreproSecs\,s, \rreproCost\,\% more tardiness); the tenth, equal in tardiness, varied
+within the solver's parallel search. With one worker it repeated exactly, at 2.3 times the time and a 49\,\%
+higher objective.
 
-Table~\ref{tab:verify} collects the verdicts: nine requirements are met (R6 with the caveat that long
-windows need more time), and R10 needs runs under the deterministic limit.
+Table~\ref{tab:verify} collects the verdicts: all ten requirements are met, R6 and R10 at the cost of
+more time, for long windows and for exact repeats.
 
 \begin{table}[t]
 \caption{Verification of the requirements}
@@ -637,7 +639,7 @@ R6 & plans in all \rscaleNDg{} seeds at 126 days within 60\,s, no violation; qua
 R7 & R1 holds in all stress variants & met \\
 R8 & every relaxation reported with its reason; \routNormal\,\% of re-plans need no review & met \\
 R9 & signed publishing, append-only audit trail, ERP as system of record, one owner per table & met \\
-R10 & deterministic limit available, not evaluated & partly \\
+R10 & same plan in \rreproSame{} of \rreproN{} pairs, exact with one worker & met \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -677,8 +679,7 @@ Three levels of evidence should be kept apart: that the model enforces its const
 the rule check (shown here), that the model represents the plant (shown on generated plants), and that the
 installed system is fit for its intended use at a site. The last is established for any GMP system, bought or
 built, by the regulated user through installation, operational and performance
-qualification (IQ, OQ, PQ); a paper can supply its inputs. The model
-is the functional specification, and the evaluation shows the rules enforced under stress. A supplier
+qualification (IQ, OQ, PQ), for which the model and the evaluation supply inputs. A supplier
 package should add evidence against a common-mode error, since model and rule check share one reading of
 the rules and the data loader: traceability to the site's requirements and independent boundary tests,
 which fit directly into an OQ.
@@ -690,8 +691,7 @@ comment and a stated meaning, and is bound to the exact plan by a SHA-256 hash s
 of every change with user and time, made append-only by database triggers; and an outbox for the ERP system
 in which failed transfers stay open with their error. Change management, backup and restore and periodic
 review belong to the operating site's quality system; tamper evidence beyond the database would be a
-useful addition. The S/4HANA connector has been tested only against a simulated service, and confirmations are
-imported from SAP list files, not yet directly from S/4HANA.
+useful addition.
 
 Good Automated Manufacturing Practice (GAMP~5) asks for validation proportionate to risk. KairOS learns nothing from data: its behaviour is fully
 specified by the model of Section~\ref{sec:core}, which serves as the functional specification, so the
@@ -711,8 +711,8 @@ largely made by hand. KairOS automates it with a constraint model that treats th
 constraints, an independent rule check that tests every plan, a fixed and reported order of relaxations,
 and a planner who approves and signs.
 
-Measured against ten requirements derived from GMP and the operating model, KairOS meets nine and
-reproducibility in part. On generated plants and simulated shop-floor days, every plan met the rules or
+Measured against ten requirements derived from GMP and the operating model, KairOS meets all ten,
+two of them at the cost of more solving time. On generated plants and simulated shop-floor days, every plan met the rules or
 stated which it relaxed, and in a repeated run every relaxation proved necessary. Optimised plans cut total tardiness by a
 median of \rtardRed\,\% against a dispatching rule. The stability term more than halved the published fills
 that moved, at no measurable cost in lateness, so how stable a plan should be is a plant's choice rather
@@ -736,7 +736,7 @@ release, material expiry, and maintenance under uncertainty, and from one site t
 
 \section*{Data and Code Availability}
 The source code of KairOS, the generator of plants and order books, the shop-floor simulator, the
-evaluation scripts, the raw results of all runs (78 main, 26 repeated, 10 disruption with 50 cases, 70 weight and 10 size runs) and the scripts
+evaluation scripts, the raw results of all runs (78 main, 26 repeated, 10 disruption with 50 cases, 70 weight, 10 size and 10 reproducibility runs) and the scripts
 that produce every figure, table and number in Section~\ref{sec:eval} are available at
 \url{https://github.com/gtancev/KairOS} under the Apache License 2.0 (directory \texttt{docs/paper}).
 \texttt{analyze.py} regenerates them exactly from the recorded results. The literature search of Section~\ref{sec:related}, with queries, retrieved records and

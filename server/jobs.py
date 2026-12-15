@@ -84,7 +84,7 @@ def run_job(root: str, job_id: str, try_no: int = 0) -> None:
             hint, actual = apply_actuals(ds, hint, orders, origin, now)
             kw = dict(time_limit_s=float(params.get("time_limit", 60)), fix_lines=bool(params.get("fix_lines", False)),
                       workers=threads, reservations=reservations, now=now, line_start=line_start, warm=warm,
-                      warm_start=warm_start)
+                      warm_start=warm_start, det_time=(float(params["det_time"]) if params.get("det_time") else None))
             def attempt(**more):
                 try:
                     return solve_operational(ds, now, orders, hint=hint, **kw, **more)

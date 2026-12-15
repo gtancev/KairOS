@@ -149,6 +149,109 @@ def sensitivity_tables(path, aware, M):
     return t
 
 
+def necessity(path, M):
+    """R2: were the relaxations necessary? A relaxation is proven necessary when every stage it skipped was
+    proven infeasible; otherwise the re-plan was solved again with a ten times longer limit."""
+    if not Path(path).exists():
+        return
+    rows = [json.loads(l) for l in open(path)]
+    re = [s for r in rows for s in r["solves"][1:] if s["ok"]]
+    rel = [s for s in re if s.get("stage2") or s.get("stage3") or s.get("capacity")]
+    M["nTwoSolves"] = sum(len(r["solves"]) for r in rows)
+    M["nTwoViol"] = sum(1 for r in rows for p in r["problems"] if "rule check" in p)
+    M["nTwoFailed"] = sum(1 for r in rows for s in r["solves"] if not s["ok"])
+    M["nRelaxed"] = len(rel)
+    M["nReplansTwo"] = len(re)
+    M["nProven"] = sum(1 for s in rel if s.get("proven"))
+    chk = [s["recheck"] for s in rel if s.get("recheck")]
+    M["nRecheck"] = len(chk)
+    M["nRecheckSame"] = sum(1 for c in chk if c.get("capacity") or c.get("stage2") or c.get("stage3"))
+    M["nUnneeded"] = M["nRelaxed"] - M["nProven"] - M["nRecheckSame"]
+
+
+SWEIGHTS = [("nostab", "none"), ("wstab2", "2"), ("wstab8", "8"), ("aware", "30"), ("wstab120", "120"),
+            ("wstab500", "500"), ("wstab2000", "2000")]
+
+
+def tradeoff(path, ab, M):
+    """R4: stability weight against fills moved and lateness (re-plans of the ten base cases)."""
+    if not Path(path).exists():
+        return
+    by = {}
+    for r in map(json.loads, open(path)):
+        by.setdefault(r["mode"], {})[r["seed"]] = r
+    for mode in ("aware", "nostab"):
+        by[mode] = {k[0]: v for k, v in ab.get(mode, {}).items() if k[1] == "base"}
+    xs, labels, mv, mv_e, td, td_e = [], [], [], [], [], []
+    for i, (mode, lab) in enumerate(SWEIGHTS):
+        cases = by.get(mode, {})
+        per = [([s["moved"] for s in r["solves"][1:] if s["ok"]], [s["tard_h"] for s in r["solves"][1:] if s["ok"]])
+               for r in cases.values()]
+        per = [(st.mean(a), st.mean(b)) for a, b in per if a]
+        if len(per) < 2:
+            continue
+        xs.append(i); labels.append(lab)
+        m = [a for a, _ in per]; t = [b for _, b in per]
+        mv.append(st.mean(m)); mv_e.append(st.stdev(m) / math.sqrt(len(m)))
+        td.append(st.mean(t)); td_e.append(st.stdev(t) / math.sqrt(len(t)))
+        key = {"none": "None", "2": "Two", "8": "Eight", "30": "Default", "120": "OneTwenty", "500": "FiveHundred",
+               "2000": "TwoThousand"}[lab]
+        M["moved" + key] = round(st.mean(m), 1); M["tard" + key] = round(st.mean(t))
+    if not xs:
+        return
+    fig, axs = plt.subplots(1, 2, figsize=(COL_W, 1.7))
+    for ax, y, e, lab in ((axs[0], mv, mv_e, "Fills moved per re-plan"), (axs[1], td, td_e, "Total tardiness\nper re-plan (h)")):
+        ax.errorbar(xs, y, yerr=e, color=C0, lw=1.0, marker="o", ms=3, capsize=1.5, elinewidth=0.6)
+        ax.set_xticks(xs, labels, fontsize=6, rotation=45); ax.set_xlabel(r"Stability weight $w_\rho$", labelpad=1)
+        ax.set_ylabel(lab); ax.set_ylim(0, max(a + b for a, b in zip(y, e)) * 1.1)
+        ax.axvline(xs[labels.index("30")], color=GRID, lw=0.8, ls="--", zorder=0)
+    fig.tight_layout(pad=0.3, w_pad=1.2); fig.savefig(FIG / "tradeoff.png", dpi=600); plt.close(fig)
+    t = [v for k, v in M.items() if k.startswith("tard") and k[4:] in ("Two", "Eight", "Default", "OneTwenty", "FiveHundred", "TwoThousand")]
+    M["tardSpread"] = round(100 * (max(t) - min(t)) / M["tardDefault"])
+    # margin weight: one sentence instead of a table
+    for mode, key in (("wmar500", "MarLo"), ("wmar8000", "MarHi")):
+        ss = [s for r in by.get(mode, {}).values() for s in r["solves"][1:] if s["ok"]]
+        if ss:
+            M["tard" + key] = round(st.mean(s["tard_h"] for s in ss))
+
+
+SGRID = [(21, 60), (42, 10), (42, 30), (42, 60), (42, 300), (84, 60), (126, 60), (126, 300)]
+
+
+def scale_table(path, M):
+    """R5, R6: first plans by window length and time limit, over the base seeds."""
+    if not Path(path).exists():
+        return ["\\providecommand{\\scaletable}{pending}"]
+    rows = [json.loads(l) for l in open(path)]
+    M["nScaleSeeds"] = len(rows)
+    t = ["\\newcommand{\\scaletable}{%", "\\setlength{\\tabcolsep}{4pt}", "\\begin{tabular}{@{}rrrrrr@{}}", "\\toprule",
+         "Window & Limit & Batches & Plans & Tardiness & Gap \\\\",
+         "(days) & (s) & (median) & found & vs.\\ rule & (median) \\\\", "\\midrule"]
+    for days, tl in SGRID:
+        rr = [x for r in rows for x in r["runs"] if x["days"] == days and x["tl"] == tl]
+        ok = [x for x in rr if x.get("ok")]
+        if not rr:
+            continue
+        red = [1 - x["tard_h"] / x["rule_based"]["tard_h"] for x in ok if x.get("rule_based") and x["rule_based"]["tard_h"]]
+        gap = [x["objective"] / x["bound"] for x in ok if x.get("bound")]
+        bat = st.median(x["batches"] for x in ok) if ok else 0
+        t.append(f"{days} & {tl} & {bat:.0f} & {len(ok)}/{len(rr)} & "
+                 f"{'$-$' + str(round(100 * st.median(red))) + chr(92) + ',' + chr(92) + '%' if red else '--'} & "
+                 f"{st.median(gap):.1f}$\\times$ \\\\" if gap else f"{days} & {tl} & -- & 0/{len(rr)} & -- & -- \\\\")
+        key = f"D{'abcdefghijklmnopqrstuvwxyz'[SGRID.index((days, tl))]}"
+        if red:
+            M["scaleRed" + key] = round(100 * st.median(red))
+        M["scaleOk" + key] = len(ok); M["scaleN" + key] = len(rr)
+        if ok:
+            M["scaleBatches" + key] = round(bat)
+        if gap:
+            M["scaleGap" + key] = round(st.median(gap), 1)
+        if ok:
+            M["scaleViol" + key] = sum(x.get("violations", 0) for x in ok)
+    t += ["\\bottomrule", "\\end{tabular}}"]
+    return t
+
+
 def main(path):
     by = load(path)
     aware = by.get("aware", {})
@@ -308,6 +411,9 @@ def main(path):
     for k in ("nPairs", "movedK", "movedN", "shiftK", "shiftN", "linesK", "linesN", "tardK", "tardN", "gapMed"):
         M.setdefault(k, "??")
     tex += disruption_tables(DISRUPT) + sensitivity_tables(SENS, aware, M)
+    necessity(HERE / "results_r2.jsonl", M)
+    tradeoff(SENS, by, M)
+    tex += scale_table(HERE / "results_scale.jsonl", M)
     out = ["% Generated by docs/paper/analysis/analyze.py; do not edit."]
     out += [f"\\newcommand{{\\r{k}}}{{{v}}}" for k, v in M.items()]
     (HERE.parent / "latex" / "results.tex").write_text("\n".join(out + tex) + "\n")

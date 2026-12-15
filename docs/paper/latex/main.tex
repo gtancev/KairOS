@@ -445,20 +445,55 @@ relaxation is made, but in the open and with its reason.
 
 
 \subsection{Results}
-We test four claims that follow from the design principles: every plan respects the rules or states
-which it relaxed (correctness); the optimiser improves on a dispatching rule
-(quality); relaxations follow the fixed order and are explained (graceful degradation); and
-re-planning keeps published decisions where it can (stability). Further experiments test named disruptions and vary the
-objective weights.
-A case runs 5 solves, so each mode has \rnFirst{} first plans and 104 re-plans.
-All modes use common random numbers: the simulator's delays are keyed to the case, so variants of a case
-see the same disturbances as long as their plans agree.
+We check the requirements of Table~\ref{tab:req} in turn; R9 is verified by inspection
+(Sections~\ref{sec:arch} and~\ref{sec:valid}). A case runs 5 solves, so each mode has \rnFirst{} first plans and
+104 re-plans. All modes use common random numbers: the simulator's delays are keyed to the case, so variants
+of a case see the same disturbances as long as their plans agree. Table~\ref{tab:verify} summarises the
+results.
 
-\subsubsection{Correctness}
-None of the \rnSolves{} solves in all modes ended without a plan or produced a rule-check violation that the
-plan did not itself report: every plan either met the rules or stated which it relaxed.
+\subsubsection{Rules, also with imperfect data (R1, R7)}
+None of the \rnSolves{} solves of the main experiment and the \rnTwoSolves{} solves of a repeated run
+(below) ended without a plan or produced a rule-check violation that the plan did not itself report: every
+plan either met the rules or stated which it relaxed. This includes the stress variants with a stale or
+missing equipment matrix and the confirmations that contradicted each other.
 
-\subsubsection{Quality}
+\subsubsection{Relaxations only when needed, and explained (R2, R8)}
+Fig.~\ref{fig:outcomes} shows how often each fallback stage was needed in
+the daily re-plans (first plans have nothing published or in process to relax). \routNormal\,\% of
+re-plans met all rules; in \routPins\,\% the published fill starts could no longer all be
+met after the simulated delays, and they were treated as targets with each missed pin reported; in
+\routHolds\,\% a batch in process had already exceeded a hold time and was flagged for a QA decision; and in
+\routCapacity\,\% the window was extended for lack of capacity, all in the single-thaw-unit variant built
+for that purpose. No re-plan ended without a plan. Every relaxation appeared as a warning in the
+plan. The exceeded holds are facts, not choices of the planner: in a typical case, a batch finished filling
+at 04:00 and its freeze-drying was confirmed from 07:00, three hours against a limit of two, because the
+simulator delays a tenth of all operations by four to eight hours. KairOS plans around the batch and reports it for a QA decision.
+
+The variants differ in which relaxation they need (Fig.~\ref{fig:outcomes}). On the base plants, relaxed
+pins dominate: published fills that the delays have overtaken. A single storage vessel shifts the weight to
+exceeded holds, because a sterile bulk that cannot be transferred waits against its hold time. With a stale
+equipment matrix, one re-plan in eight met all rules. A single thaw unit
+always required the extended window. With eight re-plans per stress variant, a single re-plan changes a share by 12.5 points, so these
+differences are indicative only; the robust result is the empty last column.
+
+Were the relaxations needed? In a repeated KairOS run of all cases, \rnRelaxed{} of \rnReplansTwo{} re-plans
+relaxed a rule. In \rnProven{} of them the solver had proven every stage it skipped infeasible, so no plan
+without the relaxation existed. The other \rnRecheck{}, all window extensions of the single thaw unit, were
+solved again with a ten times longer limit (600\,s), and all \rnRecheckSame{} still needed the extension. No
+relaxation could have been avoided by a longer search.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/outcomes.png}
+\caption{Fallback stage needed by the daily re-plans, per stress variant, as a share of that variant's
+re-plans (40 on the base plants, 8 per stress variant); each row sums to 100\,\%. A re-plan is counted at
+the last stage it needed: all rules met (normal), published fill starts treated as targets (pins relaxed), a
+batch in process past a hold time and flagged for QA (hold exceeded), planning window extended for lack of
+capacity, or no plan.}
+\label{fig:outcomes}
+\end{figure}
+
+\subsubsection{Delivery (R3)}
 As a baseline we take a dispatching rule: orders by earliest due date, each placed as early as equipment
 and hold times allow. This is also the plan from which the solver starts, so the optimised plan can hardly be
 worse; the comparison measures how much optimisation adds to the rule. Re-plans are excluded from this comparison, because the rule-based plan ignores pins and
@@ -483,58 +518,37 @@ dashed diagonal are cases where the optimised plan is better.}
 \label{fig:baseline}
 \end{figure}
 
-\subsubsection{Graceful degradation}
-Fig.~\ref{fig:outcomes} shows how often each fallback stage was needed in
-the daily re-plans (first plans have nothing published or in process to relax). \routNormal\,\% of
-re-plans met all rules; in \routPins\,\% the published fill starts could no longer all be
-met after the simulated delays, and they were treated as targets with each missed pin reported; in
-\routHolds\,\% a batch in process had already exceeded a hold time and was flagged for a QA decision; and in
-\routCapacity\,\% the window was extended for lack of capacity, all in the single-thaw-unit variant built
-for that purpose. No re-plan ended without a plan. Every relaxation appeared as a warning in the
-plan. The exceeded holds are facts, not choices of the planner: in a typical case, a batch finished filling
-at 04:00 and its freeze-drying was confirmed from 07:00, three hours against a limit of two, because the
-simulator delays a tenth of all operations by four to eight hours. KairOS plans around the batch and reports it for a QA decision.
-
-The variants differ in which relaxation they need (Fig.~\ref{fig:outcomes}). On the base plants, relaxed
-pins dominate: published fills that the delays have overtaken. A single storage vessel shifts the weight to
-exceeded holds, because a sterile bulk that cannot be transferred waits against its hold time. With a stale
-equipment matrix, one re-plan in eight met all rules. A single thaw unit
-always required the extended window. With eight re-plans per stress variant, a single re-plan changes a share by 12.5 points, so these
-differences are indicative only; the robust result is the empty last column.
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{figures/outcomes.png}
-\caption{Fallback stage needed by the daily re-plans, per stress variant, as a share of that variant's
-re-plans (40 on the base plants, 8 per stress variant); each row sums to 100\,\%. A re-plan is counted at
-the last stage it needed: all rules met (normal), published fill starts treated as targets (pins relaxed), a
-batch in process past a hold time and flagged for QA (hold exceeded), planning window extended for lack of
-capacity, or no plan.}
-\label{fig:outcomes}
-\end{figure}
-
-\subsubsection{Stability}
+\subsubsection{Stable published plan (R4)}
 To isolate the stability term, we re-ran every case without it (no stability cost,
 no frozen zone) and compared the same re-plan days (\rnPairs{} pairs). With the stability term, a re-plan
 moved \rmovedK{} unstarted fills on average instead of \rmovedN{}, by \rshiftK\,h instead of \rshiftN\,h,
 and changed the line of \rlinesK{} instead of \rlinesN{} batches. Mean total tardiness was \rtardK\,h
-against \rtardN\,h, so stability came at no measurable cost in lateness. Fig.~\ref{fig:stability} shows that this holds case by
-case: every case moves
-fewer fills with the stability term (left), from a narrow band of 31 to 38 without it to between 6 and 30
-with it. The tardiness ratio (right) scatters around 1 in both directions, from 0.17 to 2.5 on single days;
-the stability term changes the plan, but not its lateness in a systematic way.
+against \rtardN\,h, so stability came at no measurable cost in lateness. This holds case by
+case: every case moves fewer fills with the stability term, from a narrow band of 31 to 38 without it to
+between 6 and 30 with it, while the ratio of tardiness with and without the term scatters around 1 in both
+directions on single days.
+
+How stable should the plan be? We re-ran the ten base cases with the stability weight $w_\rho$ between 2 and
+2000 (Fig.~\ref{fig:tradeoff}). Any stability weight moves far fewer fills than none, and a higher
+weight moves fewer still: from \rmovedNone{} fills per re-plan without the term to \rmovedDefault{} at the
+default of 30 and \rmovedTwoThousand{} at 2000. Mean total tardiness stayed between \rtardOneTwenty\,h and
+\rtardTwoThousand\,h, a spread of \rtardSpread\,\% of the default, within the run-to-run variation of the
+solver (the first plans of the same cases, which the weight does not affect, differed by up to 19\,\% between
+runs). Stability is thus almost free on this benchmark, and the weight is a choice a plant can make with its
+planners. Setting the margin weight $w_\mu$ to a quarter or four times its default changed mean tardiness to
+\rtardMarLo\,h and \rtardMarHi\,h. No result depends on the exact weights, which were set by reasoning, not
+tuned.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/stability.png}
-\caption{Re-plans with and without the stability term, compared on the same case and day (\rnPairs{} pairs).
-Left: unstarted fills whose start moved against the published plan, mean per case; one line per case, the
-median of cases in black. Right: total tardiness with the stability term divided by total tardiness without
-it, per re-plan, logarithmic axis; the dashed line at 1 marks equal lateness.}
-\label{fig:stability}
+\includegraphics[width=\columnwidth]{figures/tradeoff.png}
+\caption{Stability weight against fills moved (left) and total tardiness (right) per re-plan, ten base
+cases, 40 re-plans per weight; mean and standard error over the cases. None: no stability term and no frozen
+zone. Dashed: the default.}
+\label{fig:tradeoff}
 \end{figure}
 
-\subsubsection{Disruptions}
+\subsubsection{Response to disruptions (R5)}
 To test the response to named disruptions, we generated, planned and published the base plant of each of \rDisSeeds{} seeds, and then applied, each on
 its own to the same published state, five disruptions a planner meets: the busiest filling line down for
 48\,h, the busiest freeze dryer down for 72\,h, the busiest compounding vessel blocked 24\,h for an
@@ -569,26 +583,48 @@ pins, exceeded holds).}
 \disrupttable
 \end{table}
 
-\subsubsection{Sensitivity to the weights}
-The weights of the objective are design choices (Section~\ref{sec:core}). To see how much the results depend
-on them, we re-ran the ten base cases with the stability weight $w_\rho$ and the margin weight $w_\mu$ each
-set to a quarter and to four times its default (Table~\ref{tab:sens}).
-Fourfold changes moved mean total tardiness by at most 10\,\%, less than the run-to-run variation of the
-solver: the first plans of the same cases, which the stability weight does not affect, differed by up to
-19\,\% between the runs. The stability weight acts in the expected direction: at $w_\rho=120$, re-plans
-moved fewer fills and by less (35 instead of 56\,h); at $w_\rho=8$, they moved them further (71\,h). The
-shares of relaxed pins and exceeded holds rose in both directions of the margin weight, so they reflect the
-diverging simulated days rather than the weight. No result of this section depends on the exact weights, which were set by
-reasoning, not tuned.
+\subsubsection{Planning cycle and size (R5, R6)}
+Every re-plan of the main experiment returned a plan within its limit (median wall time \rwallMed\,s, the
+limit plus the rule check). To see how quality depends on the limit and on the number of batches planned at
+once, we solved the first plans of the base seeds with windows of 21 to 126 days and limits of 10 to
+300\,s (Table~\ref{tab:scale}). SCALETEXT
 
 \begin{table}[t]
-\caption{Sensitivity to the objective weights, re-plans of the ten base cases (40 per row), means.
-Default: $w_\rho=30$, $w_\mu=2000$. Moved and shift: unstarted fills moved against the published plan and
-their mean shift. Pins rel.\ and hold exc.: share of re-plans that relaxed pins or flagged an exceeded hold.}
-\label{tab:sens}
+\caption{First plans of the base plant by window length and time limit, \rnScaleSeeds{} seeds. Tardiness:
+median reduction against the rule-based plan. Gap: median ratio of objective to proven lower bound.}
+\label{tab:scale}
 \centering
 \footnotesize
-\sensitivitytable
+\scaletable
+\end{table}
+
+\subsubsection{Reproducibility (R10)}
+With a wall-clock limit on several threads, CP-SAT does not return the same plan on every run; the first plans
+of the same cases differed in tardiness by up to 19\,\% between runs. CP-SAT offers a deterministic time
+limit, under which the same input gives the same plan; KairOS was evaluated with the wall-clock limit, so
+R10 is met by the solver's design but not yet shown for the tool.
+
+\begin{table}[t]
+\caption{Verification of the requirements}
+\label{tab:verify}
+\centering
+\footnotesize
+\begin{tabular}{@{}L{0.07\columnwidth}L{0.67\columnwidth}L{0.17\columnwidth}@{}}
+\toprule
+ & Result & Status \\
+\midrule
+R1 & no unreported violation in \rnSolves{} + \rnTwoSolves{} solves & met \\
+R2 & \rnProven{} relaxations proven necessary, \rnRecheckSame{} confirmed with 10$\times$ time, none avoidable & met \\
+R3 & median \rtardRed\,\% less tardiness than the rule (CI \rtardRedLo--\rtardRedHi\,\%); gap \rgapMed$\times$ & met \\
+R4 & \rmovedK{} instead of \rmovedN{} fills moved at equal lateness; trade-off flat & met \\
+R5 & a plan in every re-plan and disruption; less late than rebuild in \rDisBetter{} of \rDisN{} & met \\
+R6 & SCALEROW & SCALESTATUS \\
+R7 & R1 holds in all stress variants & met \\
+R8 & every relaxation reported with its reason; \routNormal\,\% of re-plans need no review & met \\
+R9 & signature, audit trail, outbox; not validated & partly \\
+R10 & deterministic limit available, not evaluated & partly \\
+\bottomrule
+\end{tabular}
 \end{table}
 
 % =====================================================================
@@ -624,6 +660,7 @@ An experienced planner would also weigh campaigns, priorities and commitments al
 the dispatching-rule baseline does not.
 
 \subsection{Checked plans are not a validated system}
+\label{sec:valid}
 Three levels of evidence should be kept apart: that the model enforces its constraints and every plan passes
 the rule check (shown here), that the model represents the plant (shown only on generated plants), and that
 the complete system is fit for GMP use (not yet shown). The independent rule check guards against errors in
@@ -687,7 +724,7 @@ under uncertainty, and from one site to a network.
 
 \section*{Data and Code Availability}
 The source code of KairOS, the generator of plants and order books, the shop-floor simulator, the
-evaluation scripts, the raw results of all runs (78 main, 10 disruption with 50 cases, 40 sensitivity) and the scripts
+evaluation scripts, the raw results of all runs (78 main, 26 repeated, 10 disruption with 50 cases, 70 weight and 10 size runs) and the scripts
 that produce every figure, table and number in Section~\ref{sec:eval} are available at
 \url{https://github.com/gtancev/KairOS} under the Apache License 2.0 (directory \texttt{docs/paper}).
 \texttt{analyze.py} regenerates them exactly from the recorded results; rerunning the experiments gives

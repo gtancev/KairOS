@@ -40,6 +40,81 @@
 \newcommand{\rgapMed}{1.2}
 \newcommand{\roptimal}{1}
 \newcommand{\rwallMed}{61}
+\newcommand{\rnTwoSolves}{130}
+\newcommand{\rnTwoViol}{0}
+\newcommand{\rnTwoFailed}{0}
+\newcommand{\rnRelaxed}{77}
+\newcommand{\rnReplansTwo}{104}
+\newcommand{\rnProven}{69}
+\newcommand{\rnRecheck}{8}
+\newcommand{\rnRecheckSame}{8}
+\newcommand{\rnUnneeded}{0}
+\newcommand{\rmovedNone}{35.1}
+\newcommand{\rtardNone}{1423}
+\newcommand{\rmovedTwo}{13.7}
+\newcommand{\rtardTwo}{1366}
+\newcommand{\rmovedEight}{12.9}
+\newcommand{\rtardEight}{1473}
+\newcommand{\rmovedDefault}{12.3}
+\newcommand{\rtardDefault}{1447}
+\newcommand{\rmovedOneTwenty}{9.8}
+\newcommand{\rtardOneTwenty}{1310}
+\newcommand{\rmovedFiveHundred}{7.7}
+\newcommand{\rtardFiveHundred}{1494}
+\newcommand{\rmovedTwoThousand}{6.5}
+\newcommand{\rtardTwoThousand}{1556}
+\newcommand{\rtardSpread}{17}
+\newcommand{\rtardMarLo}{1472}
+\newcommand{\rtardMarHi}{1394}
+\newcommand{\rnScaleSeeds}{1}
+\newcommand{\rscaleRedDa}{94}
+\newcommand{\rscaleOkDa}{1}
+\newcommand{\rscaleNDa}{1}
+\newcommand{\rscaleBatchesDa}{24}
+\newcommand{\rscaleGapDa}{1.0}
+\newcommand{\rscaleViolDa}{0}
+\newcommand{\rscaleRedDb}{27}
+\newcommand{\rscaleOkDb}{1}
+\newcommand{\rscaleNDb}{1}
+\newcommand{\rscaleBatchesDb}{38}
+\newcommand{\rscaleGapDb}{8.2}
+\newcommand{\rscaleViolDb}{0}
+\newcommand{\rscaleRedDc}{66}
+\newcommand{\rscaleOkDc}{1}
+\newcommand{\rscaleNDc}{1}
+\newcommand{\rscaleBatchesDc}{38}
+\newcommand{\rscaleGapDc}{4.0}
+\newcommand{\rscaleViolDc}{0}
+\newcommand{\rscaleRedDd}{70}
+\newcommand{\rscaleOkDd}{1}
+\newcommand{\rscaleNDd}{1}
+\newcommand{\rscaleBatchesDd}{38}
+\newcommand{\rscaleGapDd}{3.4}
+\newcommand{\rscaleViolDd}{0}
+\newcommand{\rscaleRedDe}{89}
+\newcommand{\rscaleOkDe}{1}
+\newcommand{\rscaleNDe}{1}
+\newcommand{\rscaleBatchesDe}{38}
+\newcommand{\rscaleGapDe}{1.4}
+\newcommand{\rscaleViolDe}{0}
+\newcommand{\rscaleRedDf}{14}
+\newcommand{\rscaleOkDf}{1}
+\newcommand{\rscaleNDf}{1}
+\newcommand{\rscaleBatchesDf}{58}
+\newcommand{\rscaleGapDf}{7.1}
+\newcommand{\rscaleViolDf}{0}
+\newcommand{\rscaleRedDg}{32}
+\newcommand{\rscaleOkDg}{1}
+\newcommand{\rscaleNDg}{1}
+\newcommand{\rscaleBatchesDg}{75}
+\newcommand{\rscaleGapDg}{5.4}
+\newcommand{\rscaleViolDg}{0}
+\newcommand{\rscaleRedDh}{75}
+\newcommand{\rscaleOkDh}{1}
+\newcommand{\rscaleNDh}{1}
+\newcommand{\rscaleBatchesDh}{75}
+\newcommand{\rscaleGapDh}{2.2}
+\newcommand{\rscaleViolDh}{0}
 \newcommand{\warmstarttable}{%
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrrrr@{}}
@@ -99,5 +174,22 @@ $w_\rho = 8$ & 1473 & 12.9 & 71 & 58\,\% & 10\,\% \\
 $w_\rho = 120$ & 1310 & 9.8 & 35 & 70\,\% & 5\,\% \\
 $w_\mu = 500$ & 1472 & 12.3 & 53 & 78\,\% & 18\,\% \\
 $w_\mu = 8000$ & 1394 & 12.0 & 62 & 72\,\% & 20\,\% \\
+\bottomrule
+\end{tabular}}
+\newcommand{\scaletable}{%
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+Window & Limit & Batches & Plans & Tardiness & Gap \\
+(days) & (s) & (median) & found & vs.\ rule & (median) \\
+\midrule
+21 & 60 & 24 & 1/1 & $-$94\,\% & 1.0$\times$ \\
+42 & 10 & 38 & 1/1 & $-$27\,\% & 8.2$\times$ \\
+42 & 30 & 38 & 1/1 & $-$66\,\% & 4.0$\times$ \\
+42 & 60 & 38 & 1/1 & $-$70\,\% & 3.4$\times$ \\
+42 & 300 & 38 & 1/1 & $-$89\,\% & 1.4$\times$ \\
+84 & 60 & 58 & 1/1 & $-$14\,\% & 7.1$\times$ \\
+126 & 60 & 75 & 1/1 & $-$32\,\% & 5.4$\times$ \\
+126 & 300 & 75 & 1/1 & $-$75\,\% & 2.2$\times$ \\
 \bottomrule
 \end{tabular}}

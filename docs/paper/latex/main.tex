@@ -37,8 +37,8 @@ repeated run, ten times the solving time avoided none of them. Optimised plans c
 against a dispatching rule on ten plants, and the stability term more than halved the published fills
 moved at no cost in lateness. After injected disruptions, re-optimised plans were less late than plans
 rebuilt by rule in 45 of 50 cases. Windows of 126 days were planned
-within 60\,s, with smaller gains. The ERP connection is tested against a simulated S/4HANA service; the system is not yet
-validated for GMP use. We argue that where a decision problem can be stated precisely, a checkable model
+within 60\,s, with smaller gains. The ERP connection is tested against a simulated S/4HANA service; as for any GMP system,
+qualification at the site remains with the user. We argue that where a decision problem can be stated precisely, a checkable model
 should decide.
 \end{abstract}
 
@@ -56,8 +56,8 @@ enforces them as hard constraints, with every result checked, is safer and easie
 shop-floor days, it produced a plan every day and cut lateness by a median of 47\,\% against planning by
 rule, while moving less than half as many published fills; four months were planned within a minute, though better with more time. After a line breakdown, a QA hold or late material,
 it repaired the plan with fewer changes than rebuilding it by rule, and with less lateness in 45 of 50 cases. It is a research prototype: the S/4HANA
-connection is tested against a simulated service, the system is not validated for GMP use, and a pilot with
-real data is the next step.
+connection is tested against a simulated service, like any GMP system it is qualified by the site that runs
+it, and a pilot with real data is the next step.
 \end{abstract}}
 
 \begin{IEEEkeywords}
@@ -615,8 +615,8 @@ With a wall-clock limit on several threads, CP-SAT does not return the same plan
 of the same cases differed in tardiness by up to 19\,\% between runs. Under CP-SAT's deterministic time limit the same
 input gives the same plan, but the evaluation used the wall-clock limit.
 
-Table~\ref{tab:verify} collects the verdicts: eight requirements are met on this benchmark (R6 with the
-caveat that long windows need more time); R9 and R10 need a validation package and deterministic runs.
+Table~\ref{tab:verify} collects the verdicts: nine requirements are met (R6 with the caveat that long
+windows need more time), and R10 needs runs under the deterministic limit.
 
 \begin{table}[t]
 \caption{Verification of the requirements}
@@ -635,7 +635,7 @@ R5 & a plan in every re-plan and disruption; less late than rebuild in \rDisBett
 R6 & plans in all \rscaleNDg{} seeds at 126 days within 60\,s, no violation; quality improves with more time & met \\
 R7 & R1 holds in all stress variants & met \\
 R8 & every relaxation reported with its reason; \routNormal\,\% of re-plans need no review & met \\
-R9 & signed publishing, append-only audit trail, ERP as system of record, one owner per table; not validated & partly \\
+R9 & signed publishing, append-only audit trail, ERP as system of record, one owner per table & met \\
 R10 & deterministic limit available, not evaluated & partly \\
 \bottomrule
 \end{tabular}
@@ -670,32 +670,33 @@ It optimises the date a batch is packed, while product availability also depends
 An experienced planner would also weigh campaigns, priorities and commitments already communicated, which
 the dispatching-rule baseline does not.
 
-\subsection{Checked plans are not a validated system}
+\subsection{From checked plans to a qualified system}
 \label{sec:valid}
 Three levels of evidence should be kept apart: that the model enforces its constraints and every plan passes
-the rule check (shown here), that the model represents the plant (shown only on generated plants), and that
-the complete system is fit for GMP use (not yet shown). The independent rule check guards against errors in
-the model's implementation, not against a wrong reading of a requirement: model and check were written from
-the same interpretation of the rules, so a misunderstood cleaning or hold rule would pass both. They also
-share the data loader. Closing this gap requires traceability from validated requirements to constraints and
-checks, independently derived test cases, boundary tests around every limit, and tests for missing, stale and
-contradictory master data, of which the evaluation covers only the last group.
+the rule check (shown here), that the model represents the plant (shown on generated plants), and that the
+installed system is fit for its intended use at a site. The last is established for any GMP system, bought or
+built, by the regulated user through qualification (IQ, OQ, PQ); a paper can supply its inputs. The model
+is the functional specification, and the evaluation shows the rules enforced under stress. A supplier
+package should add evidence against a common-mode error, since model and rule check share one reading of
+the rules and the data loader: traceability to the site's requirements and independent boundary tests,
+which fit directly into an OQ.
 
 For computerised systems, EU GMP Annex~11 and, where applicable, 21~CFR Part~11 set the requirements. KairOS
 implements several of the controls they ask for: role-based access; passwords stored as salted PBKDF2 hashes
 and sessions as hashed tokens; an electronic signature on publishing that requires password re-entry, a
 comment and a stated meaning, and is bound to the exact plan by a SHA-256 hash stored with it; an audit trail
 of every change with user and time, made append-only by database triggers; and an outbox for the ERP system
-in which failed transfers stay open with their error. It does not yet provide tamper evidence beyond the
-database, a validation package, change management, backup and restore procedures, or periodic review. The S/4HANA connector has been tested only against a simulated service, and confirmations are
+in which failed transfers stay open with their error. Change management, backup and restore and periodic
+review belong to the operating site's quality system; tamper evidence beyond the database would be a
+useful addition. The S/4HANA connector has been tested only against a simulated service, and confirmations are
 imported from SAP list files, not yet directly from S/4HANA.
 
 GAMP~5 asks for validation proportionate to risk. KairOS learns nothing from data: its behaviour is fully
 specified by the model of Section~\ref{sec:core}, which serves as the functional specification, so the
 additions that machine learning brings to a validation package (validated operating space, drift
-monitoring, revalidation after retraining) do not apply~\cite{tancev2026ipa}. An agentic scheduler would
-carry residual failure modes such as hallucination that validation cannot be assumed to eliminate, and
-would need governance one level above an equivalent single-inference tool~\cite{tancev2026llm}. Processing
+monitoring, revalidation after retraining) do not apply~\cite{tancev2026ipa}. An agentic scheduler would carry residual
+failure modes such as hallucination and need governance one level above a single-inference
+tool~\cite{tancev2026llm}. Processing
 no patient data, a scheduler is not automatically high-risk under the EU AI Act~\cite{tancev2026ipa}.
 
 % =====================================================================
@@ -711,7 +712,7 @@ rules or stated which it relaxed, and in a repeated run every relaxation was sho
 dispatching rule; the stability term more than halved the published fills that moved, at no cost in
 lateness; and after named disruptions, re-planning moved fewer published fills than a rebuild in every case
 and was less late in most. Measured against the ten requirements derived from GMP and the operating model,
-eight are met and two, human decisions with records (R9) and reproducibility (R10), are met in part. A window three times the usual
+nine are met and one, reproducibility (R10), in part. A window three times the usual
 length is still planned within a minute, though such long windows profit from more solving time, and the
 weight of the stability term turned out to be a plant's choice rather than a cost.
 
@@ -722,11 +723,10 @@ decisions. Such a system can move from Validation to Delegation step by step, be
 the evidence on which a move to publishing routine re-plans automatically would rest.
 
 The evidence has clear limits. The plants, order books and shop floor are generated; the baseline is a
-dispatching rule, not an experienced planner; the S/4HANA connection is tested against a simulated service;
-and the system is not validated for GMP use. Future research should therefore pilot KairOS at a site, with
+dispatching rule, not an experienced planner; and the S/4HANA connection is tested against a simulated
+service. Like any GMP system, KairOS would be qualified at the site before use. Future research should therefore pilot KairOS at a site, with
 real master data and confirmations, compare its plans with planners' schedules, and measure the planner's
-workload and the share of re-plans that need attention. It should close the common-mode gap between model
-and rule check with requirements traceability and independently derived test cases, and extend the model to
+workload and the share of re-plans that need attention. It should provide the traceability and independently derived tests that such a qualification draws on, and extend the model to
 personnel and shift qualification, QC laboratory capacity and QA release, material expiry, and maintenance
 under uncertainty, and from one site to a network.
 

@@ -110,9 +110,10 @@ def run_job(root: str, job_id: str, try_no: int = 0) -> None:
                 # too little capacity: the orders do not fit within the window plus 28 days; plan with a longer
                 # tail instead of failing, and say so
                 res = attempt(slack_days=120)
+                cause = str(e).split("kept together: ", 1)[1].removesuffix(" Change one of them.") \
+                    if "kept together: " in str(e) else "check equipment, downtime and order volume"
                 res.notes.insert(0, "⚠ capacity: the open orders do not fit within the window plus 28 days; planned up "
-                                    f"to {int(ds.params.get('horizon_days', 42)) + 120} days ahead (check equipment, "
-                                    "downtime and order volume)")
+                                    f"to {int(ds.params.get('horizon_days', 42)) + 120} days ahead ({cause})")
             if try_no:
                 res.notes.append("⚠ the solver stopped unexpectedly and was restarted"
                                  + (" without the previous plan as a starting point" if try_no >= RETRIES else "")

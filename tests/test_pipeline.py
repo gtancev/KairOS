@@ -222,7 +222,7 @@ def test_packaging_hold_shorter_than_assembly_is_reported(tmp_path):
     params = json.loads(p.read_text())
     params["max_inspect_to_pack_h"] = 4
     p.write_text(json.dumps(params))
-    with pytest.raises(StoreError, match="max_inspect_to_pack_h"):
+    with pytest.raises(StoreError, match="inspection → packaging hold"):
         check_dataset(tmp_path)
     ds = load_dataset(tmp_path)
     asm = [m for m in sorted(ds.materials) if ds.materials[m].assembly_h > 4][:2]
@@ -231,3 +231,43 @@ def test_packaging_hold_shorter_than_assembly_is_reported(tmp_path):
     assert sorted(u["material"] for u in res.unscheduled) == sorted(asm)
     assert all("assembly" in u["reason"] for u in res.unscheduled)
     assert len(res.batches) == len(plain) and validate(ds, res) == []
+
+
+def test_failure_names_the_conflicting_rules(tmp_path):
+    """When no plan exists, the error names the rules that cannot all be kept (here: the freeze dryers are
+    down for the whole window), not just 'no feasible schedule'."""
+    import pytest
+    from kairos.data import Downtime
+    generate(tmp_path, "2027-02", 3)
+    ds = load_dataset(tmp_path)
+    lyo = [m for m in sorted(ds.materials) if ds.materials[m].is_lyo][:2]
+    ds.downtime = list(ds.downtime) + [Downtime(u, datetime(2027, 1, 20), datetime(2027, 6, 1), "test")
+                                       for u in ds.units_in("LYO")]
+    with pytest.raises(RuntimeError) as e:
+        solve_operational(ds, datetime(2027, 2, 1), [(m, None) for m in lyo], time_limit_s=10)
+    msg = str(e.value)
+    assert "cannot all be kept" in msg and "(capacity)" in msg
+    assert all(ds.label(u) in msg for u in ds.units_in("LYO"))
+    assert "planning window" not in msg  # facts (now, window start) are not offered as rules to change
+
+
+def test_sterile_hold_shorter_than_fill_is_reported(tmp_path):
+    """A sterile bulk hold shorter than the fill itself can never be kept: reported per order, and the
+    data check rejects it."""
+    import json
+    import pytest
+    from server.store import StoreError, check_dataset
+    generate(tmp_path, "2027-02", 3)
+    ds = load_dataset(tmp_path)
+    m = sorted(ds.materials)[0]
+    fill = min(l.fill_h(ds.materials[m]) for l in ds.lines.values() if ds.can_fill(l, ds.materials[m]))
+    ds.params["max_filter_to_fill_end_h"] = fill - 1
+    others = [x for x in sorted(ds.materials) if x != m][:1]
+    res = solve_operational(ds, datetime(2027, 2, 1), [(m, None)] + [(x, None) for x in others], time_limit_s=10)
+    assert any(u["material"] == m and "sterile bulk hold" in u["reason"] for u in res.unscheduled)
+    p = tmp_path / "params.json"
+    params = json.loads(p.read_text())
+    params["max_filter_to_fill_end_h"] = 1
+    p.write_text(json.dumps(params))
+    with pytest.raises(StoreError, match="sterile bulk hold"):
+        check_dataset(tmp_path)

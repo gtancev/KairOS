@@ -35,6 +35,7 @@ targets and reported.
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -483,6 +484,29 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
     return out
 
 
+def never_plannable(ds: Dataset, order_no: str | None, mat, fixed: dict, P: dict, has_recv: bool) -> str | None:
+    """Why an order can never be planned, whatever else is in the plan: a step without any allowed unit
+    or line, or a hold limit shorter than the steps it must cover. None if there is no such reason."""
+    if "fill_s" not in fixed and not any(ds.can_fill(l, mat) for l in ds.lines.values()):
+        return f"no filling line can fill {mat.fmt} (production versions)"
+    pools = [("THAW", "thaw_s"), ("DISP", "disp_s"), ("VESSEL", "comp_s"), ("RECV" if has_recv else None, "filt_s"),
+             ("LYO" if mat.is_lyo else None, "lyo_s"), (mat.inspection_pool, "insp_s"),
+             ("ASSEMBLY" if mat.assembly_h else None, "asm_s"), (mat.packaging_pool if mat.packaging_h else None, "pack_s")]
+    for pool, key in pools:
+        if pool and key not in fixed and not ds.units_for(pool, order_no):
+            return f"no {pool} unit it may use (equipment matrix or SAP order)"
+    lines = [l for l in ds.lines.values() if ds.can_fill(l, mat)]
+    if lines and "fill_s" not in fixed and "filt_s" not in fixed:
+        fill = min(l.fill_h(mat) for l in lines)
+        if fill > P["max_filter_to_fill_end_h"]:
+            return (f"filling takes at least {fill} h, longer than the sterile bulk hold "
+                    f"({P['max_filter_to_fill_end_h']} h, filtration end → fill end)")
+    lim_p = int(P.get("max_inspect_to_pack_h") or 0)
+    if lim_p and mat.packaging_h and mat.assembly_h > lim_p and "pack_s" not in fixed:
+        return f"assembly ({mat.assembly_h} h) longer than the inspection → packaging hold ({lim_p} h)"
+    return None
+
+
 def _fill_done(ds: Dataset, fixed: dict, prev: dict | None, mat, now_h) -> bool:
     """The fill started before now (reported or executed): it is history for the line sequence."""
     return "fill_s" in fixed and bool(prev) and prev.get("line_id") in ds.lines and now_h is not None
@@ -641,11 +665,9 @@ def solve_operational(
             unscheduled.append({"order_no": o.order_no, "material": o.material,
                                 "reason": "started more than 3 weeks ago and still not confirmed in SAP"})
             continue
-        lim_p = int(P.get("max_inspect_to_pack_h") or 0)
-        if lim_p and mat.packaging_h and mat.assembly_h > lim_p and "pack_s" not in fixed:
-            unscheduled.append({"order_no": o.order_no, "material": o.material,
-                                "reason": f"assembly ({mat.assembly_h} h) longer than the inspection → packaging "
-                                          f"hold ({lim_p} h)"})
+        why = never_plannable(ds, o.order_no, mat, fixed, P, has_recv)
+        if why:
+            unscheduled.append({"order_no": o.order_no, "material": o.material, "reason": why})
             continue
         if hold_h is not None and hold_h > H - 24 * 7:
             unscheduled.append({"order_no": o.order_no, "material": o.material,
@@ -817,10 +839,52 @@ def solve_operational(
                                     "batch_id": p["o"].order_no})
         st0["count"] %= camp_size
 
-    def build(soft_pins: bool, soft_waits: bool = False):
+    H_run = H
+    STEP_TEXT = {"thaw": "thawing", "disp": "dispensing", "fill": "filling", "insp": "inspection",
+                 "asm": "assembly", "pack": "packaging"}
+
+    def build(soft_pins: bool, soft_waits: bool = False, diag: dict | None = None):
+        """The model. diag: diagnosis after a failure. The rules a planner or the data can change (earliest
+        starts, holds, pins, executed steps, downtime, the window) are then switched by assumption
+        literals, collected in diag {literal index: text}; there is no objective."""
+        # in a diagnosis, the window is a switched rule too: the variables may run a year beyond it
+        H = H_run + (24 * 365 if diag is not None else 0)
         model = cp_model.CpModel()
         unit_intervals = {u: [] for u in ds.units}
         batches = []
+
+        def sw(text):
+            """An assumption literal for one rule (diagnosis only), else None."""
+            if diag is None:
+                return None
+            lit = model.NewBoolVar(f"rule_{len(diag)}")
+            diag[lit.Index()] = text
+            return lit
+
+        def when(ct, lit):
+            if lit is not None:
+                ct.OnlyEnforceIf(lit)
+
+        def at(h):
+            return f"{origin + timedelta(hours=int(h)):%Y-%m-%d %H:%M}"
+
+        def start_var(lbk, p, name):
+            """Start variable of a step with its earliest start; in a diagnosis the earliest start is a rule."""
+            lo = p["lb"][lbk]
+            if diag is None or lo <= LO:
+                return model.NewIntVar(lo, H, name)
+            o = p["o"]
+            if (now_h is not None and lo == now_h) or lo == (m_start_h if lbk != "thaw" else 0):
+                return model.NewIntVar(lo, H, name)  # now and the window start are facts, not rules to change
+            x = model.NewIntVar(LO, H, name)
+            if o.hold_until is not None and lo == to_h(o.hold_until):
+                why = "the order is on hold"
+            elif lbk == "fill" and o.not_before is not None and lo == to_h(o.not_before):
+                why = "not-before date"
+            else:
+                why = "material release"
+            when(model.Add(x >= lo), sw(f"{o.order_no}: {STEP_TEXT[lbk]} not before {at(lo)} ({why})"))
+            return x
         for p in prepared:
             if soft_pins and p["lines_all"]:
                 # frozen order whose pins cannot all be met: its line becomes a target too, so it can move to
@@ -847,13 +911,13 @@ def solve_operational(
                 model.AddExactlyOne(lits.values())
                 b["lits"][key] = lits
 
-            v["thaw_s"] = model.NewIntVar(lb["thaw"], H, f"{bid}_ts")
+            v["thaw_s"] = start_var("thaw", p, f"{bid}_ts")
             v["thaw_e"] = model.NewIntVar(LO, H, f"{bid}_te")
             tc = int(P.get("thaw_clean_h", 0))  # the thaw unit is blocked until it is cleaned
             v["thaw_busy_e"] = model.NewIntVar(LO, H, f"{bid}_tbe")
             model.Add(v["thaw_busy_e"] == v["thaw_e"] + tc)
             choose("THAW", v["thaw_s"], prod.thaw_h + tc, v["thaw_busy_e"], "thaw")
-            v["disp_s"] = model.NewIntVar(lb["disp"], H, f"{bid}_ds")
+            v["disp_s"] = start_var("disp", p, f"{bid}_ds")
             v["disp_e"] = model.NewIntVar(LO, H, f"{bid}_de")
             model.Add(v["disp_s"] >= v["thaw_e"])
             # maximum waits; for batches already in process they may become soft as a last resort
@@ -869,9 +933,10 @@ def solve_operational(
                 if (soft_waits and p["fixed"]) or name in p["must_soft"]:
                     ex = model.NewIntVar(0, H, f"{bid}_{name}_excess")
                     b.setdefault("excess", []).append(ex)
-                model.Add(expr <= limit + ex)
+                when(model.Add(expr <= limit + ex),
+                     sw(f"{bid}: {HOLD_LABEL[name]} at most {P[HOLD_PARAM[name]]} h"))
                 m = margin_h(HOLD_PARAM[name])
-                if m > 0:
+                if m > 0 and diag is None:  # the margin is a preference, never the reason for no plan
                     use = model.NewIntVar(0, m, f"{bid}_{name}_margin")
                     model.Add(expr <= limit - m + use + ex)
                     b.setdefault("margin", []).append((name, use))
@@ -890,7 +955,7 @@ def solve_operational(
             model.Add(v["filt_s"] >= v["comp_e"])
             max_wait(v["filt_s"], v["comp_e"] + P["max_compound_to_filter_h"], "biohold")
             fill_opts = sorted({ds.lines[l].fill_h(mat) for l in p["lines_ok"]})
-            v["fill_s"] = model.NewIntVar(lb["fill"], H, f"{bid}_fs")
+            v["fill_s"] = start_var("fill", p, f"{bid}_fs")
             v["fill_d"] = model.NewIntVarFromDomain(cp_model.Domain.FromValues(fill_opts), f"{bid}_fd")
             v["fill_e"] = model.NewIntVar(LO, H, f"{bid}_fe")
             model.Add(v["fill_e"] == v["fill_s"] + v["fill_d"])
@@ -902,7 +967,8 @@ def solve_operational(
                     model.Add(b["dev"] >= v["fill_s"] - p["pin_h"])
                     model.Add(b["dev"] >= p["pin_h"] - v["fill_s"])
                 else:
-                    model.Add(v["fill_s"] == p["pin_h"])
+                    when(model.Add(v["fill_s"] == p["pin_h"]),
+                         sw(f"{bid}: fill start pinned to {at(p['pin_h'])}"))
             # compounding vessel: until filtration has ended and it is cleaned; storage vessel: from filtration
             # until the fill has ended and it is cleaned (without storage vessels the bulk stays until the fill)
             v["vessel_e"] = model.NewIntVar(LO, H, f"{bid}_ve")
@@ -929,7 +995,7 @@ def solve_operational(
                 ready = v["lyo_s"] + mat.lyo_cycle_h
             else:
                 ready = v["fill_e"]
-            v["insp_s"] = model.NewIntVar(lb["insp"], H, f"{bid}_is")
+            v["insp_s"] = start_var("insp", p, f"{bid}_is")
             v["insp_e"] = model.NewIntVar(LO, H, f"{bid}_ie")
             model.Add(v["insp_s"] >= ready)
             if int(P.get("max_fill_to_inspect_h") or 0):  # optional: ready (fill or freeze drying end) -> inspection
@@ -938,13 +1004,13 @@ def solve_operational(
             choose(mat.inspection_pool, v["insp_s"], mat.inspection_h, v["insp_e"], "insp")
             last = v["insp_e"]
             if mat.assembly_h:
-                v["asm_s"] = model.NewIntVar(lb["asm"], H, f"{bid}_as")
+                v["asm_s"] = start_var("asm", p, f"{bid}_as")
                 v["asm_e"] = model.NewIntVar(LO, H, f"{bid}_ae")
                 model.Add(v["asm_s"] >= last)
                 choose("ASSEMBLY", v["asm_s"], mat.assembly_h, v["asm_e"], "asm")
                 last = v["asm_e"]
             if mat.packaging_h:
-                v["pack_s"] = model.NewIntVar(lb["pack"], H, f"{bid}_ps")
+                v["pack_s"] = start_var("pack", p, f"{bid}_ps")
                 v["pack_e"] = model.NewIntVar(LO, H, f"{bid}_pe")
                 model.Add(v["pack_s"] >= last)
                 if int(P.get("max_inspect_to_pack_h") or 0):  # optional: inspection end -> packaging (spans assembly)
@@ -956,9 +1022,10 @@ def solve_operational(
                 b["tard"] = model.NewIntVar(0, H, f"{bid}_tard")
                 model.Add(b["tard"] >= last - p["due_h"])
             # executed steps: exactly as before, on the same units
+            done_lit = sw(f"{bid}: steps already run or confirmed in SAP stay as reported") if p["fixed"] else None
             for key, val in p["fixed"].items():
                 if key in v:
-                    model.Add(v[key] == int(val))
+                    when(model.Add(v[key] == int(val)), done_lit)
             for key, u in p["fixed_units"].items():
                 if STEP_OF_UNIT[key] in p["fixed"] and u in b["lits"].get(key, {}):
                     lk = b["lits"][key]  # the unit it ran on, or (last stage) its occupancy not enforced
@@ -1031,8 +1098,12 @@ def solve_operational(
                     model.Add(occ_s >= prev[1]).OnlyEnforceIf(used)
                 prev = (used, occ_end)
                 slots[l.line_id].append((used, S, D, ch))
-            for a, b_ in dt(l.line_id) + blocked.get(l.line_id, []):
-                line_ivs.append(model.NewIntervalVar(a, b_ - a, b_, f"{l.line_id}_down_{a}_{b_}"))
+            for a, b_ in dt(l.line_id):
+                lit = sw(f"{ds.label(l.line_id)} not available {at(a)} – {at(b_)} (downtime)")
+                line_ivs.append(model.NewIntervalVar(a, b_ - a, b_, f"{l.line_id}_down_{a}_{b_}") if lit is None else
+                                model.NewOptionalIntervalVar(a, b_ - a, b_, lit, f"{l.line_id}_down_{a}_{b_}"))
+            for a, b_ in blocked.get(l.line_id, []):  # fills that already ran: history
+                line_ivs.append(model.NewIntervalVar(a, b_ - a, b_, f"{l.line_id}_done_{a}_{b_}"))
             model.AddNoOverlap(line_ivs)
         for i in range(len(batches)):
             if not batches[i]["p"]["fill_done"]:
@@ -1050,7 +1121,9 @@ def solve_operational(
 
         for u, ivs in unit_intervals.items():
             for a, b_ in dt(u):
-                ivs.append(model.NewIntervalVar(a, b_ - a, b_, f"{u}_down_{a}"))
+                lit = sw(f"{ds.label(u)} not available {at(a)} – {at(b_)} (downtime)")
+                ivs.append(model.NewIntervalVar(a, b_ - a, b_, f"{u}_down_{a}") if lit is None else
+                           model.NewOptionalIntervalVar(a, b_ - a, b_, lit, f"{u}_down_{a}"))
             if ivs:
                 model.AddNoOverlap(ivs)
 
@@ -1091,6 +1164,9 @@ def solve_operational(
         makespan = model.NewIntVar(LO, H, "makespan")
         for b in batches:
             model.Add(makespan >= b["end"])
+        if diag is not None:
+            when(model.Add(makespan <= H_run), sw(f"all orders finish within the window plus {slack_days} days"))
+            return model, batches, assign, slots, makespan
         pref = sum(int(10 * ds.lines[lid].preference_cost) * a for (_, lid, _), a in assign.items())
         devs = sum(1000 * b["dev"] for b in batches if "dev" in b)
         # a frozen order off its published line costs as much as two days off its pinned fill start
@@ -1283,6 +1359,41 @@ def solve_operational(
         st = solver.Solve(model)
         return solver, st, batches, assign, slots, makespan
 
+    def diagnose(soft_pins: bool, soft_waits: bool):
+        """After a failure: which rules cannot all be kept. Every rule a planner or the data can change is
+        an assumption; CP-SAT returns a set of them that is infeasible on its own, which is then reduced
+        until no rule can be left out. Returns the rules' texts, [] if the fixed structure alone allows no
+        plan, None if no conflict could be proven in the time (a plan may exist, the search found none)."""
+        diag = {}
+        model = build(soft_pins, soft_waits, diag=diag)[0]
+        if not diag:
+            return None
+        budget = max(5.0, min(30.0, time_limit_s / 2))
+        t0 = time.monotonic()
+
+        def infeasible(assume):
+            model.ClearAssumptions()
+            model.AddAssumptions([model.GetBoolVarFromProtoIndex(i) for i in assume])
+            sv = cp_model.CpSolver()
+            sv.parameters.max_time_in_seconds = max(1.0, budget - (time.monotonic() - t0))
+            sv.parameters.num_workers = workers
+            st_ = sv.Solve(model)
+            return (st_ == cp_model.INFEASIBLE), sv
+
+        ok, sv = infeasible(list(diag))
+        if not ok:
+            return None
+        core = list(sv.SufficientAssumptionsForInfeasibility())
+        # leave out one rule at a time: if the rest still conflict, it is not needed to explain the conflict
+        for idx in list(core):
+            if len(core) <= 1 or time.monotonic() - t0 > budget:
+                break
+            rest = [c for c in core if c != idx]
+            ok, sv = infeasible(rest)
+            if ok:
+                core = [c for c in rest if c in set(sv.SufficientAssumptionsForInfeasibility())] or rest
+        return [diag[c] for c in sorted(core)]
+
     found = (cp_model.OPTIMAL, cp_model.FEASIBLE)
     # each stage relaxes the previous one; move on when a stage is infeasible or finds no plan in its time
     solver, st, batches, assign, slots, makespan = run(soft_pins=False)
@@ -1311,10 +1422,22 @@ def solve_operational(
                 notes.append(note)
     status = solver.StatusName(st)
     if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        if sub and greedy is None:  # not even one batch after the other fits: too little capacity for the window
+        last = stages[-1][0]
+        why = diagnose(soft_pins=last != "pins", soft_waits=last == "holds")
+        window = f"all orders finish within the window plus {slack_days} days"
+        if why and why != [window]:
+            more = " (capacity)" if window in why else ""
+            raise RuntimeError(f"No feasible schedule{more}: these rules cannot all be kept together: "
+                               + "; ".join(why) + ". Change one of them.")
+        if why == []:
+            raise RuntimeError(f"No feasible schedule found ({status}): the lines and equipment the orders may use "
+                               "allow no plan, whatever the dates and holds (check production versions and the "
+                               "equipment matrix).")
+        if why or (sub and greedy is None):  # too little capacity for the window
             raise RuntimeError(f"No feasible schedule found ({status}): the orders do not fit within the window "
                                f"plus {slack_days} days (capacity).")
-        raise RuntimeError(f"No feasible schedule found ({status}). Try a longer solver time or remove planner constraints.")
+        raise RuntimeError(f"No feasible schedule found ({status}) in the solver time, and no conflict between "
+                           "rules was found: try a longer solver time.")
     if hint and warm and inproc:
         notes.append("warm start: batches in process as before, the others placed greedily" if greedy is not None
                      else "warm start: previous schedule")

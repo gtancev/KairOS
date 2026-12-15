@@ -275,7 +275,8 @@ Five principles turn the requirements into design decisions; each names the requ
 \item \textbf{Relax in a fixed, reported order.} If the hard rules cannot all be met, the model is solved
   again with first the pins and the published lines as targets, then the hold times of batches already in
   process, then with released unit assignments, and finally with an extended window; each relaxation is
-  reported (R2, R5, R8).
+  reported. If no plan exists, the rules that conflict are named: a set of them that CP-SAT proves
+  infeasible, reduced until none can be left out (R2, R5, R8).
 \item \textbf{Published decisions are stable.} A frozen zone, change costs and the published line as a
   target keep the shop floor's plan steady (R4).
 \item \textbf{Humans publish.} The tool proposes; a planner reviews and signs (R9).

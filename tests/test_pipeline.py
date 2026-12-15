@@ -190,3 +190,22 @@ def test_optional_holds_after_filling(tmp_path):
     b["insp_s"] += 100
     b["insp_e"] += 100
     assert any("filling->inspection hold" in e for e in validate(ds, res))
+
+
+def test_rule_based_plan_keeps_holds_after_filling(tmp_path):
+    """The rule-based plan (warm start and fallback) keeps the optional holds after filling too."""
+    from kairos.operational import _greedy
+    generate(tmp_path, "2027-02", 3)
+    ds = load_dataset(tmp_path)
+    ds.params["max_fill_to_inspect_h"] = 2
+    ds.params["max_inspect_to_pack_h"] = 10  # longer than any assembly step
+    mats = [ds.materials[m] for m in sorted(ds.materials)[:12]]
+    lines = [sorted(ds.prod_versions[m.material]) for m in mats]
+    g = _greedy(ds, mats, lines, [{} for _ in mats], 0, 24 * 60, lambda r: [])
+    assert g is not None and len(g) == len(mats)
+    for i, pl in g.items():
+        mat = mats[i]
+        ready = pl["lyo_s"] + mat.lyo_cycle_h if mat.is_lyo else pl["fill_s"] + pl["fill_d"]
+        assert pl["insp_s"] - ready <= 2
+        if "pack_s" in pl:
+            assert pl["pack_s"] - (pl["insp_s"] + mat.inspection_h) <= 10

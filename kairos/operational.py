@@ -155,6 +155,7 @@ def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, li
     # later. When the line is free only later, the steps not yet run move later within their hold times,
     # so the bulk does not wait for the line longer than allowed.
     clean = P["vessel_clean_h"]
+    lim_i, lim_p = int(P.get("max_fill_to_inspect_h") or 0), int(P.get("max_inspect_to_pack_h") or 0)
     c_lo, f_lo, d_lo, fill_lo = now_h, 0, 0, 0
     d_at = None
     for _ in range(4 * H):
@@ -207,6 +208,27 @@ def _place_in_process(ds: Dataset, q: dict, H: int, iv, earliest, first_free, li
             ly = first_free(units("LYO"), fe, mat.lyo_cycle_h + P["lyo_turnaround_h"], H)
             if ly is not None and ly[0] > fe + P["max_fill_to_lyo_h"]:
                 fill_lo = ly[0] - P["max_fill_to_lyo_h"] - fd
+                continue
+        if hold_aware and "fill_s" not in fixed and "insp_s" not in fixed and (lim_i or lim_p):
+            # optional holds after filling: fill later if inspection or packaging would wait too long
+            rd = fe
+            if mat.is_lyo:
+                ly = first_free(units("LYO"), fe, mat.lyo_cycle_h + P["lyo_turnaround_h"], H)
+                rd = (ly[0] if ly else fe) + mat.lyo_cycle_h
+            ins = first_free(units(mat.inspection_pool), max(rd, now_h), mat.inspection_h, H, mat.container)
+            late = ins[0] - rd - lim_i if ins and lim_i else 0
+            if ins and lim_p and mat.packaging_h:
+                e = ins[0] + mat.inspection_h
+                if mat.assembly_h:
+                    a = first_free(units("ASSEMBLY"), max(e, lb.get("asm", 0)), mat.assembly_h, H)
+                    e2 = a[0] + mat.assembly_h if a else e
+                else:
+                    e2 = e
+                pk = first_free(units(mat.packaging_pool), max(e2, lb.get("pack", 0)), mat.packaging_h, H)
+                if pk:
+                    late = max(late, pk[0] - e - lim_p)
+            if late > 0:
+                fill_lo = fs + late
                 continue
         if hold_aware and "fill_s" not in fixed and "filt_s" not in fixed and fe - fl_e > P["max_filter_to_fill_end_h"]:
             want_f = fe - P["max_filter_to_fill_end_h"] - P["filtration_h"]  # filtration as late as the hold needs
@@ -314,6 +336,7 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
 
     co_fill = int(P.get("fill_changeover_h", 0))
     co_vi = int(P.get("inspection_changeover_h", 0))
+    lim_i, lim_p = int(P.get("max_fill_to_inspect_h") or 0), int(P.get("max_inspect_to_pack_h") or 0)
 
     def iv(r):
         if r not in busy:
@@ -409,7 +432,8 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
                             if lyo is None:
                                 continue
                             ready = lyo[0] + mat.lyo_cycle_h
-                        insp = first_free(units(mat.inspection_pool), ready, mat.inspection_h, H, mat.container)
+                        insp = first_free(units(mat.inspection_pool), ready, mat.inspection_h,
+                                          ready + lim_i if lim_i else H, mat.container)
                         if insp is None:
                             continue
                         end, asm, pack = insp[0] + mat.inspection_h, None, None
@@ -419,7 +443,8 @@ def _greedy(ds: Dataset, mats: list, lines_ok: list, lbs: list, m_start_h: int, 
                                 continue
                             end = asm[0] + mat.assembly_h
                         if mat.packaging_h:
-                            pack = first_free(units(mat.packaging_pool), max(end, lb.get("pack", 0)), mat.packaging_h, H)
+                            pack = first_free(units(mat.packaging_pool), max(end, lb.get("pack", 0)), mat.packaging_h,
+                                              insp[0] + mat.inspection_h + lim_p if lim_p else H)
                             if pack is None:
                                 continue
                             end = pack[0] + mat.packaging_h

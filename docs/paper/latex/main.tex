@@ -93,8 +93,7 @@ exception, leaves decisions with people, and is reproducible. Section~\ref{sec:r
 requirements and their acceptance criteria; the design (Sections~\ref{sec:principles}--\ref{sec:core})
 answers them, and the evaluation (Section~\ref{sec:eval}) checks each one.
 
-This paper presents KairOS, an open-source scheduler built on this premise, for an application previously
-classified as not yet ready for deployment for lack of pharmaceutical production evidence~\cite{tancev2026ipa}.
+This paper presents KairOS, an open-source scheduler built on this premise.
 Our contributions are:
 \begin{itemize}
 \item \textbf{The tool:} an end-to-end decision system for aseptic fill-finish, from master data and enterprise resource planning (ERP)
@@ -206,10 +205,7 @@ transformation of the operating model~\cite{verhoef2021}. Maturity models for ma
 explicit: computerisation and connectivity precede visibility and transparency, which in turn precede
 predictive capacity and adaptability, the stage at which systems decide and act on their
 own~\cite{zeller2018}. Automated decisions therefore rest on the earlier stages; automating on top of
-inconsistent master data or manually re-entered confirmations automates their errors. An assessment of AI
-applications in pharmaceutical manufacturing classified constraint-based production scheduling as
-\emph{Research}: the method is mature elsewhere, but a model coupled to GxP (good practice) processes in
-operation was missing~\cite{tancev2026ipa}.
+inconsistent master data or manually re-entered confirmations automates their errors.
 
 Table~\ref{tab:req} lists the requirements, each with an acceptance criterion, a verification method and its
 origin. GMP gives R1: hold times and equipment eligibility, required by EU GMP Annex~1~\cite{annex1}, are never
@@ -654,11 +650,11 @@ useful addition.
 
 GAMP~5 asks for validation proportionate to risk~\cite{gamp5}. KairOS learns nothing from data: its behaviour is fully
 specified by the model of Section~\ref{sec:core}, which serves as the functional specification, so the
-additions that machine learning brings to a validation package (validated operating space, drift
-monitoring, revalidation after retraining) do not apply~\cite{tancev2026ipa}. An agentic scheduler would carry residual
-failure modes such as hallucination and need governance one level above a single-inference
-tool~\cite{tancev2026llm}. Processing
-no patient data, a scheduler is not automatically high-risk under the EU AI Act~\cite{tancev2026ipa}.
+additions that machine learning brings to validation, such as monitoring for data drift and revalidation
+after retraining~\cite{gamp5,kreuzberger2023}, do not apply. An agentic scheduler would add failure modes,
+such as plans that are generated but not verified~\cite{kambhampati2024}, which a validation would have to
+cover. A production scheduler is neither among the high-risk uses listed in Annex~III of the EU AI Act nor
+a safety component of a product under its Annex~I~\cite{aiact}.
 
 % =====================================================================
 \section{Conclusion}

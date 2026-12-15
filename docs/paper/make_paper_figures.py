@@ -25,7 +25,7 @@ def bare(w, h, y0=0):
 
 
 def process():
-    s = bare(960, 340, 86)
+    s = bare(960, 276, 86)
     steps = [("Thawing", ["drug substance", "36–60 h"], "tool", False, 1), ("Dispensing", ["booth, 3 h"], "tool", False, 1),
              ("Compounding", ["mixing in the compounding vessel,", "then filtration into a storage vessel"], "tool", False, 2),
              ("Filling", ["filling line"], "core", False, 1),
@@ -52,10 +52,11 @@ def process():
     bracket(xc - 30, xc + 30, 160, "bioburden ≤ 12 h")
     bracket(xs[2] + ws[2] - 10, xs[3] + w - 12, 112, "sterile bulk ≤ 24 h to the end of filling")
     bracket(xs[3] + w - 10, xs[4] + 12, 160, "≤ 2 h")
-    yb = y + 64
-    s.o.append(f'<line x1="{xs[7] + w / 2}" y1="{yb}" x2="{xs[7] + w / 2}" y2="{yb + 34}" stroke="#3a4250" stroke-width="1.4"/>')
-    s.box(xs[4] + 20, yb + 34, xs[7] + w - xs[4] - 20, 46, "Due date: packed by the end of the ERP basic finish date",
-          ["QC and QA release follow"], "sap", tsize=11, ssize=9.5)
+    # due date above the last steps, joined to packaging (keeps the figure low)
+    bx, bw, by, bh = xs[6] - 100, xs[7] + w - xs[6] + 100, 96, 58
+    s.box(bx, by, bw, bh, "Due date", ["packed by the end of the ERP basic finish date;", "QC and QA release follow"],
+          "sap", tsize=11, ssize=9.5)
+    s.o.append(f'<line x1="{xs[7] + w / 2}" y1="{by + bh}" x2="{xs[7] + w / 2}" y2="{y}" stroke="#3a4250" stroke-width="1.4"/>')
     s.save(OUT / "process.svg")
 
 

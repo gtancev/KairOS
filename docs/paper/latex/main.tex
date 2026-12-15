@@ -93,7 +93,7 @@ exception, leaves decisions with people, and is reproducible. Section~\ref{sec:r
 requirements and their acceptance criteria; the design (Sections~\ref{sec:principles}--\ref{sec:core})
 answers them, and the evaluation (Section~\ref{sec:eval}) checks each one.
 
-This paper presents KairOS, an open-source scheduler built on this premise.
+This paper presents KairOS, an open-source scheduler built to meet them.
 Our contributions are:
 \begin{itemize}
 \item \textbf{The tool:} an end-to-end decision system for aseptic fill-finish, from master data and enterprise resource planning (ERP)
@@ -190,39 +190,39 @@ assistants that write constraint models~\cite{agenticcp2026}, and placed inside 
 production scheduling~\cite{apex2026}. Position and benchmark papers point to their limits: LLMs cannot
 plan or verify plans on their own and need external verifiers~\cite{kambhampati2024}, and LLM scheduling
 agents do not consistently outperform dispatching rules on dynamic scheduling~\cite{dynaschedbench}.
-The European Medicines Agency (EMA) asks for a risk-based, human-centric use of AI in the medicinal product lifecycle~\cite{emaai}.
 Our work takes the opposite route: a symbolic model decides and an independent check tests every plan,
-without an LLM.
+without an LLM, and a person approves, as the European Medicines Agency (EMA) asks for a risk-based,
+human-centric use of AI in the medicinal product lifecycle~\cite{emaai}.
 
 % =====================================================================
 \section{Requirements}
 \label{sec:req}
 
-Digital transformation research holds that digital technologies create value through changes in
-processes, structures and decision rights, not through the technology alone~\cite{vial2019}, and that
-organisations pass through stages: digitisation of information, digitalisation of processes, and
-transformation of the operating model~\cite{verhoef2021}. Maturity models for manufacturing make the order
-explicit: computerisation and connectivity precede visibility and transparency, which in turn precede
-predictive capacity and adaptability, the stage at which systems decide and act on their
-own~\cite{zeller2018}. Automated decisions therefore rest on the earlier stages; automating on top of
-inconsistent master data or manually re-entered confirmations automates their errors.
+What must a scheduler achieve before a plant lets it decide? Digital transformation research adds a
+precondition to the obvious answers: technology creates value through changed processes and decision rights,
+not on its own~\cite{vial2019,verhoef2021}, and maturity models place systems that decide and act on their
+own at the last stage, after connectivity, visibility and transparency~\cite{zeller2018}. Automating on top
+of inconsistent master data or manually re-entered confirmations automates their errors. The requirements
+therefore cover the data and records around the decision as well as the decision itself.
 
-Table~\ref{tab:req} lists the requirements, each with an acceptance criterion, a verification method and its
-origin. GMP gives R1: hold times and equipment eligibility, required by EU GMP Annex~1~\cite{annex1}, are never
-traded against lateness. Lean production gives four~\cite{ohno1988}: mistake-proofing (poka-yoke) makes a
-violation impossible rather than unlikely, also with imperfect master data (R7); autonomation (jidoka) stops
-and signals an abnormality instead of passing it on, so a plan relaxes a rule only when it must and says why
-(R2), and people attend to exceptions, not routine (R8); levelled production (heijunka) asks for a steady
-plan (R4). Rescheduling research treats plans as revised when events arrive and schedule stability as a
-measure of its own~\cite{vieira2003} (R4, R5), and maturity models place this response to change at the top
-stage, adaptability~\cite{zeller2018} (R5). Industrial scheduling research asks for models that pursue a
-plant's objectives, such as due dates, on problems of plant size~\cite{harjunkoski2014} (R3, R6). Machine learning operations (MLOps)
-research treats a deployed decision model as a system to be operated, with validated input data, versioned
-models and reproducible runs~\cite{kreuzberger2023,breck2017} (R7, R10); EU GMP Annex~11~\cite{annex11} and
-Good Automated Manufacturing Practice (GAMP~5)~\cite{gamp5} ask the same of validated computerised systems
-(R10), and Annex~11 and the EMA's call for human-centric AI~\cite{emaai} give R9: KairOS proposes the
-plan, the planner publishes it with an electronic signature, QA holds or rejects batches, and the ERP system
-(SAP S/4HANA) remains the system of record.
+Table~\ref{tab:req} lists them, each with an acceptance criterion, a verification method and its origin.
+GMP gives R1: hold times and equipment eligibility, required by EU GMP Annex~1~\cite{annex1}, are never
+traded against lateness. Lean production gives four~\cite{ohno1988}. Mistake-proofing (poka-yoke) makes a
+violation impossible rather than unlikely, also with imperfect master data (R7). Autonomation (jidoka) stops
+and signals an abnormality instead of passing it on: a plan relaxes a rule only when it must and says why
+(R2), and people attend to exceptions, not routine (R8). Levelled production (heijunka) asks for a steady
+plan (R4).
+
+Scheduling research gives three more. Rescheduling research treats plans as revised when events arrive and
+schedule stability as a measure of its own~\cite{vieira2003} (R4, R5); maturity models place this response
+to change at the top stage, adaptability~\cite{zeller2018}. Industrial scheduling research asks for models
+that pursue a plant's objectives, such as due dates, on problems of plant size~\cite{harjunkoski2014}
+(R3, R6). Machine learning operations (MLOps) research treats a deployed decision model as a system to be
+operated, with validated input data, versioned models and reproducible runs~\cite{kreuzberger2023,breck2017}
+(R7, R10), as EU GMP Annex~11~\cite{annex11} and Good Automated Manufacturing Practice
+(GAMP~5)~\cite{gamp5} ask of validated computerised systems. Annex~11 and the EMA's call for human-centric
+AI~\cite{emaai} finally give R9: decisions stay with people, records are kept, and the ERP system remains
+the system of record.
 
 \begin{table}[t]
 \caption{Requirements, acceptance criteria, origin and verification (T: test, I: inspection)}

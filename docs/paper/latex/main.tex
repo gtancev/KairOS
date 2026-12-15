@@ -391,7 +391,8 @@ pinned times, and the banner names each with the time wanted and the time planne
 wanted, 17:00 planned). The header states that 14 orders moved since publishing and 8 will be packed after
 their due date, and the rule check found no violation. The planner can accept, pin and
 re-optimise, or report an incident; publishing again requires a signature, and the line board then shows
-the shop floor the new plan.
+the shop floor the new plan. The planner thus sees at once what could not be kept and why (R8), and
+nothing reaches the shop floor without a signature (R9).
 
 
 \subsection{Results}
@@ -516,7 +517,9 @@ total tardiness in \rDisBetter{} cases (\rDisTardK\,h against \rDisTardR\,h on a
 \rDisLateR{} late orders). In the other five cases, keeping published fills in place cost lateness that the rebuild avoided; this is
 the trade-off the stability weight sets, and the planner can release a
 pin where the lateness matters more. The fills that KairOS did move moved about as far as in the rebuild
-(\rDisShiftK\,h against \rDisShiftR\,h on average): stability means moving fewer batches, not moving them less.
+(\rDisShiftK\,h against \rDisShiftR\,h on average): stability means moving fewer batches, not moving them less. The result holds for each kind of
+disruption in Table~\ref{tab:disrupt}: on average KairOS moved fewer fills and was less late after every
+one, and only the freeze-dryer outage led to reported relaxations.
 
 \begin{table}[t]
 \caption{Response to disruptions, \rDisSeeds{} seeds, base plant, means per case. Hit: published batches
@@ -539,7 +542,8 @@ reduction against the rule is \rscaleRedDa\,\% for 21 days, \rscaleRedDd\,\% for
 for 126, and the gap grows from \rscaleGapDa$\times$ to \rscaleGapDg$\times$. More time helps the long
 window: with 300\,s instead of 60\,s, tardiness at 126 days fell in \rscaleBetterLong{} of \rscalePairsLong{}
 seeds (median \rscaleGainLong\,\%), whereas at 42 days the change lay within the run-to-run variation
-(better in \rscaleBetterMid, worse in \rscaleWorseMid{} of \rscalePairsMid). The 60\,s limit thus suits the
+(better in \rscaleBetterMid, worse in \rscaleWorseMid{} of \rscalePairsMid). Below 60\,s, quality suffers already at 42 days
+(\rscaleRedDb\,\% at 10\,s, \rscaleRedDc\,\% at 30\,s). The 60\,s limit thus suits the
 daily re-plan of the usual window; a plan for several months should get minutes, for example overnight.
 
 \begin{table}[t]

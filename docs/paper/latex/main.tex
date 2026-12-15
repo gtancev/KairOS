@@ -453,8 +453,7 @@ the shop floor the new plan. The relaxation is made, but in the open and with it
 We check the requirements of Table~\ref{tab:req} in turn; R9 is verified by inspection
 (Sections~\ref{sec:arch} and~\ref{sec:valid}). A case runs 5 solves, so each mode has \rnFirst{} first plans and
 104 re-plans. All modes use common random numbers: the simulator's delays are keyed to the case, so variants
-of a case see the same disturbances as long as their plans agree. Table~\ref{tab:verify} summarises the
-results.
+of a case see the same disturbances as long as their plans agree.
 
 \subsubsection{Rules, also with imperfect data (R1, R7)}
 None of the \rnSolves{} solves of the main experiment and the \rnTwoSolves{} solves of a repeated run
@@ -613,9 +612,11 @@ median reduction against the rule-based plan. Gap: median ratio of objective to 
 
 \subsubsection{Reproducibility (R10)}
 With a wall-clock limit on several threads, CP-SAT does not return the same plan on every run; the first plans
-of the same cases differed in tardiness by up to 19\,\% between runs. CP-SAT offers a deterministic time
-limit, under which the same input gives the same plan; KairOS was evaluated with the wall-clock limit, so
-R10 is met by the solver's design but not yet shown for the tool.
+of the same cases differed in tardiness by up to 19\,\% between runs. Under CP-SAT's deterministic time limit the same
+input gives the same plan, but the evaluation used the wall-clock limit.
+
+Table~\ref{tab:verify} collects the verdicts: eight requirements are met on this benchmark (R6 with the
+caveat that long windows need more time); R9 and R10 need a validation package and deterministic runs.
 
 \begin{table}[t]
 \caption{Verification of the requirements}

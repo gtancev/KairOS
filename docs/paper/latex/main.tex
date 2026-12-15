@@ -224,31 +224,15 @@ who is invoked by exception, when the engine flags a constraint it cannot resolv
 A portfolio assessment of 49 AI applications classified constraint-based production scheduling as
 \emph{Research}: the method is mature elsewhere, but a model coupled to GxP (good practice) processes in operation was
 missing~\cite{tancev2026ipa}. KairOS embeds such a model in the operating model, with ERP integration, plan
-checking and GMP controls. Table~\ref{tab:sequence} states what each step
-means for fill-finish scheduling and makes two points. Standardise and digitise are preconditions, not side work: the
-equipment matrix, typed master data with one owner per table, and confirmations imported without re-entry
-are what make the automated decision trustworthy. Augment is left out: scheduling under stated rules needs
-no prediction, so KairOS moves from automate to govern, with every plan checked and signed.
-
-\begin{table}[t]
-\caption{The Transformation Sequence~\cite{tancev2026adoption} applied to fill-finish scheduling}
-\label{tab:sequence}
-\centering
-\footnotesize
-\begin{tabular}{@{}L{0.2\columnwidth}L{0.74\columnwidth}@{}}
-\toprule
-Step & Fill-finish scheduling \\
-\midrule
-Reduce & Building a schedule is a routing function, documented rules applied to orders, master data and
-  confirmations; disposition and prioritisation are judgment and stay with people \\
-Standardise & Hold times, equipment eligibility, cleaning and changeover rules explicit and consistent \\
-Digitise & Orders and confirmations flow without manual re-entry \\
-Automate & Rule-based planning, not learned from data \\
-Augment & Forecasts and predicted downtime feed the plan; not in scope \\
-Govern & Planner invoked by exception; relaxations reported; accountability explicit \\
-\bottomrule
-\end{tabular}
-\end{table}
+checking and GMP controls. For fill-finish scheduling, the steps read as follows. \emph{Reduce}: building a
+schedule is a routing function, documented rules applied to orders, master data and confirmations, while
+disposition and prioritisation are judgment and stay with people. \emph{Standardise}: hold times, equipment
+eligibility, cleaning and changeover rules are explicit and consistent. \emph{Digitise}: orders and
+confirmations flow without manual re-entry. \emph{Automate}: a model plans by rule, not learned from data.
+\emph{Augment}, which would feed forecasts and predicted downtime into the plan, is left out, since scheduling
+under stated rules needs no prediction. \emph{Govern}: the planner is invoked by exception, relaxations are
+reported, and every plan is checked and signed. Standardise and digitise are preconditions, not side work: an
+automated decision is only as trustworthy as the master data and confirmations it rests on.
 
 Table~\ref{tab:req} lists the requirements, each with an acceptance criterion, a verification method and its
 origin: a step of the sequence, a GMP document or shop-floor practice. Standardise gives R1 and R7: hold

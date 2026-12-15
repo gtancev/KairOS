@@ -50,7 +50,7 @@ Total new compute: about 14 h, in 2-hour segments.
 - **I. Introduction.** The problem, then the requirements R1–R10 in one compact list.
 - **II. Background.** Unchanged; the gap stated against the requirements.
 - **III. Requirements.** Derivation of R1–R10 from GMP, the operating model and shop-floor practice
-  (Table I stays as the derivation from digital transformation theory).
+  (the derivation from digital transformation theory is stated in the text of Section III).
 - **IV. Design principles.** Each principle names the requirements it serves.
 - **V–VI. Architecture and decision core.** Unchanged, compressed where needed.
 - **VII. Evaluation.** One subsection per requirement group, then a verification table:

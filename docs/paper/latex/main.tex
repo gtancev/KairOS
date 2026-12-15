@@ -609,7 +609,8 @@ R10 & same plan in \rreproSame{} of \rreproN{} pairs, exact with one worker & me
 Read with the levels of automation of Section~\ref{sec:req}, Fig.~\ref{fig:outcomes}
 says how often a planner would be invoked if routine re-plans were published without review: about two re-plans
 in three needed a relaxation on this benchmark. The share reflects the simulator's deliberately demanding delays and is not a forecast for a real plant. What carries over is the structure: each invocation comes with a stated reason (a missed pin, an
-exceeded hold, a capacity gap), which is what information-proportional attention requires~\cite{tancev2026ipa}.
+exceeded hold, a capacity gap), so the planner's attention goes to the plans where a decision changes the
+outcome rather than to the routine ones.
 KairOS shifts the planner's work from building schedules to reviewing exceptions; a pilot should measure
 the net effect: review time, exceptions per cycle and how often planners override a proposal.
 

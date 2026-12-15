@@ -500,7 +500,7 @@ const PARAM_HELP: Record<string, string> = {
   vessel_clean_h: "Cleaning (CIP/SIP) of a compounding or storage vessel once it is empty (h)",
   max_fill_to_lyo_h: "Max. hold: fill end → freeze dryer (h)",
   max_fill_to_inspect_h: "Max. hold: fill or freeze-drying end → visual inspection (h; 0 = no limit)",
-  max_inspect_to_pack_h: "Max. hold: visual inspection end → packaging (h; 0 = no limit)",
+  max_inspect_to_pack_h: "Max. hold: visual inspection end → packaging, including assembly (h; 0 = no limit)",
   hold_margin_pct: "Safety margin on every hold time (% of the limit, whole hours rounded up; plans avoid it)",
   hold_margin_weight: "Cost weight per hour a plan runs into a safety margin (lateness costs 500)",
   fill_changeover_h: "Changeover on a filling line when the container changes (h)",

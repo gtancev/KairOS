@@ -137,6 +137,12 @@ def check_dataset(data_dir: Path, known_problems: list | None = None) -> None:
                          f"{getattr(po, 'order_no', None) or po.planned_order}: unknown material {po.material}")
     if len({po.order_no for po in ds.process_orders}) != len(ds.process_orders):
         probs.append("process orders: duplicate order numbers")
+    lim_p = int(ds.params.get("max_inspect_to_pack_h") or 0)
+    if lim_p:  # the hold spans assembly: a shorter limit can never be kept
+        too_long = sorted(m.material for m in ds.materials.values() if m.packaging_h and m.assembly_h > lim_p)
+        if too_long:
+            probs.append(f"params: max_inspect_to_pack_h ({lim_p} h) is shorter than the assembly of "
+                         + ", ".join(too_long[:5]) + (" …" if len(too_long) > 5 else ""))
     if ds.params.get("material_policy") not in ("strict", "conditional"):
         probs.append("params: material_policy must be strict or conditional")
     known = set(ds.units) | set(ds.lines) | {"SITE"}

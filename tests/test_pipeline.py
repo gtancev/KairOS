@@ -209,3 +209,25 @@ def test_rule_based_plan_keeps_holds_after_filling(tmp_path):
         assert pl["insp_s"] - ready <= 2
         if "pack_s" in pl:
             assert pl["pack_s"] - (pl["insp_s"] + mat.inspection_h) <= 10
+
+
+def test_packaging_hold_shorter_than_assembly_is_reported(tmp_path):
+    """An inspection -> packaging limit shorter than a product's assembly can never be kept: the data
+    check names it, and the solver reports those orders instead of failing the whole plan."""
+    import json
+    import pytest
+    from server.store import StoreError, check_dataset
+    generate(tmp_path, "2027-02", 3)
+    p = tmp_path / "params.json"
+    params = json.loads(p.read_text())
+    params["max_inspect_to_pack_h"] = 4
+    p.write_text(json.dumps(params))
+    with pytest.raises(StoreError, match="max_inspect_to_pack_h"):
+        check_dataset(tmp_path)
+    ds = load_dataset(tmp_path)
+    asm = [m for m in sorted(ds.materials) if ds.materials[m].assembly_h > 4][:2]
+    plain = [m for m in sorted(ds.materials) if not ds.materials[m].assembly_h][:2]
+    res = solve_operational(ds, datetime(2027, 2, 1), [(m, None) for m in asm + plain], time_limit_s=20)
+    assert sorted(u["material"] for u in res.unscheduled) == sorted(asm)
+    assert all("assembly" in u["reason"] for u in res.unscheduled)
+    assert len(res.batches) == len(plain) and validate(ds, res) == []

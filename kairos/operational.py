@@ -641,6 +641,12 @@ def solve_operational(
             unscheduled.append({"order_no": o.order_no, "material": o.material,
                                 "reason": "started more than 3 weeks ago and still not confirmed in SAP"})
             continue
+        lim_p = int(P.get("max_inspect_to_pack_h") or 0)
+        if lim_p and mat.packaging_h and mat.assembly_h > lim_p and "pack_s" not in fixed:
+            unscheduled.append({"order_no": o.order_no, "material": o.material,
+                                "reason": f"assembly ({mat.assembly_h} h) longer than the inspection → packaging "
+                                          f"hold ({lim_p} h)"})
+            continue
         if hold_h is not None and hold_h > H - 24 * 7:
             unscheduled.append({"order_no": o.order_no, "material": o.material,
                                 "reason": f"on hold until {o.hold_until:%Y-%m-%d}"})

@@ -219,8 +219,8 @@ and signals an abnormality instead of passing it on, so a plan relaxes a rule on
 (R2), and people attend to exceptions, not routine (R8); levelled production (heijunka) asks for a steady
 plan (R4). Rescheduling research treats plans as revised when events arrive and schedule stability as a
 measure of its own~\cite{vieira2003} (R4, R5), and maturity models place this response to change at the top
-stage, adaptability~\cite{zeller2018} (R5). Industrial scheduling research names on-time delivery at plant
-scale as the purpose of the model~\cite{harjunkoski2014} (R3, R6). Machine learning operations (MLOps)
+stage, adaptability~\cite{zeller2018} (R5). Industrial scheduling research asks for models that pursue a
+plant's objectives, such as due dates, on problems of plant size~\cite{harjunkoski2014} (R3, R6). Machine learning operations (MLOps)
 research treats a deployed decision model as a system to be operated, with validated input data, versioned
 models and reproducible runs~\cite{kreuzberger2023,breck2017} (R7, R10); EU GMP Annex~11~\cite{annex11} and
 Good Automated Manufacturing Practice (GAMP~5)~\cite{gamp5} ask the same of validated computerised systems
@@ -287,7 +287,8 @@ Five principles turn the requirements into design decisions; each names the requ
 \item \textbf{Humans publish.} The tool proposes; a planner reviews and signs (R9).
 \end{enumerate}
 
-Table~\ref{tab:contrast} contrasts these properties with agentic AI. Flexibility is the agentic side's
+Table~\ref{tab:contrast} compares how agentic AI and KairOS provide the properties automated
+decisions in GMP manufacturing need. Flexibility is the agentic side's
 strength where a problem cannot be stated precisely. Fill-finish scheduling can be.
 
 \begin{table}[t]
@@ -394,7 +395,7 @@ up to nine steps each. A case optionally applies a stress variant
 cleanings, a single thaw unit), schedules and publishes it, and then rolls forward four simulated days. The
 simulator generates ERP confirmations with random delays. After every solve the independent rule check
 runs on the plan. We use 10 base seeds and 8 variants on 2 seeds (26 cases, five solves each), with a 60\,s limit and 4
-threads per solve, and run every case in three modes: KairOS as released, without the stability term, and
+workers per solve, and run every case in three modes: KairOS as released, without the stability term, and
 with a naive warm start that ignores hold times when placing batches in process. The warm start made no
 measurable difference (higher maximum lateness about as often as lower, exceeded holds equally frequent),
 so the results below compare the first two modes.
@@ -605,7 +606,7 @@ R10 & same plan in \rreproSame{} of \rreproN{} pairs, exact with one worker & me
 \section{Discussion}
 
 \subsection{Planner attention}
-Read with the transition model of Section~\ref{sec:req}, Fig.~\ref{fig:outcomes}
+Read with the levels of automation of Section~\ref{sec:req}, Fig.~\ref{fig:outcomes}
 says how often a planner would be invoked if routine re-plans were published without review: about two re-plans
 in three needed a relaxation on this benchmark. The share reflects the simulator's deliberately demanding delays and is not a forecast for a real plant. What carries over is the structure: each invocation comes with a stated reason (a missed pin, an
 exceeded hold, a capacity gap), which is what information-proportional attention requires~\cite{tancev2026ipa}.

@@ -53,11 +53,13 @@ tests every plan before it is published with an electronic signature. The tool c
 offers views for planners, line supervisors, the shop floor and QA, and is available as open source. We deliberately
 use constraint programming rather than an AI agent: where the rules can be written down, a method that
 enforces them as hard constraints, with every result checked, is safer and easier to validate. On generated plants with simulated
-shop-floor days, it produced a plan every day and cut lateness by a median of 47\,\% against planning by
-rule, while moving less than half as many published fills; four months were planned within a minute, though better with more time. After a line breakdown, a QA hold or late material,
-it repaired the plan with fewer changes than rebuilding it by rule, and with less lateness in 45 of 50 cases. It is a research prototype: the S/4HANA
-connection is tested against a simulated service, like any GMP system it is qualified by the site that runs
-it, and a pilot with real data is the next step.
+shop-floor days, KairOS produced a plan every day, cut lateness by a median of 47\,\% against planning by
+rule and moved less than half as many published fills. After a line breakdown, a QA hold or late material,
+it repaired the plan with fewer changes than a rebuild by rule, and with less lateness in 45 of 50 cases.
+A one-minute solve suits the daily re-plan; plans for several months benefit from a longer, for example
+overnight, run. KairOS is a research prototype, and its S/4HANA connection has been tested against a
+simulated service. Like any system used in GMP, it would be qualified at the site (IQ, OQ, PQ); the model,
+its rule check and the evaluation provide the inputs, and a pilot with real data is the next step.
 \end{abstract}}
 
 \begin{IEEEkeywords}

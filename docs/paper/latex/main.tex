@@ -105,8 +105,9 @@ Our contributions are:
 \item \textbf{Design principles} for decision automation with independent checking in regulated manufacturing, derived
   from the operating model and contrasted with agentic AI (Section~\ref{sec:principles}).
 \item \textbf{Requirements and their verification:} ten requirements with acceptance criteria for such
-  tools (Section~\ref{sec:req}), each verified by an experiment on generated plants, stress variants,
-  simulated shop-floor days and named disruptions, or by analysis (Section~\ref{sec:eval}).
+  tools, each traced to the operating model, GMP or shop-floor practice (Section~\ref{sec:req}) and verified
+  by an experiment on generated plants, stress variants, simulated shop-floor days and named disruptions, or
+  by inspection (Section~\ref{sec:eval}).
 \end{itemize}
 
 \begin{figure*}[t]
@@ -223,8 +224,8 @@ who is invoked by exception, when the engine flags a constraint it cannot resolv
 A portfolio assessment of 49 AI applications classified constraint-based production scheduling as
 \emph{Research}: the method is mature elsewhere, but a model coupled to GxP (good practice) processes in operation was
 missing~\cite{tancev2026ipa}. KairOS embeds such a model in the operating model, with ERP integration, plan
-checking and GMP controls; production evidence requires a pilot. Table~\ref{tab:sequence} maps the sequence
-to KairOS. The table makes two points. Standardise and digitise are preconditions, not side work: the
+checking and GMP controls; production evidence requires a pilot. Table~\ref{tab:sequence} states what each step
+means for fill-finish scheduling and makes two points. Standardise and digitise are preconditions, not side work: the
 equipment matrix, typed master data with one owner per table, and confirmations imported without re-entry
 are what make the automated decision trustworthy. Augment is deliberately left out: scheduling under stated
 rules needs no prediction, so KairOS moves from automate to govern, where the stage that maturity models call
@@ -235,58 +236,55 @@ adaptability is reached under explicit accountability, with every plan checked a
 \label{tab:sequence}
 \centering
 \footnotesize
-\begin{tabular}{@{}L{0.15\columnwidth}L{0.36\columnwidth}L{0.39\columnwidth}@{}}
+\begin{tabular}{@{}L{0.2\columnwidth}L{0.74\columnwidth}@{}}
 \toprule
-Step & Fill-finish scheduling & KairOS \\
+Step & Fill-finish scheduling \\
 \midrule
-Reduce & Building a schedule is a routing function: documented rules applied to orders, master data and
-  confirmations & Rules stated as a constraint model (Section~\ref{sec:core}); disposition and
-  prioritisation stay with people \\
-Standardise & Hold times, equipment eligibility, cleaning and changeover rules explicit and consistent &
-  Typed master data, equipment matrix, one owner per table \\
-Digitise & Orders and confirmations flow without manual re-entry & File and S/4HANA connectors, outbox for
-  process orders \\
-Automate & Rule-based planning, not learned from data & CP-SAT decision core, fallback stages
-  and independent rule check \\
-Augment & Forecasts and predicted downtime feed the plan & Not in scope; incidents and maintenance windows
-  enter as constraints \\
-Govern & Planner invoked by exception; accountability explicit & Fallback stages with reported
-  relaxations, audit trail, e-signature \\
+Reduce & Building a schedule is a routing function, documented rules applied to orders, master data and
+  confirmations; disposition and prioritisation are judgment and stay with people \\
+Standardise & Hold times, equipment eligibility, cleaning and changeover rules explicit and consistent \\
+Digitise & Orders and confirmations flow without manual re-entry \\
+Automate & Rule-based planning, not learned from data \\
+Augment & Forecasts and predicted downtime feed the plan; not in scope \\
+Govern & Planner invoked by exception; relaxations reported; accountability explicit \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-From this view, from GMP and from shop-floor practice follow the requirements in Table~\ref{tab:req}, each
-with an acceptance criterion and a verification method. GMP and the distinction between control and waste
-friction give R1 and R7: validated hold times and equipment eligibility are never traded against lateness,
-also when master data are imperfect. Information-proportional attention~\cite{tancev2026ipa} gives R2 and
-R8: when not every rule or due date can be met, the plan states what was relaxed and why, so that the
-planner's attention goes where it changes the outcome. The cadence of the shop floor gives R4 and R5: plans
-are rebuilt as confirmations arrive, executed steps stay fixed, and published decisions move only for a
-reason. The accountability architecture of~\cite{tancev2026adoption} gives R9: KairOS proposes the plan,
-the planner publishes it with an electronic signature, the shop floor executes and confirms, QA holds or
-rejects batches, and the ERP system (SAP S/4HANA) remains the system of record, with one owner for each
-table. R3 and R6 are what make the tool worth deploying, and R10 is what validation needs.
+Table~\ref{tab:req} lists the requirements, each with an acceptance criterion, a verification method and its
+origin: a step of the sequence, a GMP document or shop-floor practice. Standardise gives R1 and R7: hold
+times and equipment eligibility, required by EU GMP Annex~1~\cite{annex1}, are control friction and are never
+traded against lateness, also when master data are imperfect. Govern gives R2, R8 and R10: by
+information-proportional attention~\cite{tancev2026ipa}, a plan states what it relaxed and why, so that the
+planner's attention goes where it changes the outcome, and validating a computerised system under EU GMP
+Annex~11 and Good Automated Manufacturing Practice (GAMP~5) relies on outputs that can be reproduced. Reduce
+gives R9 through the accountability architecture of~\cite{tancev2026adoption}: KairOS proposes the plan, the
+planner publishes it with an electronic signature, the shop floor executes and confirms, QA holds or rejects
+batches, and the ERP system (SAP S/4HANA) remains the system of record. Digitise and the cadence of the shop
+floor give R4 and R5: plans are rebuilt as confirmations arrive, executed steps stay fixed, and published
+decisions move only for a reason. Automate gives R3 and R6, the delivery and scale that make the tool worth
+deploying.
 
 \begin{table}[t]
-\caption{Requirements, acceptance criteria and verification (T: test, A: analysis, I: inspection)}
+\caption{Requirements, acceptance criteria, origin and verification (T: test, I: inspection)}
 \label{tab:req}
 \centering
 \footnotesize
-\begin{tabular}{@{}L{0.06\columnwidth}L{0.31\columnwidth}L{0.45\columnwidth}c@{}}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{0.06\columnwidth}L{0.25\columnwidth}L{0.39\columnwidth}L{0.17\columnwidth}c@{}}
 \toprule
- & The system must & Accepted if & \\
+ & The system must & Accepted if & From & \\
 \midrule
-R1 & never break a validated rule silently & no unreported violation of holds, eligibility, cleaning or changeover & T \\
-R2 & relax a rule only when it must, and say why & every relaxation reported; each skipped stage proven infeasible or unsolved with ten times the time & T \\
-R3 & deliver on time & less tardiness than a dispatching rule on paired cases; gap to the bound reported & T \\
-R4 & keep the published plan steady & fewer published fills moved, at no systematic cost in lateness & T \\
-R5 & respond within the planning cycle & a plan within the time limit after every confirmation and disruption & T \\
-R6 & scale to the plant & usable plans within 60\,s for windows of three times the usual length & T \\
-R7 & stay safe with imperfect master data & R1 under stale, missing or contradictory data & T \\
-R8 & call on the planner only by exception & every relaxation reported with its reason; share of re-plans needing review known & T \\
-R9 & leave decisions with people and keep records & signed publishing, append-only audit trail, ERP system of record, one owner per table & I \\
-R10 & be reproducible & the same input gives the same plan & A \\
+R1 & never break a validated rule silently & no unreported violation of holds, eligibility, cleaning or changeover & Standardise; Annex~1 & T \\
+R2 & relax a rule only when it must, and say why & every relaxation reported; each skipped stage proven infeasible or unsolved with ten times the time & Govern & T \\
+R3 & deliver on time & less tardiness than a dispatching rule on paired cases; gap to the bound reported & Automate & T \\
+R4 & keep the published plan steady & fewer published fills moved, at no systematic cost in lateness & shop floor & T \\
+R5 & respond within the planning cycle & a plan within the time limit after every confirmation and disruption & Digitise; shop floor & T \\
+R6 & scale to the plant & usable plans within 60\,s for windows of three times the usual length & Automate & T \\
+R7 & stay safe with imperfect master data & R1 under stale, missing or contradictory data & Standardise & T \\
+R8 & call on the planner only by exception & every relaxation reported with its reason; share of re-plans needing review known & Govern & T \\
+R9 & leave decisions with people and keep records & signed publishing, append-only audit trail, ERP system of record, one owner per table & Reduce; Annex~11 & I \\
+R10 & be reproducible & the same input gives the same plan & Govern; Annex~11, GAMP~5 & T \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -684,7 +682,7 @@ package should add evidence against a common-mode error, since model and rule ch
 the rules and the data loader: traceability to the site's requirements and independent boundary tests,
 which fit directly into an OQ.
 
-For computerised systems, EU GMP Annex~11 and, where applicable, US Code of Federal Regulations (CFR) Title~21 Part~11 set the requirements. KairOS
+For computerised systems, Annex~11 and, where applicable, US Code of Federal Regulations (CFR) Title~21 Part~11 set the requirements. KairOS
 implements several of the controls they ask for: role-based access; passwords stored as salted PBKDF2 hashes
 and sessions as hashed tokens; an electronic signature on publishing that requires password re-entry, a
 comment and a stated meaning, and is bound to the exact plan by a SHA-256 hash stored with it; an audit trail
@@ -693,7 +691,7 @@ in which failed transfers stay open with their error. Change management, backup 
 review belong to the operating site's quality system; tamper evidence beyond the database would be a
 useful addition.
 
-Good Automated Manufacturing Practice (GAMP~5) asks for validation proportionate to risk. KairOS learns nothing from data: its behaviour is fully
+GAMP~5 asks for validation proportionate to risk. KairOS learns nothing from data: its behaviour is fully
 specified by the model of Section~\ref{sec:core}, which serves as the functional specification, so the
 additions that machine learning brings to a validation package (validated operating space, drift
 monitoring, revalidation after retraining) do not apply~\cite{tancev2026ipa}. An agentic scheduler would carry residual

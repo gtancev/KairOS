@@ -102,7 +102,7 @@ Our contributions are:
 \item \textbf{Design principles} for decision automation with independent checking in regulated manufacturing, derived
   from the requirements and contrasted with agentic AI (Section~\ref{sec:principles}).
 \item \textbf{Requirements and their verification:} ten requirements with acceptance criteria for such
-  tools, each traced to GMP, lean production, scheduling research or MLOps (Section~\ref{sec:req}) and verified
+  tools, each traced to GMP, lean production, scheduling research or machine learning operations (MLOps) (Section~\ref{sec:req}) and verified
   by an experiment on generated plants, stress variants, simulated shop-floor days and named disruptions, or
   by inspection (Section~\ref{sec:eval}).
 \end{itemize}
@@ -217,7 +217,7 @@ Scheduling research gives three more. Rescheduling research treats plans as revi
 schedule stability as a measure of its own~\cite{vieira2003} (R4, R5); maturity models place this response
 to change at the top stage, adaptability~\cite{zeller2018}. Industrial scheduling research asks for models
 that pursue a plant's objectives, such as due dates, on problems of plant size~\cite{harjunkoski2014}
-(R3, R6). Machine learning operations (MLOps) research treats a deployed decision model as a system to be
+(R3, R6). MLOps research treats a deployed decision model as a system to be
 operated, with validated input data, versioned models and reproducible runs~\cite{kreuzberger2023,breck2017}
 (R7, R10), as EU GMP Annex~11~\cite{annex11} and Good Automated Manufacturing Practice
 (GAMP~5)~\cite{gamp5} ask of validated computerised systems. Annex~11 and the EMA's call for human-centric
@@ -304,7 +304,7 @@ Fig.~\ref{fig:arch} shows the components and the flow of data. KairOS consists o
 \subsection{Connector and data store}
 Process orders, planned orders, master data and confirmations of executed
 operations come from the ERP system, either as files (standard SAP list exports or templates, with a preview
-before import) or through an S/4HANA OData connector, which has so far been tested against a simulated
+before import) or through an S/4HANA connector using the Open Data Protocol (OData), which has so far been tested against a simulated
 S/4HANA service only. Every table has one owner: data owned by the ERP
 system is never edited in KairOS, and an import never overwrites data that KairOS owns, such as the
 equipment matrix or planner pins. Every change is recorded in an audit trail with user and time.
@@ -329,7 +329,7 @@ the orders whose dates or lines changed to an ERP outbox.
 \subsection{Views}
 Each role sees what it acts on: the schedule for planners (Fig.~\ref{fig:walk}), a line
 board with hold-time clocks for supervisors, dispatch lists per area and shift for the shop floor, alerts
-with acknowledgement, QA holds and rejections, key performance indicators (KPIs) and component stock. The shop floor confirms execution in the ERP system, which
+with acknowledgement, quality assurance (QA) holds and rejections, key performance indicators (KPIs) and component stock. The shop floor confirms execution in the ERP system, which
 closes the loop to the next re-plan.
 
 

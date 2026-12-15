@@ -264,7 +264,7 @@ are rebuilt as confirmations arrive, executed steps stay fixed, and published de
 reason. The accountability architecture of~\cite{tancev2026adoption} gives R9: KairOS proposes the plan,
 the planner publishes it with an electronic signature, the shop floor executes and confirms, QA holds or
 rejects batches, and the ERP system (SAP S/4HANA) remains the system of record, with one owner for each
-table. R3 and R6 are what makes the tool worth deploying, and R10 is what validation needs.
+table. R3 and R6 are what make the tool worth deploying, and R10 is what validation needs.
 
 \begin{table}[t]
 \caption{Requirements, acceptance criteria and verification (T: test, A: analysis, I: inspection)}
@@ -310,6 +310,7 @@ remains the system of record. The dashed part is not yet built.}
 \section{Design Principles}
 \label{sec:principles}
 
+Five principles turn the requirements into design decisions; each names the requirements it serves.
 \begin{enumerate}
 \item \textbf{A model decides.} Decisions come from an explicit model whose constraints are the
   specification, not from generated text (R1, R3, R10).
@@ -340,7 +341,7 @@ Property & Agentic AI (LLM agents) & KairOS \\
 Rules respected & probabilistic; needs external checks & hard constraints; independent check \\
 Reproducibility & sampling, prompt and model drift & versioned model; repeatable only with a deterministic time limit \\
 Explanation & generated rationale, not guaranteed faithful & explicit constraints and reported relaxations \\
-Validation & hard to specify and test & model as functional specification; generated test cases \\
+Validation & hard to specify and test & model as functional specification; generated test plants \\
 Infeasible input & may improvise & fixed relaxation order, warnings \\
 Flexibility & high & limited to the model \\
 \bottomrule
@@ -383,7 +384,7 @@ the orders whose dates or lines changed to an outbox for the ERP system.
 \subsection{Views}
 Each role sees what it acts on: the schedule for planners (Fig.~\ref{fig:walk}), a line
 board with hold-time clocks for supervisors, dispatch lists per area and shift for the shop floor, alerts
-with acknowledgement, KPIs and component stock. The shop floor confirms execution in the ERP system, which
+with acknowledgement, QA holds and rejections, KPIs and component stock. The shop floor confirms execution in the ERP system, which
 closes the loop to the next re-plan.
 
 
@@ -510,7 +511,7 @@ seeds and are therefore reported apart: apart from the single thaw unit, the gai
 Fig.~\ref{fig:baseline} shows every case as one point. The two points close to the diagonal at the top right
 are the single-thaw-unit cases (\rthawLo--\rthawHi\,\%), where capacity, not sequencing, limits lateness. The
 solver reached the time limit in all but \rnOptimal{} of \rnSolves{} solves (median wall time \rwallMed\,s); the median ratio of objective to proven lower bound was
-\rgapMed{}, so better plans may exist, and the gap is a measure the planner can see.
+\rgapMed$\times$, so better plans may exist, and the gap is a measure the planner can see.
 
 \begin{figure}[t]
 \centering
@@ -539,8 +540,8 @@ default of 30 and \rmovedTwoThousand{} at 2000. Mean total tardiness stayed betw
 \rtardTwoThousand\,h, a spread of \rtardSpread\,\% of the default, within the run-to-run variation of the
 solver (the first plans of the same cases, which the weight does not affect, differed by up to 19\,\% between
 runs). Stability is thus almost free on this benchmark, and the weight is a choice a plant can make with its
-planners. Setting the margin weight $w_\mu$ to a quarter or four times its default changed mean tardiness to
-\rtardMarLo\,h and \rtardMarHi\,h. No result depends on the exact weights, which were set by reasoning, not
+planners. Setting the margin weight $w_\mu$ to a quarter or four times its default changed mean tardiness from
+\rtardDefault\,h to \rtardMarLo\,h and \rtardMarHi\,h. No result depends on the exact weights, which were set by reasoning, not
 tuned.
 
 \begin{figure}[t]
@@ -598,8 +599,7 @@ for 126, and the gap grows from \rscaleGapDa$\times$ to \rscaleGapDg$\times$. Mo
 window: with 300\,s instead of 60\,s, tardiness at 126 days fell in \rscaleBetterLong{} of \rscalePairsLong{}
 seeds (median \rscaleGainLong\,\%), whereas at 42 days the change lay within the run-to-run variation
 (better in \rscaleBetterMid, worse in \rscaleWorseMid{} of \rscalePairsMid). The 60\,s limit thus suits the
-daily re-plan of the usual window; a plan for several months should get minutes, for example overnight. R6
-is met in the sense of the criterion, but long windows need more time than 60\,s to be good.
+daily re-plan of the usual window; a plan for several months should get minutes, for example overnight.
 
 \begin{table}[t]
 \caption{First plans of the base plant by window length and time limit, \rnScaleSeeds{} seeds. Tardiness:
@@ -635,7 +635,7 @@ R5 & a plan in every re-plan and disruption; less late than rebuild in \rDisBett
 R6 & plans in all \rscaleNDg{} seeds at 126 days within 60\,s, no violation; quality improves with more time & met \\
 R7 & R1 holds in all stress variants & met \\
 R8 & every relaxation reported with its reason; \routNormal\,\% of re-plans need no review & met \\
-R9 & signature, audit trail, outbox; not validated & partly \\
+R9 & signed publishing, append-only audit trail, ERP as system of record, one owner per table; not validated & partly \\
 R10 & deterministic limit available, not evaluated & partly \\
 \bottomrule
 \end{tabular}
@@ -663,7 +663,7 @@ KairOS is designed to be that decision layer.
 The shares of relaxed pins and exceeded holds depend on the simulator's assumed delays, and with two seeds
 per stress variant, differences between variants are indicative. The solver reached its time limit in almost every solve,
 with a median gap of
-\rgapMed{}$\times$ to the lower bound, so the reported quality is a lower bound on what the model allows. The
+\rgapMed{}$\times$ to the lower bound, so the reported gains are conservative. The
 model omits personnel and shift qualification, QC laboratory capacity, material expiry and shelf life,
 campaign dependencies beyond changeovers and cleanings, and maintenance uncertainty, and it covers one site.
 It optimises the date a batch is packed, while product availability also depends on QC and QA release.

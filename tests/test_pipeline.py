@@ -168,3 +168,25 @@ def test_deterministic_limit_repeats_the_plan(tmp_path):
     runs = [solve_operational(ds, datetime(2027, 2, 1), [(m, None) for m in mats], workers=1, det_time=3)
             for _ in range(2)]
     assert runs[0].batches == runs[1].batches and runs[0].objective == runs[1].objective
+
+
+def test_optional_holds_after_filling(tmp_path):
+    """Plants may limit the time from the end of the fill (or freeze drying) to inspection and from
+    inspection to packaging; set, the plan keeps both and the rule check enforces them."""
+    generate(tmp_path, "2027-02", 3)
+    ds = load_dataset(tmp_path)
+    ds.params["max_fill_to_inspect_h"] = 12
+    ds.params["max_inspect_to_pack_h"] = 24
+    mats = sorted(ds.materials)[:6]
+    res = solve_operational(ds, datetime(2027, 2, 1), [(m, None) for m in mats], time_limit_s=20)
+    assert validate(ds, res) == []
+    for b in res.batches:
+        mat = ds.materials[b["material"]]
+        ready = b["lyo_s"] + mat.lyo_cycle_h if mat.is_lyo else b["fill_e"]
+        assert b["insp_s"] - ready <= 12
+        if "pack_s" in b:
+            assert b["pack_s"] - b["insp_e"] <= 24
+    b = res.batches[0]
+    b["insp_s"] += 100
+    b["insp_e"] += 100
+    assert any("filling->inspection hold" in e for e in validate(ds, res))

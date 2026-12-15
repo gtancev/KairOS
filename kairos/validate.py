@@ -64,6 +64,9 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
             occupy(b["lyo_unit"], b["lyo_s"], b["lyo_s"] + mat.lyo_cycle_h + P["lyo_turnaround_h"], bid)
         else:
             need(b["insp_s"] >= b["fill_e"], "inspection before fill end")
+        if int(P.get("max_fill_to_inspect_h") or 0):
+            ready = b["lyo_s"] + mat.lyo_cycle_h if mat.is_lyo else b["fill_e"]
+            need(b["insp_s"] - ready <= P["max_fill_to_inspect_h"], "filling->inspection hold")
         occupy(b["insp_unit"], b["insp_s"], b["insp_e"], bid)
         last = b["insp_e"]
         if mat.assembly_h:
@@ -78,6 +81,8 @@ def validate(ds: Dataset, res: OperationalResult) -> list:
             need(ds.units[b["pack_unit"]] == mat.packaging_pool, "packaging pool")
             need(b["pack_e"] - b["pack_s"] == mat.packaging_h, "packaging duration")
             need(b["pack_s"] >= last, "packaging before previous step end")
+            if int(P.get("max_inspect_to_pack_h") or 0):
+                need(b["pack_s"] - b["insp_e"] <= P["max_inspect_to_pack_h"], "inspection->packaging hold")
             occupy(b["pack_unit"], b["pack_s"], b["pack_e"], bid)
         # materials: steps start only after their components are released (strict policy)
         lb = b.get("lb", {})

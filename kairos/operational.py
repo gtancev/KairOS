@@ -484,13 +484,15 @@ def _hold_already_broken(fixed: dict, prod, mat, P: dict, now_h, lines_ok: list)
 # --------------------------------------------------------------------------- solve
 HOLD_PARAM = {"thawhold": "max_thaw_to_dispense_h", "disphold": "max_dispense_to_compound_h",
               "biohold": "max_compound_to_filter_h", "sterilehold": "max_filter_to_fill_end_h",
-              "lyohold": "max_fill_to_lyo_h"}
+              "lyohold": "max_fill_to_lyo_h", "insphold": "max_fill_to_inspect_h",
+              "packhold": "max_inspect_to_pack_h"}
 # the step whose end starts each hold (its start key)
 HOLD_OPENER = {"thawhold": "thaw_s", "disphold": "disp_s", "biohold": "comp_s", "sterilehold": "filt_s",
-               "lyohold": "fill_s"}
+               "lyohold": "fill_s", "insphold": "fill_s", "packhold": "insp_s"}
 HOLD_LABEL = {"thawhold": "thawed drug substance → dispensing", "disphold": "dispensing → compounding",
               "biohold": "bioburden hold (compounding → filtration)",
-              "sterilehold": "sterile bulk hold (filtration → end of fill)", "lyohold": "filling → freeze dryer"}
+              "sterilehold": "sterile bulk hold (filtration → end of fill)", "lyohold": "filling → freeze dryer",
+              "insphold": "filling → visual inspection", "packhold": "visual inspection → packaging"}
 
 def limit_det(solver, det: float | None) -> None:
     """Stop at a deterministic time instead of the wall clock, with a fixed seed and interleaved search, so
@@ -824,12 +826,12 @@ def solve_operational(
             v["disp_e"] = model.NewIntVar(LO, H, f"{bid}_de")
             model.Add(v["disp_s"] >= v["thaw_e"])
             # maximum waits; for batches already in process they may become soft as a last resort
-            def max_wait(expr, limit, name, b=b, p=p):
+            def max_wait(expr, limit, name, b=b, p=p, opener=None):
                 """limit = start of the hold + validated maximum. The validated limit is hard; the safety
                 margin below it is a strong preference, so a batch that runs into it is planned and
                 reported instead of making the plan infeasible. When the hold started with a confirmed
                 operation, the deadline is its exact end (minutes) plus the limit, rounded down."""
-                opener = HOLD_OPENER[name]
+                opener = opener or HOLD_OPENER[name]
                 if opener in p["fixed"] and opener in p["exact_end"]:
                     limit = math.floor(p["exact_end"][opener] + int(P[HOLD_PARAM[name]]) + 1e-9)
                 ex = 0
@@ -899,6 +901,9 @@ def solve_operational(
             v["insp_s"] = model.NewIntVar(lb["insp"], H, f"{bid}_is")
             v["insp_e"] = model.NewIntVar(LO, H, f"{bid}_ie")
             model.Add(v["insp_s"] >= ready)
+            if int(P.get("max_fill_to_inspect_h") or 0):  # optional: ready (fill or freeze drying end) -> inspection
+                max_wait(v["insp_s"], ready + P["max_fill_to_inspect_h"], "insphold",
+                         opener="lyo_s" if mat.is_lyo else "fill_s")
             choose(mat.inspection_pool, v["insp_s"], mat.inspection_h, v["insp_e"], "insp")
             last = v["insp_e"]
             if mat.assembly_h:
@@ -911,6 +916,8 @@ def solve_operational(
                 v["pack_s"] = model.NewIntVar(lb["pack"], H, f"{bid}_ps")
                 v["pack_e"] = model.NewIntVar(LO, H, f"{bid}_pe")
                 model.Add(v["pack_s"] >= last)
+                if int(P.get("max_inspect_to_pack_h") or 0):  # optional: inspection end -> packaging (spans assembly)
+                    max_wait(v["pack_s"], v["insp_e"] + P["max_inspect_to_pack_h"], "packhold")
                 choose(mat.packaging_pool, v["pack_s"], mat.packaging_h, v["pack_e"], "pack")
                 last = v["pack_e"]
             b["end"] = last

@@ -119,7 +119,10 @@ g_{b,j} \le \bar h_j + \varepsilon_{b,j}, \qquad g_{b,j} \le \bar h_j - \mu_j + 
 \label{eq:hold}
 \end{equation}
 Outside fallback stage 3, $\varepsilon_{b,j} = 0$: the validated limit is hard, the margin soft. These are
-maximum time lags; they couple a decision on a filling line to thawing up to two days earlier.
+maximum time lags; they couple a decision on a filling line to thawing up to two days earlier. A plant may
+add two limits after filling, from the end of the fill or freeze drying to inspection and from inspection
+to packaging (from stability data or time out of refrigeration); they take the same form and are not set in
+the evaluation.
 
 \emph{Equipment.} Each step occupying a unit chooses one allowed unit,
 $\sum_{u\in\mathcal{U}_{b,s}} x_{b,s,u} = 1$, and occupies it for an interval $I_{b,s}$: $[S_{b,s}, E_{b,s})$

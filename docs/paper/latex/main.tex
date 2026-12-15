@@ -25,8 +25,8 @@
 
 \begin{abstract}
 Automated decisions in regulated pharmaceutical manufacturing must respect validated limits by
-construction, be auditable, explain themselves, and be open to validation. Agentic AI built on language
-models offers flexibility, not these properties. We present KairOS, an
+construction, be auditable, explain themselves, and be open to validation. Agentic artificial intelligence (AI)
+offers flexibility, not these properties. We present KairOS, an
 open-source shop-floor scheduler for aseptic fill-finish that takes the opposite design point: a
 constraint-programming model decides, an independent rule check tests every plan, and a planner approves
 and publishes it. KairOS schedules from thawing to packaging with hold times as hard constraints, re-plans as enterprise resource planning (ERP) confirmations arrive, keeps published
@@ -45,20 +45,20 @@ should decide.
 {\renewcommand{\abstractname}{Note to Practitioners}
 \begin{abstract}
 Planners of aseptic fill-finish plants juggle validated hold times, equipment eligibility, cleanings and
-daily disruptions, mostly with spreadsheets and the ERP system. KairOS automates the scheduling decision
+daily disruptions, mostly with spreadsheets and the enterprise resource planning (ERP) system. KairOS automates the scheduling decision
 while keeping the planner in control: it proposes a plan that respects every validated hold time and
 equipment rule, re-plans as SAP confirmations arrive, keeps published fills where they are unless a reason
 forces a move, and says exactly which rule or due date it could not meet and why. A separate rule check
 tests every plan before it is published with an electronic signature. The tool connects to SAP S/4HANA,
-offers views for planners, line supervisors, the shop floor and QA, and is available as open source. We deliberately
-use constraint programming rather than an AI agent: where the rules can be written down, a method that
+offers views for planners, line supervisors, the shop floor and quality assurance (QA), and is available as open source. We deliberately
+use constraint programming rather than an artificial intelligence (AI) agent: where the rules can be written down, a method that
 enforces them as hard constraints, with every result checked, is safer and easier to validate. On generated plants with simulated
 shop-floor days, KairOS produced a plan every day, cut lateness by a median of 47\,\% against planning by
 rule and moved less than half as many published fills. After a line breakdown, a QA hold or late material,
 it repaired the plan with fewer changes than a rebuild by rule, and with less lateness in 45 of 50 cases.
 A one-minute solve suits the daily re-plan; plans for several months benefit from a longer, for example
 overnight, run. KairOS is a research prototype, and its S/4HANA connection has been tested against a
-simulated service. Like any system used in GMP, it would be qualified at the site (IQ, OQ, PQ); the model,
+simulated service. Like any system used under Good Manufacturing Practice (GMP), it would be qualified at the site; the model,
 its rule check and the evaluation provide the inputs, and a pilot with real data is the next step.
 \end{abstract}}
 
@@ -78,12 +78,12 @@ end of filling, and filled vials must enter a freeze dryer within a few hours~\c
 filling line therefore propagates to vessels, freeze dryers and inspection, and through the hold times to
 thawing a day or two earlier. Plans change daily: steps run late, batches are put on hold, lines break down.
 
-Scheduling such a plant is a decision problem with hard, regulated constraints. Two families of AI compete
+Scheduling such a plant is a decision problem with hard, regulated constraints. Two families of artificial intelligence (AI) compete
 for it. Agentic AI, in which large language models (LLMs) plan and act through tools, is flexible and
 easy to instruct. But LLMs cannot plan or verify plans on their own~\cite{kambhampati2024}, and LLM
 scheduling agents remain bounded by classical heuristics on dynamic scheduling~\cite{dynaschedbench}.
 Symbolic optimisation offers the opposite: constraints that hold by construction and solutions that can be
-checked. In a GMP environment, where every automated decision must be explainable and the system validated,
+checked. In a Good Manufacturing Practice (GMP) environment, where every automated decision must be explainable and the system validated,
 we argue that the second family should decide whenever the problem can be stated precisely.
 
 What must such a system achieve? A plant needs a scheduler that never breaks a validated rule silently,
@@ -99,7 +99,7 @@ production scheduling, an application previously classified as not yet ready for
 pharmaceutical production evidence~\cite{tancev2026ipa}.
 Our contributions are:
 \begin{itemize}
-\item \textbf{The tool:} an end-to-end decision system for aseptic fill-finish, from master data and ERP
+\item \textbf{The tool:} an end-to-end decision system for aseptic fill-finish, from master data and enterprise resource planning (ERP)
   confirmations through a constraint-programming decision core to role-specific views and GMP controls
   (Sections~\ref{sec:arch}--\ref{sec:core}).
 \item \textbf{Design principles} for decision automation with independent checking in regulated manufacturing, derived
@@ -132,7 +132,7 @@ systems and integration into daily work, rather than solution quality, are the m
 use~\cite{harjunkoski2014}, which is why a large part of this paper describes the system around the model.
 
 Pharmaceutical secondary manufacturing has been addressed with discrete- and continuous-time
-MILP~\cite{stefansson2011} and with general discrete-time models for real chemical-pharmaceutical plants
+mixed-integer linear programming (MILP)~\cite{stefansson2011} and with general discrete-time models for real chemical-pharmaceutical plants
 with changeovers and limited shared storage~\cite{moniz2014}. Constraint programming has been applied to
 batch pharmaceutical facilities~\cite{cppharma2021} and to an industrial pharmaceutical job shop with
 cleaning, calendars and maintenance~\cite{cpsatpharma2026}.
@@ -215,13 +215,13 @@ govern~\cite{tancev2026adoption}. Two distinctions from that work shape the requ
 \emph{routing functions}, in which a person moves information or applies a documented rule, should be
 automated, while \emph{judgment functions} stay with people. Second, \emph{waste friction}, such as
 re-entering data or rebuilding a schedule by hand, should be removed, while \emph{control friction}, such as
-independent QA review or a signed approval, exists on purpose and must be preserved~\cite{tancev2026ipa}.
+independent quality assurance (QA) review or a signed approval, exists on purpose and must be preserved~\cite{tancev2026ipa}.
 
 For drug product manufacturing, the target operating model has a scheduling optimisation engine that
 confirms batches to lines under capacity, campaign, maintenance and regulatory constraints, and a planner
 who is invoked by exception, when the engine flags a constraint it cannot resolve~\cite{tancev2026adoption}.
 A portfolio assessment of 49 AI applications classified constraint-based production scheduling as
-\emph{Research}: the method is mature elsewhere, but a GxP-coupled model in operation was
+\emph{Research}: the method is mature elsewhere, but a model coupled to GxP (good practice) processes in operation was
 missing~\cite{tancev2026ipa}. KairOS embeds such a model in the operating model, with ERP integration, plan
 checking and GMP controls; production evidence requires a pilot. Table~\ref{tab:sequence} maps the sequence
 to KairOS. The table makes two points. Standardise and digitise are preconditions, not side work: the
@@ -368,7 +368,8 @@ equipment matrix or planner pins. Every change is recorded in an audit trail wit
 
 \subsection{Decision core}
 A re-plan reads the current state, places batches already in process around what
-has run, and solves the model of Section~\ref{sec:core} with CP-SAT within a time limit. Each solve runs in
+has run, and solves the model of Section~\ref{sec:core} with the CP-SAT solver of Google OR-Tools within
+a time limit. Each solve runs in
 its own operating-system process, so that a fault in the solver library cannot take down the application; a
 failed solve is restarted, at most twice, the last time without a warm start, and the restart is reported in
 the plan.
@@ -386,7 +387,7 @@ the orders whose dates or lines changed to an outbox for the ERP system.
 \subsection{Views}
 Each role sees what it acts on: the schedule for planners (Fig.~\ref{fig:walk}), a line
 board with hold-time clocks for supervisors, dispatch lists per area and shift for the shop floor, alerts
-with acknowledgement, QA holds and rejections, KPIs and component stock. The shop floor confirms execution in the ERP system, which
+with acknowledgement, QA holds and rejections, key performance indicators (KPIs) and component stock. The shop floor confirms execution in the ERP system, which
 closes the loop to the next re-plan.
 
 
@@ -398,9 +399,8 @@ closes the loop to the next re-plan.
 
 \subsection{Warm start}
 Each re-plan starts the solver from a greedy plan (earliest due date, each step as early as equipment and
-hold times allow) that places batches already in process first, around what has run. Where a filling line
-or freeze dryer is free only later, the steps of such a batch that have not yet run move later within their
-hold times, so that the hint stays consistent with the model.
+hold times allow) that places batches already in process first, around what has run. Where a line or freeze dryer
+is free only later, the batch's remaining steps move later within their hold times.
 
 \subsection{Fallback stages}
 If a stage is infeasible or finds no solution within its time, the next relaxes one rule class: (1) pins
@@ -449,7 +449,7 @@ pinned times, and the banner names each with the time wanted and the time planne
 wanted, 17:00 planned). The header states that 14 orders moved since publishing and 8 will be packed after
 their due date, and the rule check found no violation. The planner can accept, pin and
 re-optimise, or report an incident; publishing again requires a signature, and the line board then shows
-the shop floor the new plan. The relaxation is made, but in the open and with its reason.
+the shop floor the new plan.
 
 
 \subsection{Results}
@@ -472,9 +472,8 @@ met after the simulated delays, and they were treated as targets with each misse
 \routHolds\,\% a batch in process had already exceeded a hold time and was flagged for a QA decision; and in
 \routCapacity\,\% the window was extended for lack of capacity, all in the single-thaw-unit variant built
 for that purpose. No re-plan ended without a plan. Every relaxation appeared as a warning in the
-plan. The exceeded holds are facts, not choices of the planner: in a typical case, a batch finished filling
-at 04:00 and its freeze-drying was confirmed from 07:00, three hours against a limit of two, because the
-simulator delays a tenth of all operations by four to eight hours. KairOS plans around the batch and reports it for a QA decision.
+plan. The exceeded holds are facts, not choices: the simulator delays a tenth of all operations by four to
+eight hours, so a batch can pass its limit before a re-plan sees it; KairOS reports it for a QA decision.
 
 The variants differ in which relaxation they need (Fig.~\ref{fig:outcomes}). On the base plants, relaxed
 pins dominate: published fills that the delays have overtaken. A single storage vessel shifts the weight to
@@ -506,13 +505,13 @@ and hold times allow. This is also the plan from which the solver starts, so the
 worse; the comparison measures how much optimisation adds to the rule. Re-plans are excluded from this comparison, because the rule-based plan ignores pins and
 the frozen zone and would thus be favoured. KairOS reduced total tardiness on all \rnFirst{} first plans. On the \rnBase{} base seeds, which are
 independent samples, the median reduction was \rtardRed\,\% (range \rtardRedMin--\rtardRedMax\,\%, interquartile
-range \rtardRedQone--\rtardRedQthree\,\%, bootstrap 95\,\% confidence interval of the median
+range \rtardRedQone--\rtardRedQthree\,\%, bootstrap 95\,\% confidence interval (CI) of the median
 \rtardRedLo--\rtardRedHi\,\%), and late orders fell from \rlateRB{} to \rlateK{}. The stress variants reuse two
 seeds and are therefore reported apart: apart from the single thaw unit, the gain depends more on the order book than on the variant, with
 \rvarEightLo--\rvarEightHi\,\% for all variants of one seed and \rvarThreeLo--\rvarThreeHi\,\% for the other.
 Fig.~\ref{fig:baseline} shows every case as one point. The two points close to the diagonal at the top right
 are the single-thaw-unit cases (\rthawLo--\rthawHi\,\%), where capacity, not sequencing, limits lateness. The
-solver reached the time limit in all but \rnOptimal{} of \rnSolves{} solves (median wall time \rwallMed\,s); the median ratio of objective to proven lower bound was
+solver reached the time limit in all but \rnOptimal{} of \rnSolves{} solves; the median ratio of objective to proven lower bound was
 \rgapMed$\times$, so better plans may exist, and the gap is a measure the planner can see.
 
 \begin{figure}[t]
@@ -666,7 +665,7 @@ The shares of relaxed pins and exceeded holds depend on the simulator's assumed 
 per stress variant, differences between variants are indicative. The solver reached its time limit in almost every solve,
 with a median gap of
 \rgapMed{}$\times$ to the lower bound, so the reported gains are conservative. The
-model omits personnel and shift qualification, QC laboratory capacity, material expiry and shelf life,
+model omits personnel and shift qualification, quality control (QC) laboratory capacity, material expiry and shelf life,
 campaign dependencies beyond changeovers and cleanings, and maintenance uncertainty, and it covers one site.
 It optimises the date a batch is packed, while product availability also depends on QC and QA release.
 An experienced planner would also weigh campaigns, priorities and commitments already communicated, which
@@ -677,13 +676,14 @@ the dispatching-rule baseline does not.
 Three levels of evidence should be kept apart: that the model enforces its constraints and every plan passes
 the rule check (shown here), that the model represents the plant (shown on generated plants), and that the
 installed system is fit for its intended use at a site. The last is established for any GMP system, bought or
-built, by the regulated user through qualification (IQ, OQ, PQ); a paper can supply its inputs. The model
+built, by the regulated user through installation, operational and performance
+qualification (IQ, OQ, PQ); a paper can supply its inputs. The model
 is the functional specification, and the evaluation shows the rules enforced under stress. A supplier
 package should add evidence against a common-mode error, since model and rule check share one reading of
 the rules and the data loader: traceability to the site's requirements and independent boundary tests,
 which fit directly into an OQ.
 
-For computerised systems, EU GMP Annex~11 and, where applicable, 21~CFR Part~11 set the requirements. KairOS
+For computerised systems, EU GMP Annex~11 and, where applicable, US Code of Federal Regulations (CFR) Title~21 Part~11 set the requirements. KairOS
 implements several of the controls they ask for: role-based access; passwords stored as salted PBKDF2 hashes
 and sessions as hashed tokens; an electronic signature on publishing that requires password re-entry, a
 comment and a stated meaning, and is bound to the exact plan by a SHA-256 hash stored with it; an audit trail
@@ -693,7 +693,7 @@ review belong to the operating site's quality system; tamper evidence beyond the
 useful addition. The S/4HANA connector has been tested only against a simulated service, and confirmations are
 imported from SAP list files, not yet directly from S/4HANA.
 
-GAMP~5 asks for validation proportionate to risk. KairOS learns nothing from data: its behaviour is fully
+Good Automated Manufacturing Practice (GAMP~5) asks for validation proportionate to risk. KairOS learns nothing from data: its behaviour is fully
 specified by the model of Section~\ref{sec:core}, which serves as the functional specification, so the
 additions that machine learning brings to a validation package (validated operating space, drift
 monitoring, revalidation after retraining) do not apply~\cite{tancev2026ipa}. An agentic scheduler would carry residual

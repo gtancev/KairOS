@@ -27,18 +27,18 @@
 Automated decisions in regulated pharmaceutical manufacturing must respect validated limits by
 construction, be auditable, explain themselves, and be open to validation. Agentic artificial intelligence (AI)
 offers flexibility, not these properties. We present KairOS, an
-open-source shop-floor scheduler for aseptic fill-finish that takes the opposite design point: a
+open-source scheduler for aseptic fill-finish that takes the opposite design point: a
 constraint-programming model decides, an independent rule check tests every plan, and a planner approves
 and publishes it. KairOS schedules from thawing to packaging with hold times as hard constraints, re-plans as enterprise resource planning (ERP) confirmations arrive, keeps published
 decisions stable, and relaxes rules only in a fixed, reported order. We derive ten requirements from Good
-Manufacturing Practice (GMP), lean production and scheduling research and verify each on generated plants, stress variants
+Manufacturing Practice (GMP), lean production, scheduling research and machine learning operations, and verify each on generated plants, stress variants
 and simulated days. In 390 solves, every plan met the rules or reported its relaxations; in a
 repeated run, ten times the solving time avoided none of them. Optimised plans cut total tardiness by a median of 47\,\%
 against a dispatching rule on ten plants, and the stability term more than halved the published fills
 moved at no cost in lateness. After injected disruptions, re-optimised plans were less late than plans
 rebuilt by rule in 45 of 50 cases. Windows of 126 days were planned
 within 60\,s, with smaller gains. The ERP connection is tested against a simulated S/4HANA service; as for any GMP system,
-qualification at the site remains with the user. We argue that where a decision problem can be stated precisely, a checkable model
+site qualification remains with the user. We argue that where a decision problem can be stated precisely, a checkable model
 should decide.
 \end{abstract}
 
@@ -179,8 +179,9 @@ solvers with greedy solutions helps in industrial rescheduling~\cite{cp2021workl
 
 \subsection{Explaining infeasibility}
 Minimal relaxations identify which constraints to give up when not all can be met~\cite{lauffer2019}.
-KairOS takes a simpler, auditable form: a fixed order of rule classes, each relaxed only when the previous
-stage is infeasible, with every relaxation reported.
+KairOS relaxes in a simpler, auditable form, a fixed order of rule classes, each only when the previous
+stage is infeasible, with every relaxation reported; only if no stage yields a plan does it search for a
+small set of conflicting rules.
 
 \subsection{Agentic AI for planning and scheduling}
 Large language models have been trained as end-to-end schedulers~\cite{starjob}, used as modelling
@@ -275,8 +276,7 @@ Five principles turn the requirements into design decisions; each names the requ
 \item \textbf{Relax in a fixed, reported order.} If the hard rules cannot all be met, the model is solved
   again with first the pins and the published lines as targets, then the hold times of batches already in
   process, then with released unit assignments, and finally with an extended window; each relaxation is
-  reported. If no plan exists, the rules that conflict are named: a set of them that CP-SAT proves
-  infeasible, reduced until none can be left out (R2, R5, R8).
+  reported; if no plan exists, the rules that conflict are named (R2, R5, R8).
 \item \textbf{Published decisions are stable.} A frozen zone, change costs and the published line as a
   target keep the shop floor's plan steady (R4).
 \item \textbf{Humans publish.} The tool proposes; a planner reviews and signs (R9).
@@ -350,7 +350,9 @@ weighted targets; a storage vessel that cannot be identified from the confirmati
 contradictory confirmations that put two batches into one compounding vessel at once are reported instead of
 enforced. Beyond
 the model, the job retries with released unit assignments and, if capacity is insufficient, with an extended
-window, and reports it.
+window, and reports it. If no plan exists even then, the rules a planner or the data can change (earliest
+starts, holds, pins, confirmed steps, downtime windows, the window) become assumptions; CP-SAT returns a set
+of them that is infeasible on its own, which is reduced by leaving out one rule at a time and reported.
 
 \begin{figure*}[t]
 \centering

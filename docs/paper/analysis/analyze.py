@@ -248,6 +248,14 @@ def scale_table(path, M):
             M["scaleGap" + key] = round(st.median(gap), 1)
         if ok:
             M["scaleViol" + key] = sum(x.get("violations", 0) for x in ok)
+    for days, key in ((42, "Mid"), (126, "Long")):
+        pr = [(R[(days, 60)], R[(days, 300)]) for R in ({(x["days"], x["tl"]): x for x in r["runs"]} for r in rows)
+              if R.get((days, 60), {}).get("ok") and R.get((days, 300), {}).get("ok")]
+        if pr:
+            M["scaleBetter" + key] = sum(b["tard_h"] < 0.95 * a["tard_h"] for a, b in pr)
+            M["scaleWorse" + key] = sum(b["tard_h"] > 1.05 * a["tard_h"] for a, b in pr)
+            M["scalePairs" + key] = len(pr)
+            M["scaleGain" + key] = round(100 * st.median(1 - b["tard_h"] / a["tard_h"] for a, b in pr if a["tard_h"]))
     t += ["\\bottomrule", "\\end{tabular}}"]
     return t
 

@@ -26,19 +26,20 @@
 \begin{abstract}
 Automated decisions in regulated pharmaceutical manufacturing must respect validated limits by
 construction, be auditable, explain themselves, and be open to validation. Agentic AI built on large
-language models offers flexibility, but not these properties by construction. We present KairOS, an open-source
-shop-floor scheduler for aseptic fill-finish that takes the opposite design point: a constraint-programming
-model decides, an independent rule check tests every plan, and a planner approves and publishes it.
-KairOS schedules the full chain from thawing to packaging, treats hold times between
-steps as hard constraints, re-plans as enterprise resource planning (ERP) confirmations arrive, keeps
-published decisions stable, and degrades in a fixed, reported order when not all rules can be met. We
-derive five design principles from Good Manufacturing Practice (GMP) requirements and the operating model,
-and evaluate KairOS on generated plants, stress variants and simulated shop-floor days. In
-390 solves, every plan either met the rules or reported its relaxations; optimised plans cut total tardiness
-by a median of 47\,\% against a dispatching rule on ten independent plants, and the stability term more than halved the published fills
-moved, at no cost in lateness. After injected disruptions, re-optimised plans were less late than plans rebuilt by rule in 45 of 50 cases and moved fewer published fills in all of them. The ERP connection is tested against a simulated S/4HANA service, and the
-system is not yet validated for GMP use. We argue that where a decision problem can be stated precisely, an
-explicit model whose output can be checked should decide.
+language models offers flexibility, not these properties. We present KairOS, an
+open-source shop-floor scheduler for aseptic fill-finish that takes the opposite design point: a
+constraint-programming model decides, an independent rule check tests every plan, and a planner approves
+and publishes it. KairOS schedules from thawing to packaging with hold times as hard constraints, re-plans as enterprise resource planning (ERP) confirmations arrive, keeps published
+decisions stable, and relaxes rules only in a fixed, reported order. We derive ten requirements from Good
+Manufacturing Practice (GMP) and the operating model and verify each on generated plants, stress variants
+and simulated shop-floor days. In 390 solves, every plan met the rules or reported its relaxations, none
+of which more solving time could have avoided. Optimised plans cut total tardiness by a median of 47\,\%
+against a dispatching rule on ten plants, and the stability term more than halved the published fills
+moved at no cost in lateness. After injected disruptions, re-optimised plans were less late than plans
+rebuilt by rule in 45 of 50 cases. Windows of 126 days were planned
+within 60\,s. The ERP connection is tested against a simulated S/4HANA service, and the system is not yet
+validated for GMP use. We argue that where a decision problem can be stated precisely, an explicit model
+whose output can be checked should decide.
 \end{abstract}
 
 {\renewcommand{\abstractname}{Note to Practitioners}
@@ -53,7 +54,7 @@ offers views for planners, line supervisors, the shop floor and QA, and is avail
 use constraint programming rather than an AI agent: where the rules can be written down, a method that
 enforces them as hard constraints, with every result checked, is safer and easier to validate. On generated plants with simulated
 shop-floor days, it produced a plan every day and cut lateness by a median of 47\,\% against planning by
-rule, while moving less than half as many published fills. After a line breakdown, a QA hold or late material,
+rule, while moving less than half as many published fills; four months were planned within a minute. After a line breakdown, a QA hold or late material,
 it repaired the plan with fewer changes than rebuilding it by rule, and with less lateness in 45 of 50 cases. It is a research prototype: the S/4HANA
 connection is tested against a simulated service, the system is not validated for GMP use, and a pilot with
 real data is the next step.
@@ -101,8 +102,9 @@ Our contributions are:
   (Sections~\ref{sec:arch}--\ref{sec:core}).
 \item \textbf{Design principles} for decision automation with independent checking in regulated manufacturing, derived
   from the operating model and contrasted with agentic AI (Section~\ref{sec:principles}).
-\item \textbf{A robustness evaluation method} for such tools, based on generated plants, stress variants,
-  simulated shop-floor days and named disruptions (Section~\ref{sec:eval}).
+\item \textbf{Requirements and their verification:} ten requirements with acceptance criteria for such
+  tools (Section~\ref{sec:req}), each verified by an experiment on generated plants, stress variants,
+  simulated shop-floor days and named disruptions, or by analysis (Section~\ref{sec:eval}).
 \end{itemize}
 
 \begin{figure*}[t]
@@ -269,7 +271,7 @@ table. R3 and R6 are what makes the tool worth deploying, and R10 is what valida
 \label{tab:req}
 \centering
 \footnotesize
-\begin{tabular}{@{}L{0.06\columnwidth}L{0.33\columnwidth}L{0.48\columnwidth}c@{}}
+\begin{tabular}{@{}L{0.06\columnwidth}L{0.31\columnwidth}L{0.45\columnwidth}c@{}}
 \toprule
  & The system must & Accepted if & \\
 \midrule
@@ -587,7 +589,15 @@ pins, exceeded holds).}
 Every re-plan of the main experiment returned a plan within its limit (median wall time \rwallMed\,s, the
 limit plus the rule check). To see how quality depends on the limit and on the number of batches planned at
 once, we solved the first plans of the base seeds with windows of 21 to 126 days and limits of 10 to
-300\,s (Table~\ref{tab:scale}). SCALETEXT
+300\,s (Table~\ref{tab:scale}). Every combination returned a plan in every seed, with no rule violated, also the 126-day window with
+\rscaleBatchesDg{} batches within 60\,s. Quality, however, falls with the window: at 60\,s the median
+reduction against the rule is \rscaleRedDa\,\% for 21 days, \rscaleRedDd\,\% for 42 and \rscaleRedDg\,\%
+for 126, and the gap grows from \rscaleGapDa$\times$ to \rscaleGapDg$\times$. More time helps the long
+window: with 300\,s instead of 60\,s, tardiness at 126 days fell in \rscaleBetterLong{} of \rscalePairsLong{}
+seeds (median \rscaleGainLong\,\%), whereas at 42 days the change lay within the run-to-run variation
+(better in \rscaleBetterMid, worse in \rscaleWorseMid{} of \rscalePairsMid). The 60\,s limit thus suits the
+daily re-plan of the usual window; a plan for several months should get minutes, for example overnight. R6
+is met in the sense of the criterion, but long windows need more time than 60\,s to be good.
 
 \begin{table}[t]
 \caption{First plans of the base plant by window length and time limit, \rnScaleSeeds{} seeds. Tardiness:
@@ -609,7 +619,7 @@ R10 is met by the solver's design but not yet shown for the tool.
 \label{tab:verify}
 \centering
 \footnotesize
-\begin{tabular}{@{}L{0.07\columnwidth}L{0.67\columnwidth}L{0.17\columnwidth}@{}}
+\begin{tabular}{@{}L{0.07\columnwidth}L{0.67\columnwidth}L{0.15\columnwidth}@{}}
 \toprule
  & Result & Status \\
 \midrule
@@ -618,7 +628,7 @@ R2 & \rnProven{} relaxations proven necessary, \rnRecheckSame{} confirmed with 1
 R3 & median \rtardRed\,\% less tardiness than the rule (CI \rtardRedLo--\rtardRedHi\,\%); gap \rgapMed$\times$ & met \\
 R4 & \rmovedK{} instead of \rmovedN{} fills moved at equal lateness; trade-off flat & met \\
 R5 & a plan in every re-plan and disruption; less late than rebuild in \rDisBetter{} of \rDisN{} & met \\
-R6 & SCALEROW & SCALESTATUS \\
+R6 & plans in all \rscaleNDg{} seeds at 126 days within 60\,s, no violation; quality improves with more time & met \\
 R7 & R1 holds in all stress variants & met \\
 R8 & every relaxation reported with its reason; \routNormal\,\% of re-plans need no review & met \\
 R9 & signature, audit trail, outbox; not validated & partly \\
@@ -702,10 +712,13 @@ earlier, while confirmations, holds and breakdowns change the situation daily. T
 largely made by hand. KairOS automates it with a constraint model that treats the hold times as hard
 constraints, an independent rule check that tests every plan, a fixed and reported order of relaxations,
 and a planner who approves and signs. On generated plants and simulated shop-floor days, every plan met the
-rules or stated which it relaxed; optimised plans cut total tardiness by a median of \rtardRed\,\% against a
+rules or stated which it relaxed, and every relaxation was shown to be needed; optimised plans cut total tardiness by a median of \rtardRed\,\% against a
 dispatching rule; the stability term more than halved the published fills that moved, at no cost in
 lateness; and after named disruptions, re-planning moved fewer published fills than a rebuild in every case
-and was less late in most.
+and was less late in most. Measured against the ten requirements derived from GMP and the operating model,
+eight are met and two, GMP controls and reproducibility, are met in part. A window three times the usual
+length is still planned within a minute, though such long windows profit from more solving time, and the
+weight of the stability term turned out to be a plant's choice rather than a cost.
 
 In the longer term, the result supports a division of labour for automated decisions in regulated
 manufacturing: where a decision problem can be stated precisely, an explicit model whose output can be

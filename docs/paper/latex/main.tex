@@ -31,7 +31,7 @@ open-source shop-floor scheduler for aseptic fill-finish that takes the opposite
 constraint-programming model decides, an independent rule check tests every plan, and a planner approves
 and publishes it. KairOS schedules from thawing to packaging with hold times as hard constraints, re-plans as enterprise resource planning (ERP) confirmations arrive, keeps published
 decisions stable, and relaxes rules only in a fixed, reported order. We derive ten requirements from Good
-Manufacturing Practice (GMP) and the operating model and verify each on generated plants, stress variants
+Manufacturing Practice (GMP), lean production and scheduling research and verify each on generated plants, stress variants
 and simulated days. In 390 solves, every plan met the rules or reported its relaxations; in a
 repeated run, ten times the solving time avoided none of them. Optimised plans cut total tardiness by a median of 47\,\%
 against a dispatching rule on ten plants, and the stability term more than halved the published fills
@@ -93,19 +93,17 @@ exception, leaves decisions with people, and is reproducible. Section~\ref{sec:r
 requirements and their acceptance criteria; the design (Sections~\ref{sec:principles}--\ref{sec:core})
 answers them, and the evaluation (Section~\ref{sec:eval}) checks each one.
 
-This paper presents KairOS, an open-source scheduler built on this premise. In the operating-model
-framework of~\cite{tancev2026adoption}, it implements the \emph{automate} and \emph{govern} steps for
-production scheduling, an application previously classified as not yet ready for deployment for lack of
-pharmaceutical production evidence~\cite{tancev2026ipa}.
+This paper presents KairOS, an open-source scheduler built on this premise, for an application previously
+classified as not yet ready for deployment for lack of pharmaceutical production evidence~\cite{tancev2026ipa}.
 Our contributions are:
 \begin{itemize}
 \item \textbf{The tool:} an end-to-end decision system for aseptic fill-finish, from master data and enterprise resource planning (ERP)
   confirmations through a constraint-programming decision core to role-specific views and GMP controls
   (Sections~\ref{sec:arch}--\ref{sec:core}).
 \item \textbf{Design principles} for decision automation with independent checking in regulated manufacturing, derived
-  from the operating model and contrasted with agentic AI (Section~\ref{sec:principles}).
+  from the requirements and contrasted with agentic AI (Section~\ref{sec:principles}).
 \item \textbf{Requirements and their verification:} ten requirements with acceptance criteria for such
-  tools, each traced to the operating model, GMP or shop-floor practice (Section~\ref{sec:req}) and verified
+  tools, each traced to GMP, lean production, scheduling research or MLOps (Section~\ref{sec:req}) and verified
   by an experiment on generated plants, stress variants, simulated shop-floor days and named disruptions, or
   by inspection (Section~\ref{sec:eval}).
 \end{itemize}
@@ -193,7 +191,7 @@ assistants that write constraint models~\cite{agenticcp2026}, and placed inside 
 production scheduling~\cite{apex2026}. Position and benchmark papers point to their limits: LLMs cannot
 plan or verify plans on their own and need external verifiers~\cite{kambhampati2024}, and LLM scheduling
 agents do not consistently outperform dispatching rules on dynamic scheduling~\cite{dynaschedbench}.
-Regulators ask for a risk-based, human-centric use of AI in the medicinal product lifecycle~\cite{emaai}.
+The European Medicines Agency (EMA) asks for a risk-based, human-centric use of AI in the medicinal product lifecycle~\cite{emaai}.
 Our work takes the opposite route: a symbolic model decides and an independent check tests every plan,
 without an LLM.
 
@@ -208,44 +206,27 @@ transformation of the operating model~\cite{verhoef2021}. Maturity models for ma
 explicit: computerisation and connectivity precede visibility and transparency, which in turn precede
 predictive capacity and adaptability, the stage at which systems decide and act on their
 own~\cite{zeller2018}. Automated decisions therefore rest on the earlier stages; automating on top of
-inconsistent master data or manually re-entered confirmations automates their errors. KairOS applies this
-view through the operating model of AI in pharmaceutical manufacturing developed in earlier
-work~\cite{tancev2026adoption,tancev2026ipa}, which turns the stages into an ordered
-\emph{Transformation Sequence}: reduce, standardise, digitise, automate, augment,
-govern~\cite{tancev2026adoption}. Two distinctions from that work shape the requirements. First,
-\emph{routing functions}, in which a person moves information or applies a documented rule, should be
-automated, while \emph{judgment functions} stay with people. Second, \emph{waste friction}, such as
-re-entering data or rebuilding a schedule by hand, should be removed, while \emph{control friction}, such as
-independent quality assurance (QA) review or a signed approval, exists on purpose and must be preserved~\cite{tancev2026ipa}.
-
-For drug product manufacturing, the target operating model has a scheduling optimisation engine that
-confirms batches to lines under capacity, campaign, maintenance and regulatory constraints, and a planner
-who is invoked by exception, when the engine flags a constraint it cannot resolve~\cite{tancev2026adoption}.
-A portfolio assessment of 49 AI applications classified constraint-based production scheduling as
-\emph{Research}: the method is mature elsewhere, but a model coupled to GxP (good practice) processes in operation was
-missing~\cite{tancev2026ipa}. KairOS embeds such a model in the operating model, with ERP integration, plan
-checking and GMP controls. For fill-finish scheduling, the steps read as follows. \emph{Reduce}: building a
-schedule is a routing function, documented rules applied to orders, master data and confirmations, while
-disposition and prioritisation are judgment and stay with people. \emph{Standardise}: hold times, equipment
-eligibility, cleaning and changeover rules are explicit and consistent. \emph{Digitise}: orders and
-confirmations flow without manual re-entry. \emph{Automate}: a model plans by rule, not learned from data.
-\emph{Augment}, which would feed forecasts and predicted downtime into the plan, is left out, since scheduling
-under stated rules needs no prediction. \emph{Govern}: the planner is invoked by exception, relaxations are
-reported, and every plan is checked and signed. Standardise and digitise are preconditions, not side work: an
-automated decision is only as trustworthy as the master data and confirmations it rests on.
+inconsistent master data or manually re-entered confirmations automates their errors. An assessment of AI
+applications in pharmaceutical manufacturing classified constraint-based production scheduling as
+\emph{Research}: the method is mature elsewhere, but a model coupled to GxP (good practice) processes in
+operation was missing~\cite{tancev2026ipa}.
 
 Table~\ref{tab:req} lists the requirements, each with an acceptance criterion, a verification method and its
-origin: a step of the sequence, a GMP document or shop-floor practice. Standardise gives R1 and R7: hold
-times and equipment eligibility, required by EU GMP Annex~1~\cite{annex1}, are control friction and are never
-traded against lateness, also when master data are imperfect. Govern gives R2, R8 and R10: by
-information-proportional attention~\cite{tancev2026ipa}, a plan states what it relaxed and why, so that the
-planner's attention goes where it changes the outcome, and validating a computerised system under EU GMP
-Annex~11~\cite{annex11} and Good Automated Manufacturing Practice (GAMP~5)~\cite{gamp5} relies on outputs that can be reproduced. Reduce
-gives R9 through the accountability architecture of~\cite{tancev2026adoption}: KairOS proposes the plan, the
-planner publishes it with an electronic signature, the shop floor executes and confirms, QA holds or rejects
-batches, and the ERP system (SAP S/4HANA) remains the system of record. Digitise and the cadence of the shop
-floor give R4 and R5: plans are rebuilt as confirmations arrive, executed steps stay fixed, and published
-decisions move only for a reason. Automate gives R3 and R6, the delivery and scale that make the tool worthwhile.
+origin. GMP gives R1: hold times and equipment eligibility, required by EU GMP Annex~1~\cite{annex1}, are never
+traded against lateness. Lean production gives four~\cite{ohno1988}: mistake-proofing (poka-yoke) makes a
+violation impossible rather than unlikely, also with imperfect master data (R7); autonomation (jidoka) stops
+and signals an abnormality instead of passing it on, so a plan relaxes a rule only when it must and says why
+(R2), and people attend to exceptions, not routine (R8); levelled production (heijunka) asks for a steady
+plan (R4). Rescheduling research treats plans as revised when events arrive and schedule stability as a
+measure of its own~\cite{vieira2003} (R4, R5), and maturity models place this response to change at the top
+stage, adaptability~\cite{zeller2018} (R5). Industrial scheduling research names on-time delivery at plant
+scale as the purpose of the model~\cite{harjunkoski2014} (R3, R6). Machine learning operations (MLOps)
+research treats a deployed decision model as a system to be operated, with validated input data, versioned
+models and reproducible runs~\cite{kreuzberger2023,breck2017} (R7, R10); EU GMP Annex~11~\cite{annex11} and
+Good Automated Manufacturing Practice (GAMP~5)~\cite{gamp5} ask the same of validated computerised systems
+(R10), and Annex~11 and the EMA's call for human-centric AI~\cite{emaai} give R9: KairOS proposes the
+plan, the planner publishes it with an electronic signature, QA holds or rejects batches, and the ERP system
+(SAP S/4HANA) remains the system of record.
 
 \begin{table}[t]
 \caption{Requirements, acceptance criteria, origin and verification (T: test, I: inspection)}
@@ -257,16 +238,16 @@ decisions move only for a reason. Automate gives R3 and R6, the delivery and sca
 \toprule
  & The system must & Accepted if & From & \\
 \midrule
-R1 & never break a validated rule silently & no unreported violation of holds, eligibility, cleaning or changeover & Standardise; Annex~1 & T \\
-R2 & relax a rule only when it must, and say why & every relaxation reported; each skipped stage proven infeasible or unsolved with ten times the time & Govern & T \\
-R3 & deliver on time & less tardiness than a dispatching rule on paired cases; gap to the bound reported & Automate & T \\
-R4 & keep the published plan steady & fewer published fills moved, at no systematic cost in lateness & shop floor & T \\
-R5 & respond within the planning cycle & a plan within the time limit after every confirmation and disruption & Digitise; shop floor & T \\
-R6 & scale to the plant & usable plans within 60\,s for windows of three times the usual length & Automate & T \\
-R7 & stay safe with imperfect master data & R1 under stale, missing or contradictory data & Standardise & T \\
-R8 & call on the planner only by exception & every relaxation reported with its reason; share of re-plans needing review known & Govern & T \\
-R9 & leave decisions with people and keep records & signed publishing, append-only audit trail, ERP system of record, one owner per table & Reduce; Annex~11 & I \\
-R10 & be reproducible & the same input gives the same plan & Govern; Annex~11, GAMP~5 & T \\
+R1 & never break a validated rule silently & no unreported violation of holds, eligibility, cleaning or changeover & Annex~1 & T \\
+R2 & relax a rule only when it must, and say why & every relaxation reported; each skipped stage proven infeasible or unsolved with ten times the time & jidoka & T \\
+R3 & deliver on time & less tardiness than a dispatching rule on paired cases; gap to the bound reported & scheduling & T \\
+R4 & keep the published plan steady & fewer published fills moved, at no systematic cost in lateness & heijunka; rescheduling & T \\
+R5 & respond within the planning cycle & a plan within the time limit after every confirmation and disruption & rescheduling; maturity & T \\
+R6 & scale to the plant & usable plans within 60\,s for windows of three times the usual length & scheduling & T \\
+R7 & stay safe with imperfect master data & R1 under stale, missing or contradictory data & poka-yoke; MLOps & T \\
+R8 & call on the planner only by exception & every relaxation reported with its reason; share of re-plans needing review known & jidoka & T \\
+R9 & leave decisions with people and keep records & signed publishing, append-only audit trail, ERP system of record, one owner per table & Annex~11; EMA & I \\
+R10 & be reproducible & the same input gives the same plan & MLOps; GAMP~5 & T \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -687,7 +668,7 @@ largely made by hand. KairOS automates it with a constraint model that treats th
 constraints, an independent rule check that tests every plan, a fixed and reported order of relaxations,
 and a planner who signs.
 
-Measured against ten requirements derived from GMP and the operating model, KairOS meets all ten,
+Measured against ten requirements derived from GMP, lean production, scheduling research and MLOps, KairOS meets all ten,
 two of them at the cost of more solving time. On generated plants and simulated shop-floor days, every plan met the rules or
 stated which it relaxed, and in a repeated run every relaxation proved necessary. Optimised plans cut total tardiness by a
 median of \rtardRed\,\% against a dispatching rule. The stability term more than halved the published fills

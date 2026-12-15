@@ -66,63 +66,63 @@
 \newcommand{\rtardSpread}{17}
 \newcommand{\rtardMarLo}{1472}
 \newcommand{\rtardMarHi}{1394}
-\newcommand{\rnScaleSeeds}{9}
-\newcommand{\rscaleRedDa}{76}
-\newcommand{\rscaleOkDa}{9}
-\newcommand{\rscaleNDa}{9}
+\newcommand{\rnScaleSeeds}{10}
+\newcommand{\rscaleRedDa}{72}
+\newcommand{\rscaleOkDa}{10}
+\newcommand{\rscaleNDa}{10}
 \newcommand{\rscaleBatchesDa}{22}
 \newcommand{\rscaleGapDa}{1.0}
 \newcommand{\rscaleViolDa}{0}
-\newcommand{\rscaleRedDb}{26}
-\newcommand{\rscaleOkDb}{9}
-\newcommand{\rscaleNDb}{9}
+\newcommand{\rscaleRedDb}{25}
+\newcommand{\rscaleOkDb}{10}
+\newcommand{\rscaleNDb}{10}
 \newcommand{\rscaleBatchesDb}{40}
-\newcommand{\rscaleGapDb}{2.2}
+\newcommand{\rscaleGapDb}{2.4}
 \newcommand{\rscaleViolDb}{0}
-\newcommand{\rscaleRedDc}{26}
-\newcommand{\rscaleOkDc}{9}
-\newcommand{\rscaleNDc}{9}
+\newcommand{\rscaleRedDc}{35}
+\newcommand{\rscaleOkDc}{10}
+\newcommand{\rscaleNDc}{10}
 \newcommand{\rscaleBatchesDc}{40}
-\newcommand{\rscaleGapDc}{1.7}
+\newcommand{\rscaleGapDc}{1.8}
 \newcommand{\rscaleViolDc}{0}
-\newcommand{\rscaleRedDd}{57}
-\newcommand{\rscaleOkDd}{9}
-\newcommand{\rscaleNDd}{9}
+\newcommand{\rscaleRedDd}{47}
+\newcommand{\rscaleOkDd}{10}
+\newcommand{\rscaleNDd}{10}
 \newcommand{\rscaleBatchesDd}{40}
 \newcommand{\rscaleGapDd}{1.5}
 \newcommand{\rscaleViolDd}{0}
-\newcommand{\rscaleRedDe}{48}
-\newcommand{\rscaleOkDe}{9}
-\newcommand{\rscaleNDe}{9}
+\newcommand{\rscaleRedDe}{51}
+\newcommand{\rscaleOkDe}{10}
+\newcommand{\rscaleNDe}{10}
 \newcommand{\rscaleBatchesDe}{40}
 \newcommand{\rscaleGapDe}{1.3}
 \newcommand{\rscaleViolDe}{0}
-\newcommand{\rscaleRedDf}{30}
-\newcommand{\rscaleOkDf}{9}
-\newcommand{\rscaleNDf}{9}
+\newcommand{\rscaleRedDf}{27}
+\newcommand{\rscaleOkDf}{10}
+\newcommand{\rscaleNDf}{10}
 \newcommand{\rscaleBatchesDf}{58}
 \newcommand{\rscaleGapDf}{1.5}
 \newcommand{\rscaleViolDf}{0}
-\newcommand{\rscaleRedDg}{17}
-\newcommand{\rscaleOkDg}{9}
-\newcommand{\rscaleNDg}{9}
-\newcommand{\rscaleBatchesDg}{77}
+\newcommand{\rscaleRedDg}{18}
+\newcommand{\rscaleOkDg}{10}
+\newcommand{\rscaleNDg}{10}
+\newcommand{\rscaleBatchesDg}{76}
 \newcommand{\rscaleGapDg}{2.0}
 \newcommand{\rscaleViolDg}{0}
-\newcommand{\rscaleRedDh}{36}
-\newcommand{\rscaleOkDh}{9}
-\newcommand{\rscaleNDh}{9}
-\newcommand{\rscaleBatchesDh}{77}
+\newcommand{\rscaleRedDh}{32}
+\newcommand{\rscaleOkDh}{10}
+\newcommand{\rscaleNDh}{10}
+\newcommand{\rscaleBatchesDh}{76}
 \newcommand{\rscaleGapDh}{1.6}
 \newcommand{\rscaleViolDh}{0}
-\newcommand{\rscaleBetterMid}{4}
+\newcommand{\rscaleBetterMid}{5}
 \newcommand{\rscaleWorseMid}{2}
-\newcommand{\rscalePairsMid}{9}
-\newcommand{\rscaleGainMid}{4}
-\newcommand{\rscaleBetterLong}{9}
+\newcommand{\rscalePairsMid}{10}
+\newcommand{\rscaleGainMid}{5}
+\newcommand{\rscaleBetterLong}{10}
 \newcommand{\rscaleWorseLong}{0}
-\newcommand{\rscalePairsLong}{9}
-\newcommand{\rscaleGainLong}{22}
+\newcommand{\rscalePairsLong}{10}
+\newcommand{\rscaleGainLong}{21}
 \newcommand{\warmstarttable}{%
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrrrr@{}}
@@ -191,13 +191,13 @@ $w_\mu = 8000$ & 1394 & 12.0 & 62 & 72\,\% & 20\,\% \\
 Window & Limit & Batches & Plans & Tardiness & Gap \\
 (days) & (s) & (median) & found & vs.\ rule & (median) \\
 \midrule
-21 & 60 & 22 & 9/9 & $-$76\,\% & 1.0$\times$ \\
-42 & 10 & 40 & 9/9 & $-$26\,\% & 2.2$\times$ \\
-42 & 30 & 40 & 9/9 & $-$26\,\% & 1.7$\times$ \\
-42 & 60 & 40 & 9/9 & $-$57\,\% & 1.5$\times$ \\
-42 & 300 & 40 & 9/9 & $-$48\,\% & 1.3$\times$ \\
-84 & 60 & 58 & 9/9 & $-$30\,\% & 1.5$\times$ \\
-126 & 60 & 77 & 9/9 & $-$17\,\% & 2.0$\times$ \\
-126 & 300 & 77 & 9/9 & $-$36\,\% & 1.6$\times$ \\
+21 & 60 & 22 & 10/10 & $-$72\,\% & 1.0$\times$ \\
+42 & 10 & 40 & 10/10 & $-$25\,\% & 2.4$\times$ \\
+42 & 30 & 40 & 10/10 & $-$35\,\% & 1.8$\times$ \\
+42 & 60 & 40 & 10/10 & $-$47\,\% & 1.5$\times$ \\
+42 & 300 & 40 & 10/10 & $-$51\,\% & 1.3$\times$ \\
+84 & 60 & 58 & 10/10 & $-$27\,\% & 1.5$\times$ \\
+126 & 60 & 76 & 10/10 & $-$18\,\% & 2.0$\times$ \\
+126 & 300 & 76 & 10/10 & $-$32\,\% & 1.6$\times$ \\
 \bottomrule
 \end{tabular}}

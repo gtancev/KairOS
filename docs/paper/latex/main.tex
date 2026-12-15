@@ -410,10 +410,12 @@ window, and reports it.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{figures/walkthrough.png}
-\caption{Schedule view after one simulated day (demonstration mode). The banners report what the shop floor
-confirmed and which published fill starts the re-plan could not keep, with the time wanted and the time
-planned; the key figures show late orders and the result of the independent rule check.}
+\includegraphics[width=0.86\textwidth]{figures/walkthrough.png}
+\caption{What planners and the shop floor see after two simulated days (demonstration mode). Top, the
+planner's schedule view: planning bar, a banner naming each published fill the re-plan could not keep, key
+figures with the rule check, and the plan of two filling lines with their upstream steps (pinned fills
+outlined, shutdown hatched; vertical lines: now and end of the frozen zone). Bottom, the shop floor's line
+board.}
 \label{fig:walk}
 \end{figure*}
 
@@ -437,13 +439,14 @@ measurable difference (higher maximum lateness about as often as lower, exceeded
 so the results below compare the first two modes.
 
 \subsection{A day in operation}
-Fig.~\ref{fig:walk} shows what a planner sees after one simulated day in the demonstration mode of the
-released tool. The plan of 44 process orders had been published with a frozen zone of two weeks. After the simulated day, KairOS rebuilt the plan within its 60\,s limit. Two published fills could no
-longer start at their pinned times; the plan names both, with the time wanted and the time it could give
-(order 1000010: 15:00 wanted, 20:00 planned). The header states that five orders moved since publishing,
-twelve will be packed after their due date, and the rule check found no violation. The planner can
-accept, pin an order and re-optimise, or report an incident; publishing again requires a signature. The
-relaxation is made, but in the open and with its reason.
+Fig.~\ref{fig:walk} shows the released tool after two simulated days in demonstration mode. The plan
+of 44 process orders had been published with a frozen zone of two weeks; after each day KairOS imported the
+confirmations and re-planned within its 60\,s limit. Three published fills could no longer start at their
+pinned times, and the banner names each with the time wanted and the time planned (order 1000012: 15:00
+wanted, 17:00 planned). The header states that 14 orders moved since publishing and 8 will be packed after
+their due date, and the rule check found no violation. The planner can accept, pin and
+re-optimise, or report an incident; publishing again requires a signature, and the line board then shows
+the shop floor the new plan. The relaxation is made, but in the open and with its reason.
 
 
 \subsection{Results}
@@ -645,22 +648,19 @@ Read with the transition model of Section~\ref{sec:req}, Fig.~\ref{fig:outcomes}
 says how often a planner would be invoked if routine re-plans were published without review: about two re-plans
 in three needed a relaxation on this benchmark. The share reflects the simulator's deliberately demanding delays and is not a forecast for a real plant. What carries over is the structure: each invocation comes with a stated reason (a missed pin, an
 exceeded hold, a capacity gap), which is what information-proportional attention requires~\cite{tancev2026ipa}.
-KairOS shifts the planner's work from building schedules towards reviewing exceptions and coordinating with
-QA; a pilot should measure the net effect: time to review and approve a plan, exceptions per cycle, manual
-interventions, and how often planners override a proposal.
+KairOS shifts the planner's work from building schedules to reviewing exceptions; a pilot should measure
+the net effect: review time, exceptions per cycle and how often planners override a proposal.
 
 \subsection{Where agents fit}
 Table~\ref{tab:contrast} contrasts two ways of making the decision, not two technologies that exclude each
 other. A layered architecture uses both: an information layer, where language
-models help with data quality, classify incidents, retrieve manufacturing context and explain a proposed plan
-or its consequences in natural language; a decision layer, where the constraint model computes the plan;
-an independent check of every plan; and the human decision to approve and publish. Interpretation can then be flexible while the decision stays with a model whose constraints are stated and
-whose output is checked; KairOS is designed to be that decision layer.
+models help with data quality, classify incidents and explain a plan in natural language; a decision layer,
+where the constraint model computes the plan; an independent check; and the human decision to publish.
+KairOS is designed to be that decision layer.
 
 \subsection{Limitations}
-The evaluation uses generated plants and order books and a simulated shop floor. The shares of relaxed pins and exceeded holds depend on the simulator's assumed delays, and with two seeds
-per stress variant, differences between variants are indicative. With a wall-clock limit on several threads, CP-SAT does not return the same plan on every run, so rare
-events do not reappear on demand and the evaluation keeps the data of every flagged case. The solver reached its time limit in almost every solve,
+The shares of relaxed pins and exceeded holds depend on the simulator's assumed delays, and with two seeds
+per stress variant, differences between variants are indicative. The solver reached its time limit in almost every solve,
 with a median gap of
 \rgapMed{}$\times$ to the lower bound, so the reported quality is a lower bound on what the model allows. The
 model omits personnel and shift qualification, QC laboratory capacity, material expiry and shelf life,
@@ -676,11 +676,9 @@ the rule check (shown here), that the model represents the plant (shown only on 
 the complete system is fit for GMP use (not yet shown). The independent rule check guards against errors in
 the model's implementation, not against a wrong reading of a requirement: model and check were written from
 the same interpretation of the rules, so a misunderstood cleaning or hold rule would pass both. They also
-share the data loader, so a master-data field read wrongly would reach both. Closing this
-gap requires traceability from validated process requirements to model constraints and rule checks, test
-cases derived independently of the implementation, boundary tests around every hold, cleaning and changeover
-limit, and explicit tests for missing, stale and contradictory master data, of which the evaluation covers
-only the last group.
+share the data loader. Closing this gap requires traceability from validated requirements to constraints and
+checks, independently derived test cases, boundary tests around every limit, and tests for missing, stale and
+contradictory master data, of which the evaluation covers only the last group.
 
 For computerised systems, EU GMP Annex~11 and, where applicable, 21~CFR Part~11 set the requirements. KairOS
 implements several of the controls they ask for: role-based access; passwords stored as salted PBKDF2 hashes
@@ -688,12 +686,8 @@ and sessions as hashed tokens; an electronic signature on publishing that requir
 comment and a stated meaning, and is bound to the exact plan by a SHA-256 hash stored with it; an audit trail
 of every change with user and time, made append-only by database triggers; and an outbox for the ERP system
 in which failed transfers stay open with their error. It does not yet provide tamper evidence beyond the
-database (for example a hash-chained or write-once audit trail), a validation package (user requirements,
-risk assessment, qualification and test evidence), controlled release and change management, backup and
-restore procedures, or periodic review. The S/4HANA connector reads process orders and master data and
-writes changed dates and lines; it has been tested only against a simulated S/4HANA service, and the
-automatic import of confirmations and order status from S/4HANA is not yet built (confirmations are imported
-from SAP list files).
+database, a validation package, change management, backup and restore procedures, or periodic review. The S/4HANA connector has been tested only against a simulated service, and confirmations are
+imported from SAP list files, not yet directly from S/4HANA.
 
 GAMP~5 asks for validation proportionate to risk. KairOS learns nothing from data: its behaviour is fully
 specified by the model of Section~\ref{sec:core}, which serves as the functional specification, so the
@@ -740,8 +734,7 @@ The source code of KairOS, the generator of plants and order books, the shop-flo
 evaluation scripts, the raw results of all runs (78 main, 26 repeated, 10 disruption with 50 cases, 70 weight and 10 size runs) and the scripts
 that produce every figure, table and number in Section~\ref{sec:eval} are available at
 \url{https://github.com/gtancev/KairOS} under the Apache License 2.0 (directory \texttt{docs/paper}).
-\texttt{analyze.py} regenerates them exactly from the recorded results; rerunning the experiments gives
-similar but not identical numbers (wall-clock limit, several threads). The literature search of Section~\ref{sec:related}, with queries, retrieved records and
+\texttt{analyze.py} regenerates them exactly from the recorded results. The literature search of Section~\ref{sec:related}, with queries, retrieved records and
 screening protocol, is in the same directory.
 
 \section*{Acknowledgment}

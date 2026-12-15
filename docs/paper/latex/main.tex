@@ -252,10 +252,10 @@ R10 & be reproducible & the same input gives the same plan & MLOps; GAMP~5 & T \
 \end{tabular}
 \end{table}
 
-The transition model of~\cite{tancev2026adoption} distinguishes a \emph{Validation} phase, in which the
-system recommends and the human decides, from a \emph{Delegation} phase, in which the system operates within
-validated boundaries and the human is invoked by exception. KairOS operates in Validation, with every plan
-signed; its rule check, audit trail and reported relaxations are the evidence a move to Delegation would need.
+Among the levels of automation of~\cite{parasuraman2000}, KairOS works where the system proposes and a
+person approves before anything is executed: every plan is signed. Its rule check, audit trail and reported
+relaxations are the evidence for a higher level, at which routine re-plans are published automatically and
+the planner is informed.
 
 % =====================================================================
 \begin{figure*}[t]
@@ -680,8 +680,8 @@ such windows gain from a longer run.
 In the longer term, the result supports a division of labour for automated decisions in regulated
 manufacturing: where a decision problem can be stated precisely, an explicit model whose output can be
 checked should decide, and language models belong in the layer that prepares information and explains
-decisions. Such a system can move from Validation to Delegation step by step, because every plan carries
-the evidence on which a move to publishing routine re-plans automatically would rest.
+decisions. Such a system can raise its level of automation step by step, because every plan carries the evidence
+on which publishing routine re-plans automatically would rest.
 
 The evidence has limits: the plants, order books and shop floor are generated, the baseline is a
 dispatching rule rather than an experienced planner, and the S/4HANA connection is tested against a

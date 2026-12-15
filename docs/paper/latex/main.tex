@@ -283,28 +283,15 @@ Five principles turn the requirements into design decisions; each names the requ
 \item \textbf{Humans publish.} The tool proposes; a planner reviews and signs (R9).
 \end{enumerate}
 
-Table~\ref{tab:contrast} compares how agentic AI and KairOS provide the properties automated
-decisions in GMP manufacturing need. Flexibility is the agentic side's
-strength where a problem cannot be stated precisely. Fill-finish scheduling can be.
-
-\begin{table}[t]
-\caption{Properties needed for automated decisions in GMP manufacturing}
-\label{tab:contrast}
-\centering
-\small
-\begin{tabular}{@{}L{2.1cm}L{2.7cm}L{2.7cm}@{}}
-\toprule
-Property & Agentic AI (LLM agents) & KairOS \\
-\midrule
-Rules respected & probabilistic; needs external checks & hard constraints; independent check \\
-Reproducibility & sampling, prompt and model drift & versioned model; repeatable only with a deterministic time limit \\
-Explanation & generated rationale, not guaranteed faithful & explicit constraints and reported relaxations \\
-Validation & hard to specify and test & model as functional specification; generated test plants \\
-Infeasible input & may improvise & fixed relaxation order, warnings \\
-Flexibility & high & limited to the model \\
-\bottomrule
-\end{tabular}
-\end{table}
+The principles separate KairOS from an agentic scheduler built on language models in five properties
+that automated decisions in GMP manufacturing need. An agent respects rules with some probability and needs
+an external check; KairOS enforces them as hard constraints and checks every plan independently. Sampling,
+prompts and model updates change an agent's output; KairOS runs a versioned model and can repeat a plan under a
+deterministic time limit. An agent's rationale is generated and need not reflect how it decided; KairOS
+explains a plan by its constraints and the relaxations it reports. An agent's behaviour is hard to specify
+and test; the model of KairOS is its functional specification and is tested on generated plants. Given an
+infeasible input, an agent may improvise; KairOS relaxes rules in a fixed order and says so. Flexibility is
+the agent's strength where a problem cannot be stated precisely; fill-finish scheduling can be.
 
 % =====================================================================
 \section{Architecture}
@@ -611,7 +598,7 @@ KairOS shifts the planner's work from building schedules to reviewing exceptions
 the net effect: review time, exceptions per cycle and how often planners override a proposal.
 
 \subsection{Where agents fit}
-Table~\ref{tab:contrast} contrasts two ways of making the decision, not two technologies that exclude each
+Section~\ref{sec:principles} contrasts two ways of making the decision, not two technologies that exclude each
 other. A layered architecture uses both: an information layer, where language
 models help with data quality, classify incidents and explain a plan in natural language; a decision layer,
 where the constraint model computes the plan; an independent check; and the human decision to publish.

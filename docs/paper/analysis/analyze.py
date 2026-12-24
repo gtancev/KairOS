@@ -224,7 +224,9 @@ def scale_table(path, M):
         return ["\\providecommand{\\scaletable}{pending}"]
     rows = [json.loads(l) for l in open(path)]
     M["nScaleSeeds"] = len(rows)
-    t = ["\\newcommand{\\scaletable}{%", "\\setlength{\\tabcolsep}{4pt}", "\\begin{tabular}{@{}rrrrrr@{}}", "\\toprule",
+    # spans the column: the free space goes between the columns
+    t = ["\\newcommand{\\scaletable}{%", "\\setlength{\\tabcolsep}{4pt}",
+         "\\begin{tabular*}{\\columnwidth}{@{\\extracolsep{\\fill}}rrrrrr@{}}", "\\toprule",
          "Window & Limit & Batches & Plans & Tardiness & Gap \\\\",
          "(days) & (s) & (median) & found & vs.\\ rule & (median) \\\\", "\\midrule"]
     for days, tl in SGRID:
@@ -256,7 +258,7 @@ def scale_table(path, M):
             M["scaleWorse" + key] = sum(b["tard_h"] > 1.05 * a["tard_h"] for a, b in pr)
             M["scalePairs" + key] = len(pr)
             M["scaleGain" + key] = round(100 * st.median(1 - b["tard_h"] / a["tard_h"] for a, b in pr if a["tard_h"]))
-    t += ["\\bottomrule", "\\end{tabular}}"]
+    t += ["\\bottomrule", "\\end{tabular*}}"]
     return t
 
 

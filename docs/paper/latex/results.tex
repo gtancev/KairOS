@@ -193,7 +193,7 @@ $w_\mu = 8000$ & 1394 & 12.0 & 62 & 72\,\% & 20\,\% \\
 \end{tabular}}
 \newcommand{\scaletable}{%
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}rrrrrr@{}}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}rrrrrr@{}}
 \toprule
 Window & Limit & Batches & Plans & Tardiness & Gap \\
 (days) & (s) & (median) & found & vs.\ rule & (median) \\
@@ -207,4 +207,4 @@ Window & Limit & Batches & Plans & Tardiness & Gap \\
 126 & 60 & 76 & 10/10 & $-$18\,\% & 2.0$\times$ \\
 126 & 300 & 76 & 10/10 & $-$32\,\% & 1.6$\times$ \\
 \bottomrule
-\end{tabular}}
+\end{tabular*}}

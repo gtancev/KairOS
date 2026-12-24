@@ -81,7 +81,7 @@ def disruption_tables(path):
     rows = [json.loads(l) for l in open(path)]
     cases = [c for r in rows for c in r["cases"] if c.get("ok")]
     t = ["\\newcommand{\\disrupttable}{%", "\\setlength{\\tabcolsep}{3pt}",
-         "\\begin{tabular}{@{}lrrrrrrr@{}}", "\\toprule",
+         "\\begin{tabular*}{\\columnwidth}{@{\\extracolsep{\\fill}}lrrrrrrr@{}}", "\\toprule",
          " & Static & \\multicolumn{2}{c}{Rule-based} & \\multicolumn{4}{c}{KairOS} \\\\",
          "\\cmidrule(lr){2-2}\\cmidrule(lr){3-4}\\cmidrule(l){5-8}",
          "Disruption & hit & tard. & moved & tard. & moved & lines & rep. \\\\", "\\midrule"]
@@ -100,7 +100,7 @@ def disruption_tables(path):
                  f"{mean([x['tard_h'] for x in rb]):.0f} & {mean([x['moved'] for x in rb]):.1f} & "
                  f"{mean([x['tard_h'] for x in k]):.0f} & {mean([x['moved'] for x in k]):.1f} & "
                  f"{mean([x['line_changes'] for x in k]):.1f} & {mean([x['warnings'] + x['pins_missed'] for x in k]):.1f} \\\\")
-    t += ["\\bottomrule", "\\end{tabular}}"]
+    t += ["\\bottomrule", "\\end{tabular*}}"]
     allk = [c["kairos"] for c in cases]; allr = [c["rule_based"] for c in cases if c.get("rule_based")]
     t.append(f"\\newcommand{{\\rDisN}}{{{len(cases)}}}")
     t.append(f"\\newcommand{{\\rDisSeeds}}{{{len(rows)}}}")

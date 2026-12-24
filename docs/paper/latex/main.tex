@@ -6,6 +6,8 @@
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{array}
+\usepackage{tabularx}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
@@ -229,7 +231,7 @@ the system of record.
 \centering
 \footnotesize
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}L{0.06\columnwidth}L{0.25\columnwidth}L{0.39\columnwidth}L{0.17\columnwidth}c@{}}
+\begin{tabularx}{\columnwidth}{@{}L{0.06\columnwidth}L{0.25\columnwidth}YL{0.17\columnwidth}c@{}}
 \toprule
  & The system must & Accepted if & From & \\
 \midrule
@@ -244,7 +246,7 @@ R8 & call on the planner only by exception & every relaxation reported with its 
 R9 & leave decisions with people and keep records & signed publishing, append-only audit trail, ERP system of record, one owner per table & Annex~11; EMA & I \\
 R10 & be reproducible & the same input gives the same plan & MLOps; GAMP~5 & T \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
 Among the levels of automation of~\cite{parasuraman2000}, KairOS works where the system proposes and a
@@ -572,7 +574,7 @@ more time, for long windows and for exact repeats.
 \label{tab:verify}
 \centering
 \footnotesize
-\begin{tabular}{@{}L{0.07\columnwidth}L{0.67\columnwidth}L{0.15\columnwidth}@{}}
+\begin{tabularx}{\columnwidth}{@{}L{0.07\columnwidth}YL{0.15\columnwidth}@{}}
 \toprule
  & Result & Status \\
 \midrule
@@ -587,7 +589,7 @@ R8 & every relaxation reported with its reason; \routNormal\,\% of re-plans need
 R9 & signed publishing, append-only audit trail, ERP as system of record, one owner per table & met \\
 R10 & same plan in \rreproSame{} of \rreproN{} pairs, exact with one worker & met \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
 % =====================================================================
